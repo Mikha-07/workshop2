@@ -1,0 +1,20 @@
+{% extends "employer/layout.html" %}
+{% block title %}Schedule interview{% endblock %}
+{% block body %}
+<p><a href="{{ url_for('employer.applicants', vacancy_id=a.vacancy_id) }}">Back to applicants</a></p>
+<h1>Schedule interview</h1>
+<p class="muted">{{ a.full_name }} · {{ a.title }}</p>
+
+<form method="post" class="card">
+  <label>Date and time <input type="datetime-local" name="scheduled_at" required></label>
+  <label>Mode
+    <select name="mode">
+      <option value="online">Online</option>
+      <option value="onsite">On-site</option>
+    </select>
+  </label>
+  <label>Venue or meeting link <input name="venue_or_link" maxlength="255" required></label>
+  <label>Notes <textarea name="notes" rows="3"></textarea></label>
+  <button class="btn">Schedule interview</button>
+</form>
+{% endblock %}

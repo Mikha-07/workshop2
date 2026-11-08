@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · LI-Match AI</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="login">
+  <form method="post" class="card">
+    <h1>LI-Match AI</h1>
+    <p class="muted">Sign in to manage industrial training placements.</p>
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+    <label>Email <input type="email" name="email" required autofocus></label>
+    <label>Password <input type="password" name="password" required></label>
+    <button class="btn">Sign in</button>
+  </form>
+</body>
+</html>

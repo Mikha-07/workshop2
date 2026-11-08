@@ -1,0 +1,50 @@
+{% extends "employer/layout.html" %}
+{% block title %}Applicants{% endblock %}
+
+{% macro reject_form(a) %}
+<form method="post" action="{{ url_for('employer.set_status', application_id=a.application_id) }}">
+  <button class="btn small gray" name="status" value="rejected">Reject</button>
+</form>
+{% endmacro %}
+
+{% block body %}
+<p><a href="{{ url_for('employer.dashboard') }}">Back to vacancies</a></p>
+<h1>{{ vacancy.title }}</h1>
+
+{% if not applicants %}
+<p class="muted">No applicants yet.</p>
+{% else %}
+<div class="wide"><table>
+  <tr><th>Rank</th><th>Student</th><th>Programme</th><th>CGPA</th><th>Match</th><th>Skills</th><th>Status</th><th>Action</th></tr>
+  {% for a in applicants %}
+  <tr>
+    <td>{{ loop.index }}</td>
+    <td>{{ a.full_name }}<br><span class="muted">{{ a.matric_no }}</span></td>
+    <td>{{ a.programme }}</td>
+    <td>{{ a.cgpa }}</td>
+    <td><b>{% if a.total_score is not none %}{{ '%.1f'|format(a.total_score) }}%{% else %}Pending{% endif %}</b></td>
+    <td>
+      <span class="ok">Matched: {{ (a.matched_skills or [])|join(', ') or 'none' }}</span><br>
+      <span class="miss">Missing: {{ (a.missing_skills or [])|join(', ') or 'none' }}</span>
+    </td>
+    <td><span class="tag {{ a.status }}">{{ a.status }}</span></td>
+    <td><div class="actions">
+      {% if a.status == 'applied' %}
+        <form method="post" action="{{ url_for('employer.set_status', application_id=a.application_id) }}">
+          <button class="btn small" name="status" value="shortlisted">Shortlist</button>
+        </form>
+        {{ reject_form(a) }}
+      {% elif a.status == 'shortlisted' %}
+        <a class="btn small" href="{{ url_for('employer.schedule_interview', application_id=a.application_id) }}">Schedule interview</a>
+        {{ reject_form(a) }}
+      {% elif a.status == 'interview' %}
+        <a class="btn small" href="{{ url_for('employer.make_offer', application_id=a.application_id) }}">Make offer</a>
+        <a class="btn small gray" href="{{ url_for('employer.schedule_interview', application_id=a.application_id) }}">Add interview</a>
+        {{ reject_form(a) }}
+      {% endif %}
+    </div></td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "employer/layout.html" %}
+{% block title %}Vacancies{% endblock %}
+{% block body %}
+<div class="row">
+  <h1>Your vacancies</h1>
+  <a class="btn" href="{{ url_for('employer.new_vacancy') }}">Post a vacancy</a>
+</div>
+
+{% if company.verification_status != 'approved' %}
+<p class="error">Your company is {{ company.verification_status }}. You can post vacancies once an admin approves it.</p>
+{% endif %}
+
+{% if not vacancies %}
+<p class="muted">No vacancies yet. Post your first one to start receiving applicants.</p>
+{% else %}
+<div class="wide"><table>
+  <tr><th>Title</th><th>Status</th><th>Quota</th><th>Applicants</th></tr>
+  {% for v in vacancies %}
+  <tr>
+    <td><a href="{{ url_for('employer.applicants', vacancy_id=v.vacancy_id) }}">{{ v.title }}</a></td>
+    <td><span class="tag {{ v.status }}">{{ v.status }}</span></td>
+    <td>{{ v.quota or '-' }}</td>
+    <td>{{ v.applicants }}</td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% endif %}
+{% endblock %}

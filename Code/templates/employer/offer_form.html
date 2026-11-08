@@ -1,0 +1,15 @@
+{% extends "employer/layout.html" %}
+{% block title %}Make offer{% endblock %}
+{% block body %}
+<p><a href="{{ url_for('employer.applicants', vacancy_id=a.vacancy_id) }}">Back to applicants</a></p>
+<h1>Make offer</h1>
+<p class="muted">{{ a.full_name }} · {{ a.title }}</p>
+
+<form method="post" class="card">
+  <label>Start date <input type="date" name="start_date" value="{{ a.start_date or '' }}" required></label>
+  <label>End date <input type="date" name="end_date" value="{{ a.end_date or '' }}" required></label>
+  <label>Allowance (RM) <input type="number" name="allowance" step="0.01" min="0" value="{{ a.allowance or '' }}"></label>
+  <label>Offer expires on <input type="date" name="expiry_date" required></label>
+  <button class="btn">Send offer</button>
+</form>
+{% endblock %}
