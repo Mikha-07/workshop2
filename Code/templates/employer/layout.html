@@ -1,3 +1,12 @@
 {% extends "base.html" %}
-{% block nav %}<a href="{{ url_for('employer.dashboard') }}">Vacancies</a>{% endblock %}
-{% block who %}{{ company.company_name }}{% endblock %}
+{% from "employer/_macros.html" import logo %}
+{% block nav %}
+<nav>
+  <a href="{{ url_for('employer.dashboard') }}">Dashboard</a>
+  <a href="{{ url_for('employer.new_vacancy') }}">Post a vacancy</a>
+  <a href="{{ url_for('employer.profile') }}">Company profile</a>
+</nav>
+{% endblock %}
+{% block who %}
+<a class="who" href="{{ url_for('employer.profile') }}">{{ logo(company) }}{{ company.company_name }}</a>
+{% endblock %}

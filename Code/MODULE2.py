@@ -1,6 +1,14 @@
+import calendar
+import os
+import time
+from datetime import date
 from functools import wraps
-from flask import Blueprint, render_template, request, session, redirect, url_for, g, abort
-from db import query, connect
+
+from flask import (Blueprint, render_template, request, session, redirect,
+                   url_for, g, abort, current_app)
+
+import options
+from db import query, connection
 
 bp = Blueprint("employer", __name__, url_prefix="/employer")
 
@@ -18,14 +26,21 @@ def employer_only(f):
     return wrapper
 
 
+def page(template, **ctx):
+    """Render an employer page (the header needs the company)."""
+    return render_template("employer/" + template, company=g.company, **ctx)
+
+
 def transaction(work):
     """Run work(cursor) in one transaction."""
-    conn = connect()
-    try:
-        with conn, conn.cursor() as cur:
-            return work(cur)
-    finally:
-        conn.close()
+    with connection() as conn, conn.cursor() as cur:
+        return work(cur)
+
+
+def add_months(d, months):
+    m = d.month - 1 + months
+    y, m = d.year + m // 12, m % 12 + 1
+    return date(y, m, min(d.day, calendar.monthrange(y, m)[1]))
 
 
 def get_application(application_id):
@@ -51,35 +66,116 @@ def change_status(cur, a, new_status, message):
                 (a["student_user"], a["application_id"], message))
 
 
-# ---------- vacancies ----------
+# ---------- dashboard ----------
 @bp.route("/")
 @employer_only
 def dashboard():
+    cid = g.company["company_id"]
+    stats = query(
+        """SELECT (SELECT COUNT(*) FROM vacancy WHERE company_id=%s AND status='published') AS open_count,
+                  COUNT(*) FILTER (WHERE a.status = 'applied')     AS new_applicants,
+                  COUNT(*) FILTER (WHERE a.status = 'shortlisted') AS shortlisted,
+                  COUNT(*) FILTER (WHERE a.status = 'interview')   AS interviews,
+                  COUNT(*) FILTER (WHERE a.status = 'offered')     AS offers
+           FROM application a JOIN vacancy v ON v.vacancy_id = a.vacancy_id
+           WHERE v.company_id=%s""", (cid, cid), one=True)
     vacancies = query(
-        """SELECT v.vacancy_id, v.title, v.status, v.quota, COUNT(a.application_id) AS applicants
+        """SELECT v.vacancy_id, v.title, v.programme, v.location, v.status, v.quota,
+                  COUNT(a.application_id) AS applicants
            FROM vacancy v LEFT JOIN application a ON a.vacancy_id = v.vacancy_id
-           WHERE v.company_id=%s GROUP BY v.vacancy_id ORDER BY v.vacancy_id DESC""",
-        (g.company["company_id"],))
-    return render_template("employer/dashboard.html", company=g.company, vacancies=vacancies)
+           WHERE v.company_id=%s GROUP BY v.vacancy_id ORDER BY v.vacancy_id DESC""", (cid,))
+    interviews = query(
+        """SELECT i.scheduled_at, i.mode, s.full_name, v.title, v.vacancy_id
+           FROM interview i
+           JOIN application a ON a.application_id = i.application_id
+           JOIN vacancy v ON v.vacancy_id = a.vacancy_id
+           JOIN student s ON s.student_id = a.student_id
+           WHERE v.company_id=%s AND i.interview_status='scheduled' AND i.scheduled_at >= now()
+           ORDER BY i.scheduled_at LIMIT 5""", (cid,))
+    recent = query(
+        """SELECT s.full_name, v.title, v.vacancy_id, a.status, m.total_score
+           FROM application a
+           JOIN vacancy v ON v.vacancy_id = a.vacancy_id
+           JOIN student s ON s.student_id = a.student_id
+           LEFT JOIN match_result m ON m.application_id = a.application_id
+           WHERE v.company_id=%s ORDER BY a.applied_at DESC LIMIT 5""", (cid,))
+    return page("dashboard.html", stats=stats, vacancies=vacancies,
+                interviews=interviews, recent=recent)
 
 
+# ---------- profile ----------
+def save_logo(file):
+    """Validate and store an uploaded logo. Returns (path, error)."""
+    ext = os.path.splitext(file.filename)[1].lower()
+    if ext not in (".png", ".jpg", ".jpeg", ".webp"):
+        return None, "The logo must be a PNG, JPG or WEBP image."
+    data = file.read()
+    if len(data) > 2 * 1024 * 1024:
+        return None, "The logo must be smaller than 2 MB."
+    valid = (data[:4] == b"RIFF" and data[8:12] == b"WEBP") if ext == ".webp" else (
+        data.startswith(b"\x89PNG\r\n\x1a\n") if ext == ".png" else data.startswith(b"\xff\xd8\xff"))
+    if not valid:
+        return None, "That file is not a valid image."
+    folder = os.path.join(current_app.static_folder, "uploads", "logos")
+    os.makedirs(folder, exist_ok=True)
+    name = f"company_{g.company['company_id']}_{int(time.time())}{ext}"
+    with open(os.path.join(folder, name), "wb") as out:
+        out.write(data)
+    return "uploads/logos/" + name, None
+
+
+def remove_logo(path):
+    if path and path.startswith("uploads/logos/"):
+        try:
+            os.remove(os.path.join(current_app.static_folder, path))
+        except OSError:
+            pass
+
+
+@bp.route("/profile", methods=["GET", "POST"])
+@employer_only
+def profile():
+    error = None
+    if request.method == "POST":
+        f = request.form
+        industry = f.get("industry") if f.get("industry") in options.INDUSTRIES else None
+        logo_path = g.company.get("logo_path")
+        file = request.files.get("logo")
+        if file and file.filename:
+            new_path, error = save_logo(file)
+            if new_path:
+                remove_logo(logo_path)
+                logo_path = new_path
+        if not error:
+            query("""UPDATE company SET industry=%s, address=%s, contact_person=%s, logo_path=%s
+                     WHERE company_id=%s""",
+                  (industry, f.get("address", "").strip() or None, f.get("contact_person", "").strip() or None,
+                   logo_path, g.company["company_id"]))
+            return redirect(url_for("employer.profile", saved=1))
+    form = request.form if request.method == "POST" else g.company
+    return page("profile.html", form=form, error=error, saved=request.args.get("saved"),
+                industries=options.pairs(options.INDUSTRIES))
+
+
+# ---------- vacancies ----------
 @bp.route("/vacancies/new", methods=["GET", "POST"])
 @employer_only
 def new_vacancy():
     skills = query("SELECT skill_id, skill_name, category FROM skill ORDER BY category, skill_name")
-    error = None
+    form, error = request.form, None
+
     if request.method == "POST":
-        f = request.form
-        try:
-            weights = [float(f[k]) for k in ("cgpa_weight", "skill_weight", "programme_weight", "experience_weight")]
-        except ValueError:
-            weights = []
         if g.company["verification_status"] != "approved":
             error = "Your company must be approved by an admin before you can post vacancies."
-        elif len(weights) != 4 or abs(sum(weights) - 1) > 0.001:
-            error = "Match weights must add up to 1.00."
         else:
-            publish = f.get("action") == "publish"
+            publish = form.get("action") == "publish"
+            programme = form.get("programme") if form.get("programme") in options.PROGRAMMES else None
+            location = form.get("location") if form.get("location") in options.LOCATIONS else None
+            min_cgpa = form.get("min_cgpa") if form.get("min_cgpa") in options.CGPA_OPTIONS else None
+            months = int(form["duration_months"]) if form.get("duration_months") in map(str, options.DURATIONS) else None
+            start = form.get("start_date") or None
+            end = add_months(date.fromisoformat(start), months) if start and months else None
+            weights = options.PRIORITIES.get(form.get("priority"), options.PRIORITIES[options.DEFAULT_PRIORITY])["weights"]
 
             def save(cur):
                 cur.execute(
@@ -87,15 +183,16 @@ def new_vacancy():
                            duration_months, start_date, end_date, allowance, quota, status, published_at)
                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s, CASE WHEN %s THEN now() END)
                        RETURNING vacancy_id""",
-                    (g.company["company_id"], f["title"], f["description"], f["programme"] or None,
-                     f["min_cgpa"] or None, f["location"], f["duration_months"] or None,
-                     f["start_date"] or None, f["end_date"] or None, f["allowance"] or None,
-                     f["quota"] or None, "published" if publish else "draft", publish))
+                    (g.company["company_id"], form["title"].strip(), form["description"].strip(), programme,
+                     min_cgpa, location, months, start, end, form.get("allowance") or None,
+                     form.get("quota") or None, "published" if publish else "draft", publish))
                 vid = cur.fetchone()["vacancy_id"]
-                for sid in f.getlist("skills"):
-                    cur.execute("""INSERT INTO vacancy_skill (vacancy_id, skill_id, is_required, weight)
-                                   VALUES (%s,%s,%s,%s)""",
-                                (vid, sid, f.get("req_" + sid) == "on", f.get("weight_" + sid) or None))
+                for s in skills:
+                    level = form.get("skill_%s" % s["skill_id"])
+                    if level in ("must", "nice"):
+                        cur.execute("""INSERT INTO vacancy_skill (vacancy_id, skill_id, is_required, weight)
+                                       VALUES (%s,%s,%s,%s)""",
+                                    (vid, s["skill_id"], level == "must", 1.00 if level == "must" else 0.50))
                 cur.execute("""INSERT INTO match_config (vacancy_id, cgpa_weight, skill_weight,
                                    programme_weight, experience_weight) VALUES (%s,%s,%s,%s,%s)""",
                             (vid, *weights))
@@ -105,7 +202,30 @@ def new_vacancy():
                 return redirect(url_for("employer.dashboard"))
             except Exception as e:
                 error = "Could not save the vacancy: " + str(e).splitlines()[0]
-    return render_template("employer/vacancy_form.html", company=g.company, skills=skills, error=error)
+
+    return page("vacancy_form.html", skills=skills, form=form, error=error,
+                categories=options.SKILL_CATEGORIES, programmes=options.pairs(options.PROGRAMMES),
+                locations=options.pairs(options.LOCATIONS),
+                durations=[(str(d), "%d months" % d) for d in options.DURATIONS],
+                cgpas=options.pairs(options.CGPA_OPTIONS), priorities=options.PRIORITIES,
+                default_priority=options.DEFAULT_PRIORITY)
+
+
+@bp.route("/vacancies/<int:vacancy_id>/status", methods=["POST"])
+@employer_only
+def vacancy_status(vacancy_id):
+    new_status = request.form.get("status")
+    if new_status not in ("published", "closed"):
+        abort(400)
+    if new_status == "published" and g.company["verification_status"] != "approved":
+        abort(403)
+    row = query("""UPDATE vacancy SET status=%s,
+                       published_at = CASE WHEN %s AND published_at IS NULL THEN now() ELSE published_at END
+                   WHERE vacancy_id=%s AND company_id=%s RETURNING vacancy_id""",
+                (new_status, new_status == "published", vacancy_id, g.company["company_id"]), one=True)
+    if not row:
+        abort(404)
+    return redirect(url_for("employer.dashboard"))
 
 
 # ---------- applicants ----------
@@ -123,7 +243,7 @@ def applicants(vacancy_id):
            JOIN student s ON s.student_id = a.student_id
            LEFT JOIN match_result m ON m.application_id = a.application_id
            WHERE a.vacancy_id=%s ORDER BY m.total_score DESC NULLS LAST""", (vacancy_id,))
-    return render_template("employer/applicants.html", company=g.company, vacancy=vacancy, applicants=rows)
+    return page("applicants.html", vacancy=vacancy, applicants=rows)
 
 
 @bp.route("/applications/<int:application_id>/status", methods=["POST"])
@@ -148,22 +268,22 @@ def schedule_interview(application_id):
         abort(400)
     if request.method == "POST":
         f = request.form
+        when = f["scheduled_at"].replace("T", " ")
 
         def save(cur):
             cur.execute("""INSERT INTO interview (application_id, scheduled_at, mode, venue_or_link, notes)
                            VALUES (%s,%s,%s,%s,%s)""",
                         (application_id, f["scheduled_at"], f["mode"], f["venue_or_link"], f["notes"] or None))
             if a["status"] == "shortlisted":
-                change_status(cur, a, "interview",
-                              f'An interview was scheduled for "{a["title"]}" on {f["scheduled_at"].replace("T", " ")}.')
+                change_status(cur, a, "interview", f'An interview was scheduled for "{a["title"]}" on {when}.')
             else:
-                cur.execute("""INSERT INTO notification (user_id, application_id, message) VALUES (%s,%s,%s)""",
+                cur.execute("INSERT INTO notification (user_id, application_id, message) VALUES (%s,%s,%s)",
                             (a["student_user"], application_id,
-                             f'Another interview was scheduled for "{a["title"]}" on {f["scheduled_at"].replace("T", " ")}.'))
+                             f'Another interview was scheduled for "{a["title"]}" on {when}.'))
 
         transaction(save)
         return redirect(url_for("employer.applicants", vacancy_id=a["vacancy_id"]))
-    return render_template("employer/interview_form.html", company=g.company, a=a)
+    return page("interview_form.html", a=a)
 
 
 # ---------- offers ----------
@@ -180,8 +300,9 @@ def make_offer(application_id):
             cur.execute("""INSERT INTO offer (application_id, start_date, end_date, allowance, expiry_date)
                            VALUES (%s,%s,%s,%s,%s)""",
                         (application_id, f["start_date"], f["end_date"], f["allowance"] or None, f["expiry_date"]))
-            change_status(cur, a, "offered", f'You received an offer for "{a["title"]}". Please respond before {f["expiry_date"]}.')
+            change_status(cur, a, "offered",
+                          f'You received an offer for "{a["title"]}". Please respond before {f["expiry_date"]}.')
 
         transaction(save)
         return redirect(url_for("employer.applicants", vacancy_id=a["vacancy_id"]))
-    return render_template("employer/offer_form.html", company=g.company, a=a)
+    return page("offer_form.html", a=a)

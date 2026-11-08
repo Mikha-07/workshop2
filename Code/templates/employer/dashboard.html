@@ -1,26 +1,85 @@
 {% extends "employer/layout.html" %}
-{% block title %}Vacancies{% endblock %}
+{% block title %}Dashboard{% endblock %}
 {% block body %}
-<div class="row">
-  <h1>Your vacancies</h1>
-  <a class="btn" href="{{ url_for('employer.new_vacancy') }}">Post a vacancy</a>
-</div>
+<section class="hero">
+  <div>
+    <p class="eyebrow">Employer portal</p>
+    <h1>Welcome back{% if company.contact_person %}, {{ company.contact_person }}{% endif %}</h1>
+    <p class="muted">Post internship vacancies and find the best-matched students for {{ company.company_name }}.</p>
+    <a class="btn" href="{{ url_for('employer.new_vacancy') }}">Post a vacancy</a>
+  </div>
+</section>
 
-{% if company.verification_status != 'approved' %}
-<p class="error">Your company is {{ company.verification_status }}. You can post vacancies once an admin approves it.</p>
+{% if company.verification_status == 'pending' %}
+<p class="notice">Your company is waiting for admin approval. You can post vacancies once it is approved.</p>
+{% elif company.verification_status == 'rejected' %}
+<p class="error">Your company was rejected{% if company.rejection_reason %}: {{ company.rejection_reason }}{% endif %}. Please contact the administrator.</p>
 {% endif %}
 
+<div class="stats">
+  <div class="stat"><b>{{ stats.open_count }}</b><span>Open vacancies</span></div>
+  <div class="stat"><b>{{ stats.new_applicants }}</b><span>New applicants</span></div>
+  <div class="stat"><b>{{ stats.shortlisted }}</b><span>Shortlisted</span></div>
+  <div class="stat"><b>{{ stats.interviews }}</b><span>In interview</span></div>
+  <div class="stat"><b>{{ stats.offers }}</b><span>Offers sent</span></div>
+</div>
+
+<div class="panels">
+  <section class="panel">
+    <h2>Upcoming interviews</h2>
+    {% if interviews %}
+    <ul class="list">
+      {% for i in interviews %}
+      <li>
+        <span><b>{{ i.full_name }}</b><br><span class="muted">{{ i.title }}</span></span>
+        <span class="muted">{{ i.scheduled_at.strftime('%d %b, %I:%M %p') }} · {{ i.mode }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted">No interviews scheduled.</p>{% endif %}
+  </section>
+
+  <section class="panel">
+    <h2>Recent applicants</h2>
+    {% if recent %}
+    <ul class="list">
+      {% for r in recent %}
+      <li>
+        <span><a href="{{ url_for('employer.applicants', vacancy_id=r.vacancy_id) }}"><b>{{ r.full_name }}</b></a><br><span class="muted">{{ r.title }}</span></span>
+        <span>{% if r.total_score is not none %}<b>{{ '%.0f'|format(r.total_score) }}%</b> {% endif %}<span class="tag {{ r.status }}">{{ r.status }}</span></span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted">No applications yet.</p>{% endif %}
+  </section>
+</div>
+
+<div class="row"><h2>Your vacancies</h2></div>
 {% if not vacancies %}
-<p class="muted">No vacancies yet. Post your first one to start receiving applicants.</p>
+<div class="panel empty">
+  <img src="{{ url_for('static', filename='img/empty.svg') }}" alt="">
+  <p>No vacancies yet. Post your first one to start receiving applicants.</p>
+  <a class="btn" href="{{ url_for('employer.new_vacancy') }}">Post a vacancy</a>
+</div>
 {% else %}
 <div class="wide"><table>
-  <tr><th>Title</th><th>Status</th><th>Quota</th><th>Applicants</th></tr>
+  <tr><th>Title</th><th>Programme</th><th>Location</th><th>Status</th><th>Applicants</th><th></th></tr>
   {% for v in vacancies %}
   <tr>
     <td><a href="{{ url_for('employer.applicants', vacancy_id=v.vacancy_id) }}">{{ v.title }}</a></td>
+    <td>{{ v.programme or 'Any' }}</td>
+    <td>{{ v.location or '-' }}</td>
     <td><span class="tag {{ v.status }}">{{ v.status }}</span></td>
-    <td>{{ v.quota or '-' }}</td>
     <td>{{ v.applicants }}</td>
+    <td>
+      <form method="post" action="{{ url_for('employer.vacancy_status', vacancy_id=v.vacancy_id) }}">
+        {% if v.status == 'published' %}
+          <button class="btn small gray" name="status" value="closed">Close</button>
+        {% else %}
+          <button class="btn small" name="status" value="published">{{ 'Reopen' if v.status == 'closed' else 'Publish' }}</button>
+        {% endif %}
+      </form>
+    </td>
   </tr>
   {% endfor %}
 </table></div>

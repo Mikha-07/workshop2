@@ -1,0 +1,28 @@
+{% extends "employer/layout.html" %}
+{% from "employer/_macros.html" import select, logo %}
+{% block title %}Company profile{% endblock %}
+{% block body %}
+<h1>Company profile</h1>
+{% if saved %}<p class="success">Profile saved.</p>{% endif %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<form method="post" enctype="multipart/form-data" class="section">
+  <div class="logo-row">
+    {{ logo(company, "avatar-lg") }}
+    <label style="margin:0">Company logo
+      <input type="file" name="logo" accept="image/png,image/jpeg,image/webp">
+      <span class="hint">PNG, JPG or WEBP, up to 2 MB. A square image works best.</span>
+    </label>
+  </div>
+
+  <div class="grid">
+    <label>Company name <input class="readonly" value="{{ company.company_name }}" readonly></label>
+    <label>SSM number <input class="readonly" value="{{ company.ssm_no }}" readonly></label>
+    <label>Industry {{ select('industry', industries, form.get('industry') or '', 'Select industry') }}</label>
+    <label>Contact person <input name="contact_person" maxlength="100" value="{{ form.get('contact_person') or '' }}"></label>
+    <label class="full">Address <textarea name="address" rows="3" maxlength="255">{{ form.get('address') or '' }}</textarea></label>
+  </div>
+  <p>Verification: <span class="tag {{ company.verification_status }}">{{ company.verification_status }}</span></p>
+  <button class="btn">Save profile</button>
+</form>
+{% endblock %}

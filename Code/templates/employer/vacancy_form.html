@@ -1,41 +1,57 @@
 {% extends "employer/layout.html" %}
+{% from "employer/_macros.html" import select %}
 {% block title %}Post a vacancy{% endblock %}
 {% block body %}
 <h1>Post a vacancy</h1>
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 
-<form method="post" class="grid">
-  <label class="full">Title <input name="title" required maxlength="150"></label>
-  <label class="full">Description <textarea name="description" rows="4" required></textarea></label>
-  <label>Programme <input name="programme" maxlength="50"></label>
-  <label>Minimum CGPA <input type="number" name="min_cgpa" step="0.01" min="0" max="4"></label>
-  <label>Location <input name="location" required maxlength="100"></label>
-  <label>Duration (months) <input type="number" name="duration_months" min="1"></label>
-  <label>Start date <input type="date" name="start_date"></label>
-  <label>End date <input type="date" name="end_date"></label>
-  <label>Allowance (RM) <input type="number" name="allowance" step="0.01" min="0"></label>
-  <label>Quota <input type="number" name="quota" min="1"></label>
+<form method="post">
+  <section class="section">
+    <h2>1. Vacancy details</h2>
+    <div class="grid">
+      <label class="full">Title <input name="title" required maxlength="150" value="{{ form.get('title', '') }}" placeholder="e.g. Software Engineering Intern"></label>
+      <label class="full">Description <textarea name="description" rows="4" required placeholder="What will the intern do?">{{ form.get('description', '') }}</textarea></label>
+      <label>Programme {{ select('programme', programmes, form.get('programme', ''), 'Any programme') }}</label>
+      <label>Location {{ select('location', locations, form.get('location', ''), 'Select location') }}</label>
+      <label>Duration {{ select('duration_months', durations, form.get('duration_months', ''), 'Select duration') }}</label>
+      <label>Start date <input type="date" name="start_date" value="{{ form.get('start_date', '') }}"></label>
+      <label>Monthly allowance (RM) <input type="number" name="allowance" step="0.01" min="0" value="{{ form.get('allowance', '') }}"></label>
+      <label>Number of interns needed <input type="number" name="quota" min="1" value="{{ form.get('quota', '') }}"></label>
+    </div>
+  </section>
 
-  <div class="full">
-    <h3>Skills</h3>
-    {% for s in skills %}
-    <div class="skill">
-      <label style="min-width:15rem"><input type="checkbox" name="skills" value="{{ s.skill_id }}"> {{ s.skill_name }} ({{ s.category }})</label>
-      <label><input type="checkbox" name="req_{{ s.skill_id }}"> Must have</label>
-      <label>Weight <input type="number" name="weight_{{ s.skill_id }}" step="0.01" min="0" max="1" value="0.10"></label>
+  <section class="section">
+    <h2>2. Requirements</h2>
+    <label style="max-width:16rem">Minimum CGPA {{ select('min_cgpa', cgpas, form.get('min_cgpa', ''), 'No minimum') }}</label>
+    {% for cat, items in skills|groupby('category') %}
+    <p class="cat">{{ categories.get(cat, cat) }}</p>
+    <div class="skills-grid">
+      {% for s in items %}
+      <div class="skill-row">
+        <span>{{ s.skill_name }}</span>
+        {{ select('skill_' ~ s.skill_id, [('nice', 'Nice to have'), ('must', 'Must have')], form.get('skill_' ~ s.skill_id, ''), 'Not needed') }}
+      </div>
+      {% endfor %}
     </div>
     {% else %}
     <p class="muted">No skills yet. Add rows to the skill table first.</p>
     {% endfor %}
-  </div>
+  </section>
 
-  <div class="full"><h3>Match weights (must add up to 1.00)</h3></div>
-  <label>CGPA <input type="number" name="cgpa_weight" step="0.01" min="0" max="1" value="0.20" required></label>
-  <label>Skills <input type="number" name="skill_weight" step="0.01" min="0" max="1" value="0.50" required></label>
-  <label>Programme <input type="number" name="programme_weight" step="0.01" min="0" max="1" value="0.10" required></label>
-  <label>Experience <input type="number" name="experience_weight" step="0.01" min="0" max="1" value="0.20" required></label>
+  <section class="section">
+    <h2>3. What matters most to you?</h2>
+    <p class="muted">We use this to rank applicants. You can pick one.</p>
+    <div class="choices">
+      {% for key, p in priorities.items() %}
+      <label class="choice">
+        <input type="radio" name="priority" value="{{ key }}" {% if form.get('priority', default_priority) == key %}checked{% endif %}>
+        <b>{{ p.label }}</b><span>{{ p.desc }}</span>
+      </label>
+      {% endfor %}
+    </div>
+  </section>
 
-  <div class="full actions">
+  <div class="actions">
     <button class="btn" name="action" value="publish">Publish</button>
     <button class="btn gray" name="action" value="draft">Save draft</button>
   </div>
