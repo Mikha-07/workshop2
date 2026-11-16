@@ -6,7 +6,9 @@ from psycopg2 import pool, OperationalError, InterfaceError
 from psycopg2.extras import RealDictCursor
 from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(
+    dotenv_path=os.path.join(os.path.dirname(__file__), ".env")
+)
 
 _pool = None
 
