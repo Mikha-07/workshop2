@@ -1,0 +1,43 @@
+{% extends "module3/layout.html" %}
+{% from "module3/_macros.html" import score, fit %}
+{% block title %}Vacancies{% endblock %}
+{% block body %}
+<p class="eyebrow">Matching</p>
+<h1>Vacancies matched to you</h1>
+<p class="muted">Each score compares your CGPA, skills, programme and experience with what the vacancy asks for.</p>
+
+<form method="get" class="toolbar">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search title or company">
+  <select name="location">
+    <option value="">All locations</option>
+    {% for l in locations %}<option value="{{ l }}"{% if l == loc %} selected{% endif %}>{{ l }}</option>{% endfor %}
+  </select>
+  <select name="sort">
+    <option value="match"{% if sort == 'match' %} selected{% endif %}>Best match</option>
+    <option value="allowance"{% if sort == 'allowance' %} selected{% endif %}>Highest allowance</option>
+    <option value="newest"{% if sort == 'newest' %} selected{% endif %}>Newest</option>
+  </select>
+  <button class="btn">Apply filters</button>
+</form>
+
+{% if not rows %}<p class="panel empty">No vacancies match your filters.</p>{% endif %}
+<div class="vac-grid">
+  {% for r in rows %}{% set v = r.v %}
+  <article class="vac{{ ' closed' if v.status == 'closed' }}">
+    <div class="row top">
+      <div><h3><a href="{{ url_for('module3.vacancy', vacancy_id=v.vacancy_id) }}">{{ v.title }}</a></h3><span class="muted">{{ v.company_name }} · {{ v.industry }}</span></div>
+      {{ score(r.match.total_score) }}
+    </div>
+    <p class="meta">{{ v.location }} · {{ v.duration_months or '-' }} months · RM {{ v.allowance|int }}{% if v.quota %} · {{ v.quota }} place{{ 's' if v.quota != 1 }}{% endif %}</p>
+    <p class="small"><span class="ok">{{ r.match.matched_skills|length }} skills matched</span>{% if r.match.missing_required %} · <span class="miss">{{ r.match.missing_required|length }} required missing</span>{% endif %}</p>
+    <p class="fits">{{ fit(r.fit) }}</p>
+    <div class="row">
+      <span class="muted small">Min CGPA {{ '%.2f'|format(v.min_cgpa) }}</span>
+      {% if r.application %}<a href="{{ url_for('module3.application', application_id=r.application.application_id) }}"><span class="tag {{ r.application.status }}">{{ r.application.status }}</span></a>
+      {% elif v.status == 'closed' %}<span class="tag closed">closed</span>
+      {% else %}<a class="btn small" href="{{ url_for('module3.vacancy', vacancy_id=v.vacancy_id) }}">View and apply</a>{% endif %}
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% endblock %}

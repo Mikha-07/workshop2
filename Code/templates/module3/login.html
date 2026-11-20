@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Student sign in · LI-Match AI</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/LI-match AI Minimal Logo.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='module3.css') }}">
+</head>
+<body class="login">
+  <form method="post" class="card">
+    <img class="logo" src="{{ url_for('static', filename='img/LI-match AI Minimal Logo.png') }}" alt="LI-Match AI">
+    <p class="eyebrow" style="text-align:center">Student portal · Matching &amp; Applications</p>
+    <p class="muted" style="text-align:center">Sign in to find matched vacancies and track your applications.</p>
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+    <label>Email <input type="email" name="email" value="{{ demo_email }}" required autofocus></label>
+    <label>Password <input type="password" name="password" value="{{ demo_password }}" required></label>
+    <button class="btn">Sign in</button>
+    <p class="notice demo-hint"><b>Demo account</b> (mock data)<br>{{ demo_email }} / {{ demo_password }}</p>
+  </form>
+</body>
+</html>

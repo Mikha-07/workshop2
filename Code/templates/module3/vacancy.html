@@ -1,0 +1,75 @@
+{% extends "module3/layout.html" %}
+{% from "module3/_macros.html" import score, breakdown, chips, fit %}
+{% block title %}{{ v.title }}{% endblock %}
+{% block body %}
+{% set m = row.match %}
+<p><a href="{{ url_for('module3.vacancies') }}">Back to vacancies</a></p>
+<div class="split">
+  <div>
+    <p class="eyebrow">{{ v.industry }}</p>
+    <h1>{{ v.title }}</h1>
+    <p class="muted">{{ v.company_name }} · {{ v.location }}</p>
+
+    <section class="section">
+      <h2>About this internship</h2>
+      <p>{{ v.description }}</p>
+      <div class="facts">
+        <div><span class="muted">Programme</span><b>{{ v.programme }}</b></div>
+        <div><span class="muted">Minimum CGPA</span><b>{{ '%.2f'|format(v.min_cgpa) }}</b></div>
+        <div><span class="muted">Duration</span><b>{{ v.duration_months }} months</b></div>
+        <div><span class="muted">Dates</span><b>{{ v.start_date|fdate }} to {{ v.end_date|fdate }}</b></div>
+        <div><span class="muted">Allowance</span><b>RM {{ v.allowance|int }} / month</b></div>
+        <div><span class="muted">Places</span><b>{{ v.quota or '-' }}</b></div>
+        <div><span class="muted">Employer's priority</span><b>{{ v.priority_label }}</b></div>
+        <div><span class="muted">Status</span><b><span class="tag {{ v.status }}">{{ v.status }}</span></b></div>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Skills asked for</h2>
+      <table>
+        <tr><th>Skill</th><th>Type</th><th>Your level</th></tr>
+        {% for s in reqs %}
+        <tr>
+          <td>{{ s.name }}</td>
+          <td>{{ 'Required' if s.required else 'Nice to have' }}</td>
+          <td>{% if s.level %}<span class="ok">{{ proficiency[s.level] }}</span>{% else %}<span class="{{ 'miss' if s.required else 'muted' }}">Not in your profile</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </table>
+    </section>
+  </div>
+
+  <aside>
+    <section class="section">
+      <div class="row"><h2 style="margin:0">Your match</h2>{{ score(m.total_score) }}</div>
+      <div style="margin-top:1rem">{{ breakdown(m, v.weights) }}</div>
+      <h3>Skills you have</h3><p>{{ chips(m.matched_skills, 'good') }}</p>
+      <h3>Skills missing</h3><p>{{ chips(m.missing_skills, 'bad') }}</p>
+      {% if row.fit %}<h3>Your LI preferences</h3><p class="fits">{{ fit(row.fit) }}</p>{% endif %}
+    </section>
+
+    <section class="section">
+      <h2>Apply</h2>
+      {% if row.application %}
+        <p>You applied on {{ row.application.applied_at|fdate }}.</p>
+        <a class="btn" href="{{ url_for('module3.application', application_id=row.application.application_id) }}">View application</a>
+      {% elif v.status != 'published' %}
+        <p class="muted">This vacancy is closed.</p>
+      {% else %}
+        {% if student.cgpa < v.min_cgpa %}<p class="notice">Your CGPA ({{ '%.2f'|format(student.cgpa) }}) is below the minimum ({{ '%.2f'|format(v.min_cgpa) }}). You can still apply, but your score will be lower.</p>{% endif %}
+        {% if m.missing_required %}<p class="notice">Required skills missing: {{ m.missing_required|join(', ') }}.</p>{% endif %}
+        {% if not cvs %}<p class="notice">You have no CV on your profile yet. Upload one before applying.</p>{% endif %}
+        <form method="post" action="{{ url_for('module3.apply', vacancy_id=v.vacancy_id) }}">
+          <label>CV to send
+            <select name="cv_id">
+              {% for c in cvs %}<option value="{{ c.cv_id }}"{% if c.is_active %} selected{% endif %}>{{ c.file_name }}{{ ' (current)' if c.is_active }}</option>{% endfor %}
+            </select>
+          </label>
+          <button class="btn"{% if not cvs %} disabled{% endif %}>Submit application</button>
+        </form>
+      {% endif %}
+    </section>
+  </aside>
+</div>
+{% endblock %}

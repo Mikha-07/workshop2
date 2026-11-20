@@ -1,0 +1,20 @@
+{% extends "module3/layout.html" %}
+{% block title %}Notifications{% endblock %}
+{% block body %}
+<div class="row">
+  <div><p class="eyebrow">Inbox</p><h1>Notifications</h1></div>
+  {% if unread %}<form method="post" action="{{ url_for('module3.read_notifications') }}"><button class="btn small gray">Mark all as read</button></form>{% endif %}
+</div>
+{% if not notes %}<p class="panel empty">No notifications yet.</p>{% else %}
+<section class="panel">
+  <ul class="list">
+    {% for n in notes %}
+    <li class="{{ 'unread' if not n.is_read }}">
+      <span>{{ n.message }}{% if n.application_id %} <a href="{{ url_for('module3.application', application_id=n.application_id) }}">View</a>{% endif %}</span>
+      <span class="muted nowrap">{{ n.sent_at|fdt }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

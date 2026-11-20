@@ -1,0 +1,34 @@
+{% extends "module3/layout.html" %}
+{% from "module3/_macros.html" import score %}
+{% block title %}My applications{% endblock %}
+{% block body %}
+<p class="eyebrow">Applications</p>
+<h1>My applications</h1>
+<div class="tabs">
+  {% for key, label in [('all', 'All'), ('active', 'In progress'), ('offers', 'Offers'), ('closed', 'Closed')] %}
+  <a href="{{ url_for('module3.applications', group=key) }}" class="{{ 'on' if group == key }}">{{ label }} <span class="count gray">{{ counts[key] }}</span></a>
+  {% endfor %}
+</div>
+{% if not views %}
+<p class="panel empty">Nothing here yet.</p>
+{% else %}
+<div class="wide"><table>
+  <tr><th>Vacancy</th><th>Applied</th><th>Match</th><th>Status</th><th>Next step</th></tr>
+  {% for a in views %}
+  <tr>
+    <td><a href="{{ url_for('module3.application', application_id=a.application_id) }}"><b>{{ a.vacancy.title }}</b></a><br><span class="muted">{{ a.vacancy.company_name }}</span></td>
+    <td>{{ a.applied_at|fdate }}</td>
+    <td>{{ score(a.match.total_score) }}</td>
+    <td><span class="tag {{ a.cls }}">{{ a.label }}</span></td>
+    <td class="small">
+      {% if a.next_interview %}Interview {{ a.next_interview.scheduled_at.strftime('%d %b, %I:%M %p') }}
+      {% elif a.offer and a.offer.offer_status == 'pending' %}<b>Answer offer by {{ a.offer.expiry_date|fdate }}</b>
+      {% elif a.status == 'applied' %}Waiting for the employer
+      {% elif a.status == 'shortlisted' %}Waiting for an interview invitation
+      {% else %}<span class="muted">-</span>{% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% endif %}
+{% endblock %}

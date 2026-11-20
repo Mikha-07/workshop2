@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · LI-Match AI</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/LI-match AI Minimal Logo.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='module3.css') }}">
+</head>
+<body>
+  {% set ep = request.endpoint %}
+  <header class="bar">
+    <a class="brand" href="{{ url_for('module3.dashboard') }}"><img src="{{ url_for('static', filename='img/LI-match AI Minimal Logo.png') }}" alt="LI-Match AI"></a>
+    <nav>
+      <a href="{{ url_for('module3.dashboard') }}" class="{{ 'active' if ep == 'module3.dashboard' }}">Dashboard</a>
+      <a href="{{ url_for('module3.vacancies') }}" class="{{ 'active' if ep in ('module3.vacancies', 'module3.vacancy') }}">Vacancies</a>
+      <a href="{{ url_for('module3.applications') }}" class="{{ 'active' if ep in ('module3.applications', 'module3.application') }}">My applications</a>
+      <a href="{{ url_for('module3.notifications') }}" class="{{ 'active' if ep == 'module3.notifications' }}">Notifications{% if unread %} <span class="count">{{ unread }}</span>{% endif %}</a>
+    </nav>
+    <span class="company"><span class="who"><span class="avatar initial" aria-hidden="true">{{ student.full_name[:1] }}</span>{{ student.full_name }}</span></span>
+    <form method="post" action="{{ url_for('login.logout') }}"><button class="link">Sign out</button></form>
+  </header>
+  <main>
+    {% for cat, msg in get_flashed_messages(with_categories=true) %}<p class="{{ cat }}">{{ msg }}</p>{% endfor %}
+    {% block body %}{% endblock %}
+  </main>
+</body>
+</html>
