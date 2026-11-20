@@ -75,12 +75,7 @@
 </div>
 
 <script>
-    const statusLabels = {{ status_rows | map(attribute='status') | list | tojson }};
-    const statusValues = {{ status_rows | map(attribute='total') | list | tojson }};
-
-    const industryLabels = {{ industry_rows | map(attribute='industry') | list | tojson }};
-    const industryValues = {{ industry_rows | map(attribute='total') | list | tojson }};
-
+    
     new Chart(document.getElementById('statusChart'), {
         type: 'bar',
         data: {
