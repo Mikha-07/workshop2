@@ -1,15 +1,27 @@
-
 {% extends "employer/layout.html" %}
 {% from "employer/_macros.html" import select %}
 
-{% block title %}Post a vacancy{% endblock %}
+{% block title %}{{ 'Edit vacancy' if vacancy else 'Post a vacancy' }}{% endblock %}
 
 {% block body %}
 
-<h1>Post a vacancy</h1>
+<h1>{{ 'Edit vacancy' if vacancy else 'Post a vacancy' }}</h1>
+
+{% if saved %}
+<p class="success">Changes saved.</p>
+{% endif %}
 
 {% if error %}
 <p class="error">{{ error }}</p>
+{% endif %}
+
+{% if application_count %}
+<p class="notice">
+  This vacancy already has {{ application_count }}
+  application{{ '' if application_count == 1 else 's' }}.
+  Your changes apply from now on; scores already calculated for existing
+  applicants are not recalculated.
+</p>
 {% endif %}
 
 <form method="post">
@@ -139,33 +151,85 @@
     <h2>3. What matters most to you?</h2>
 
     <p class="muted">
-      We use this to rank applicants. You can pick one.
+      Pick the factors that matter for this vacancy, then drag them into order.
+      Rank 1 counts the most. Put two or more factors on the same line if they
+      should count equally.
     </p>
 
-    <div class="choices">
+    <div class="rank-builder" id="rank-builder">
 
-      {% for key, p in priorities.items() %}
+      <div class="rank-pool" id="rank-pool">
+        {% for key, label, desc in rank_available %}
+        <span class="rank-chip" draggable="true" data-factor="{{ key }}"
+              title="{{ desc }}">
+          <span class="rank-chip-label">{{ label }}</span>
+        </span>
+        {% endfor %}
+      </div>
 
-      <label class="choice">
+      <p class="hint" id="rank-pool-empty"
+         {% if rank_available %}hidden{% endif %}>
+        Every factor is in your ranking. Drag one back up here to remove it.
+      </p>
 
-        <input type="radio" name="priority"
-               value="{{ key }}"
-               {% if form.get('priority', default_priority) == key %}checked{% endif %}>
+      <div class="rank-lanes">
+        {% for lane in rank_lanes %}
+        <div class="rank-lane{% if lane|length > 1 %} has-tie{% endif %}">
 
-        <b>{{ p.label }}</b>
-        <span>{{ p.desc }}</span>
+          <span class="rank-lane-num">{{ loop.index }}</span>
 
-      </label>
+          <div class="rank-lane-drop" data-lane="{{ loop.index0 }}">
+            {% for key in lane %}
+            <span class="rank-chip" draggable="true" data-factor="{{ key }}">
+              <span class="rank-chip-label">{{ factor_labels[key] }}</span>
+              <button type="button" class="rank-chip-remove"
+                      aria-label="Remove {{ factor_labels[key] }} from the ranking">&times;</button>
+            </span>
+            {% endfor %}
+          </div>
 
-      {% endfor %}
+        </div>
+        {% endfor %}
+      </div>
 
     </div>
+
+    <p class="hint">
+      Factors you leave out of the ranking do not count towards the match score.
+    </p>
+
+    <p class="hint" style="margin-top:.9rem">Quick start:</p>
+
+    <div class="actions">
+      {% for label, groups in quick_starts %}
+      <button type="button" class="btn gray small"
+              data-rank-groups="{{ groups }}">
+        {{ label }}
+      </button>
+      {% endfor %}
+    </div>
+
+    <input type="hidden" name="ranking" id="rank-value" value="{{ ranking }}">
+    <input type="hidden" name="ranking_changed" id="rank-changed"
+           value="{{ form.get('ranking_changed', '0') }}">
 
   </section>
 
 
   <!-- ACTION BUTTONS -->
   <div class="actions">
+
+    {% if vacancy %}
+
+    <button class="btn" name="action" value="save">
+      Save changes
+    </button>
+
+    <a class="btn gray" href="{{ url_for('employer.dashboard') }}">
+      Back to dashboard
+    </a>
+
+    {% else %}
 
     <button class="btn" name="action" value="publish">
       Publish
@@ -175,8 +239,211 @@
       Save draft
     </button>
 
+    {% endif %}
+
   </div>
 
 </form>
 
+{% endblock %}
+
+
+{% block scripts %}
+{{ super() }}
+<script>
+
+  // --------------------------------
+  // Pick factors and drag them to rank
+  // --------------------------------
+  (() => {
+
+    const builder = document.getElementById('rank-builder');
+    if (!builder) return;
+
+    const pool = document.getElementById('rank-pool');
+    const poolEmpty = document.getElementById('rank-pool-empty');
+    const value = document.getElementById('rank-value');
+    const changed = document.getElementById('rank-changed');
+
+    const lanes = Array.prototype.slice.call(
+      builder.querySelectorAll('.rank-lane-drop')
+    );
+
+    const chips = (root) => Array.prototype.slice.call(
+      root.querySelectorAll('.rank-chip')
+    );
+
+    let dragged = null;
+
+
+    const removeButton = (chip) => {
+
+      const label = chip.querySelector('.rank-chip-label').textContent;
+
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'rank-chip-remove';
+      button.setAttribute('aria-label', 'Remove ' + label + ' from the ranking');
+      button.innerHTML = '&times;';
+
+      return button;
+    };
+
+
+    // Save the current arrangement into the hidden form fields.
+    const sync = () => {
+
+      const groups = [];
+
+      lanes.forEach((lane) => {
+
+        const keys = chips(lane).map((chip) => chip.dataset.factor);
+
+        if (keys.length) groups.push(keys.join(','));
+
+        lane.parentNode.classList.toggle('has-tie', keys.length > 1);
+      });
+
+      value.value = groups.join('|');
+      changed.value = '1';
+
+      poolEmpty.hidden = chips(pool).length > 0;
+    };
+
+
+    const toPool = (chip) => {
+
+      const button = chip.querySelector('.rank-chip-remove');
+      if (button) button.remove();
+
+      pool.appendChild(chip);
+    };
+
+
+    const toLane = (chip, lane, before) => {
+
+      if (!chip.querySelector('.rank-chip-remove')) {
+        chip.appendChild(removeButton(chip));
+      }
+
+      if (before && before !== chip && before.parentNode === lane) {
+        lane.insertBefore(chip, before);
+      } else {
+        lane.appendChild(chip);
+      }
+    };
+
+
+    const lastUsedLane = () => {
+
+      let used = lanes[0];
+
+      lanes.forEach((lane) => {
+        if (chips(lane).length) used = lane;
+      });
+
+      return used;
+    };
+
+
+    builder.addEventListener('dragstart', (event) => {
+
+      const chip = event.target.closest('.rank-chip');
+      if (!chip) return;
+
+      dragged = chip;
+      chip.classList.add('dragging');
+
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', chip.dataset.factor);
+    });
+
+
+    builder.addEventListener('dragend', () => {
+
+      if (dragged) dragged.classList.remove('dragging');
+      dragged = null;
+
+      builder.querySelectorAll('.over')
+        .forEach((zone) => zone.classList.remove('over'));
+    });
+
+
+    [pool].concat(lanes).forEach((zone) => {
+
+      zone.addEventListener('dragover', (event) => {
+
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        zone.classList.add('over');
+      });
+
+      zone.addEventListener('dragleave', () => {
+        zone.classList.remove('over');
+      });
+
+      zone.addEventListener('drop', (event) => {
+
+        event.preventDefault();
+        zone.classList.remove('over');
+
+        if (!dragged) return;
+
+        if (zone === pool) {
+          toPool(dragged);
+        } else {
+          toLane(dragged, zone, event.target.closest('.rank-chip'));
+        }
+
+        sync();
+      });
+    });
+
+
+    // Tap or click a factor to add it at the bottom of the ranking.
+    builder.addEventListener('click', (event) => {
+
+      const remove = event.target.closest('.rank-chip-remove');
+
+      if (remove) {
+        toPool(remove.closest('.rank-chip'));
+        sync();
+        return;
+      }
+
+      const chip = event.target.closest('.rank-chip');
+
+      if (!chip || chip.parentNode !== pool) return;
+
+      toLane(chip, lastUsedLane());
+      sync();
+    });
+
+
+    builder.querySelectorAll('[data-rank-groups]').forEach((button) => {
+
+      button.addEventListener('click', () => {
+
+        builder.querySelectorAll('.rank-lane-drop .rank-chip')
+          .forEach(toPool);
+
+        button.dataset.rankGroups.split('|').forEach((group, index) => {
+
+          group.split(',').forEach((key) => {
+
+            const chip = pool.querySelector(
+              '.rank-chip[data-factor="' + key + '"]'
+            );
+
+            if (chip && lanes[index]) toLane(chip, lanes[index]);
+          });
+        });
+
+        sync();
+      });
+    });
+
+  })();
+
+</script>
 {% endblock %}

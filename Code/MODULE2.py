@@ -541,10 +541,8 @@ def profile():
 
 
 # ---------- vacancies ----------
-@bp.route("/vacancies/new", methods=["GET", "POST"])
-@employer_only
-def new_vacancy():
-    skills = query(
+def load_skills():
+    return query(
         """
         SELECT skill_id, skill_name, category
         FROM skill
@@ -552,149 +550,246 @@ def new_vacancy():
         """
     )
 
-    form, error = request.form, None
 
-    if request.method == "POST":
-        if g.company["verification_status"] != "approved":
-            error = (
-                "Your company must be approved by an admin "
-                "before you can post vacancies."
+def vacancy_data(form, current_weights=None):
+    """Read and validate the vacancy form. Returns (data, error)."""
+    start_raw = (form.get("start_date") or "").strip()
+
+    try:
+        start = date.fromisoformat(start_raw) if start_raw else None
+    except ValueError:
+        return None, "The start date is not a valid date."
+
+    months = (
+        int(form["duration_months"])
+        if form.get("duration_months") in map(str, options.DURATIONS)
+        else None
+    )
+
+    title = (form.get("title") or "").strip()
+    description = (form.get("description") or "").strip()
+
+    if not title or not description:
+        return None, "Title and description are required."
+
+    # The drag-and-drop ranking wins. When it is left untouched the vacancy
+    # keeps the weights it already has, or falls back to the default preset.
+    groups = options.parse_ranking(form.get("ranking"))
+
+    if groups is None:
+        return None, (
+            "That ranking could not be read. "
+            "Drag the factors into place again."
+        )
+
+    if form.get("ranking_changed") == "1":
+        if not groups:
+            return None, (
+                "Pick at least one factor that matters for this vacancy."
             )
 
-        else:
-            publish = form.get("action") == "publish"
+        weights = options.weights_from_groups(groups)
 
-            programme = (
-                form.get("programme")
-                if form.get("programme") in options.PROGRAMMES
-                else None
+        if not weights:
+            return None, (
+                "That ranking could not be read. "
+                "Drag the factors into place again."
             )
 
-            location = (
-                form.get("location")
-                if form.get("location") in options.LOCATIONS
-                else None
+    elif current_weights:
+        weights = current_weights
+
+    else:
+        weights = options.PRIORITIES[options.DEFAULT_PRIORITY]["weights"]
+
+    return {
+        "title": title,
+        "description": description,
+        "programme": (
+            form.get("programme")
+            if form.get("programme") in options.PROGRAMMES
+            else None
+        ),
+        "location": (
+            form.get("location")
+            if form.get("location") in options.LOCATIONS
+            else None
+        ),
+        "min_cgpa": (
+            form.get("min_cgpa")
+            if form.get("min_cgpa") in options.CGPA_OPTIONS
+            else None
+        ),
+        "months": months,
+        "start": start,
+        "end": add_months(start, months) if start and months else None,
+        "allowance": form.get("allowance") or None,
+        "quota": form.get("quota") or None,
+        "weights": weights,
+        "publish": form.get("action") == "publish",
+    }, None
+
+
+def save_vacancy(cur, form, data, skills, vacancy_id=None):
+    """Insert a new vacancy, or update one owned by this company."""
+    cid = g.company["company_id"]
+
+    if vacancy_id is None:
+        cur.execute(
+            """
+            INSERT INTO vacancy (
+                company_id,
+                title,
+                description,
+                programme,
+                min_cgpa,
+                location,
+                duration_months,
+                start_date,
+                end_date,
+                allowance,
+                quota,
+                status,
+                published_at
             )
-
-            min_cgpa = (
-                form.get("min_cgpa")
-                if form.get("min_cgpa") in options.CGPA_OPTIONS
-                else None
+            VALUES (
+                %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
+                CASE WHEN %s THEN now() END
             )
-
-            months = (
-                int(form["duration_months"])
-                if form.get("duration_months")
-                in map(str, options.DURATIONS)
-                else None
+            RETURNING vacancy_id
+            """,
+            (
+                cid,
+                data["title"],
+                data["description"],
+                data["programme"],
+                data["min_cgpa"],
+                data["location"],
+                data["months"],
+                data["start"],
+                data["end"],
+                data["allowance"],
+                data["quota"],
+                "published" if data["publish"] else "draft",
+                data["publish"]
             )
+        )
 
-            start = form.get("start_date") or None
+        vid = cur.fetchone()["vacancy_id"]
 
-            end = (
-                add_months(date.fromisoformat(start), months)
-                if start and months
-                else None
+    else:
+        cur.execute(
+            """
+            UPDATE vacancy
+            SET title=%s,
+                description=%s,
+                programme=%s,
+                min_cgpa=%s,
+                location=%s,
+                duration_months=%s,
+                start_date=%s,
+                end_date=%s,
+                allowance=%s,
+                quota=%s,
+                published_at = CASE
+                    WHEN %s AND published_at IS NULL
+                    THEN now()
+                    ELSE published_at
+                END
+            WHERE vacancy_id=%s
+              AND company_id=%s
+            RETURNING vacancy_id
+            """,
+            (
+                data["title"],
+                data["description"],
+                data["programme"],
+                data["min_cgpa"],
+                data["location"],
+                data["months"],
+                data["start"],
+                data["end"],
+                data["allowance"],
+                data["quota"],
+                data["publish"],
+                vacancy_id,
+                cid
             )
+        )
 
-            weights = options.PRIORITIES.get(
-                form.get("priority"),
-                options.PRIORITIES[options.DEFAULT_PRIORITY]
-            )["weights"]
+        if not cur.fetchone():
+            return None
 
-            def save(cur):
-                cur.execute(
-                    """
-                    INSERT INTO vacancy (
-                        company_id,
-                        title,
-                        description,
-                        programme,
-                        min_cgpa,
-                        location,
-                        duration_months,
-                        start_date,
-                        end_date,
-                        allowance,
-                        quota,
-                        status,
-                        published_at
-                    )
-                    VALUES (
-                        %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
-                        CASE WHEN %s THEN now() END
-                    )
-                    RETURNING vacancy_id
-                    """,
-                    (
-                        g.company["company_id"],
-                        form["title"].strip(),
-                        form["description"].strip(),
-                        programme,
-                        min_cgpa,
-                        location,
-                        months,
-                        start,
-                        end,
-                        form.get("allowance") or None,
-                        form.get("quota") or None,
-                        "published" if publish else "draft",
-                        publish
-                    )
+        vid = vacancy_id
+
+        # Delete then re-insert, so editing never duplicates skill rows.
+        cur.execute(
+            "DELETE FROM vacancy_skill WHERE vacancy_id=%s",
+            (vid,)
+        )
+
+    for s in skills:
+        level = form.get("skill_%s" % s["skill_id"])
+
+        if level in ("must", "nice"):
+            cur.execute(
+                """
+                INSERT INTO vacancy_skill (
+                    vacancy_id,
+                    skill_id,
+                    is_required,
+                    weight
                 )
-
-                vid = cur.fetchone()["vacancy_id"]
-
-                for s in skills:
-                    level = form.get(
-                        "skill_%s" % s["skill_id"]
-                    )
-
-                    if level in ("must", "nice"):
-                        cur.execute(
-                            """
-                            INSERT INTO vacancy_skill (
-                                vacancy_id,
-                                skill_id,
-                                is_required,
-                                weight
-                            )
-                            VALUES (%s,%s,%s,%s)
-                            """,
-                            (
-                                vid,
-                                s["skill_id"],
-                                level == "must",
-                                1.00 if level == "must" else 0.50
-                            )
-                        )
-
-                cur.execute(
-                    """
-                    INSERT INTO match_config (
-                        vacancy_id,
-                        cgpa_weight,
-                        skill_weight,
-                        programme_weight,
-                        experience_weight
-                    )
-                    VALUES (%s,%s,%s,%s,%s)
-                    """,
-                    (vid, *weights)
+                VALUES (%s,%s,%s,%s)
+                """,
+                (
+                    vid,
+                    s["skill_id"],
+                    level == "must",
+                    1.00 if level == "must" else 0.50
                 )
+            )
 
-            try:
-                transaction(save)
-                return redirect(url_for("employer.dashboard"))
+    cur.execute(
+        """
+        UPDATE match_config
+        SET cgpa_weight=%s,
+            skill_weight=%s,
+            programme_weight=%s,
+            experience_weight=%s,
+            updated_at=now()
+        WHERE vacancy_id=%s
+        """,
+        (*data["weights"], vid)
+    )
 
-            except Exception as e:
-                error = (
-                    "Could not save the vacancy: "
-                    + str(e).splitlines()[0]
-                )
+    if cur.rowcount == 0:
+        cur.execute(
+            """
+            INSERT INTO match_config (
+                vacancy_id,
+                cgpa_weight,
+                skill_weight,
+                programme_weight,
+                experience_weight
+            )
+            VALUES (%s,%s,%s,%s,%s)
+            """,
+            (vid, *data["weights"])
+        )
 
-    return page(
-        "vacancy_form.html",
+    return vid
+
+
+def form_context(form, skills, error=None, vacancy=None,
+                 application_count=0, ranking=""):
+    if "ranking" in form:
+        ranking = form.get("ranking") or ""
+
+    groups = options.parse_ranking(ranking) or []
+    picked = [key for group in groups for key in group]
+
+    return dict(
         skills=skills,
         form=form,
         error=error,
@@ -706,8 +801,180 @@ def new_vacancy():
             for d in options.DURATIONS
         ],
         cgpas=options.pairs(options.CGPA_OPTIONS),
-        priorities=options.PRIORITIES,
-        default_priority=options.DEFAULT_PRIORITY
+        ranking=ranking,
+        # Always four rows, so there is always somewhere to drop a factor.
+        rank_lanes=groups + [[] for _ in range(4 - len(groups))],
+        rank_available=[
+            (key, label, desc)
+            for key, label, desc in options.FACTORS
+            if key not in picked
+        ],
+        factor_labels={key: label for key, label, _ in options.FACTORS},
+        quick_starts=options.QUICK_STARTS,
+        vacancy=vacancy,
+        application_count=application_count
+    )
+
+
+@bp.route("/vacancies/new", methods=["GET", "POST"])
+@employer_only
+def new_vacancy():
+    skills = load_skills()
+    form, error = request.form, None
+
+    if request.method == "POST":
+        if g.company["verification_status"] != "approved":
+            error = (
+                "Your company must be approved by an admin "
+                "before you can post vacancies."
+            )
+
+        else:
+            data, error = vacancy_data(form)
+
+            if data:
+                try:
+                    transaction(
+                        lambda cur: save_vacancy(cur, form, data, skills)
+                    )
+                    return redirect(url_for("employer.dashboard"))
+
+                except Exception as e:
+                    error = (
+                        "Could not save the vacancy: "
+                        + str(e).splitlines()[0]
+                    )
+
+    return page(
+        "vacancy_form.html",
+        **form_context(form, skills, error)
+    )
+
+
+@bp.route("/vacancies/<int:vacancy_id>/edit", methods=["GET", "POST"])
+@employer_only
+def edit_vacancy(vacancy_id):
+    vacancy = query(
+        """
+        SELECT *
+        FROM vacancy
+        WHERE vacancy_id=%s
+          AND company_id=%s
+        """,
+        (vacancy_id, g.company["company_id"]),
+        one=True
+    )
+
+    if not vacancy:
+        abort(404)
+
+    count = query(
+        """
+        SELECT COUNT(*) AS total
+        FROM application
+        WHERE vacancy_id=%s
+        """,
+        (vacancy_id,),
+        one=True
+    )
+
+    application_count = count["total"]
+
+    config = query(
+        "SELECT * FROM match_config WHERE vacancy_id=%s",
+        (vacancy_id,),
+        one=True
+    )
+
+    current_weights = (
+        (
+            config["cgpa_weight"],
+            config["skill_weight"],
+            config["programme_weight"],
+            config["experience_weight"]
+        )
+        if config
+        else None
+    )
+
+    skills = load_skills()
+
+    if request.method == "POST":
+        form = request.form
+        data, error = vacancy_data(form, current_weights)
+
+        if data:
+            try:
+                saved = transaction(
+                    lambda cur: save_vacancy(
+                        cur, form, data, skills, vacancy_id
+                    )
+                )
+
+                if saved:
+                    return redirect(
+                        url_for(
+                            "employer.edit_vacancy",
+                            vacancy_id=vacancy_id,
+                            saved=1
+                        )
+                    )
+
+                error = "This vacancy no longer belongs to your company."
+
+            except Exception as e:
+                error = (
+                    "Could not save the vacancy: "
+                    + str(e).splitlines()[0]
+                )
+
+        return page(
+            "vacancy_form.html",
+            **form_context(
+                form,
+                skills,
+                error,
+                vacancy,
+                application_count
+            )
+        )
+
+    # Fill the form from what is already stored.
+    form = dict(vacancy)
+
+    if vacancy["start_date"]:
+        form["start_date"] = vacancy["start_date"].isoformat()
+
+    rows = query(
+        """
+        SELECT skill_id, is_required
+        FROM vacancy_skill
+        WHERE vacancy_id=%s
+        """,
+        (vacancy_id,)
+    )
+
+    for row in rows:
+        form["skill_%s" % row["skill_id"]] = (
+            "must" if row["is_required"] else "nice"
+        )
+
+    weights = (
+        current_weights
+        or options.PRIORITIES[options.DEFAULT_PRIORITY]["weights"]
+    )
+
+    return page(
+        "vacancy_form.html",
+        **form_context(
+            form,
+            skills,
+            vacancy=vacancy,
+            application_count=application_count,
+            ranking=options.ranking_string(
+                options.groups_from_weights(weights)
+            )
+        )
     )
 
 

@@ -1401,3 +1401,120 @@ html.employer-dark body.employer-ui .skill-category summary:hover {
         padding: 10px 14px 14px;
     }
 }
+
+
+/* ==========================================
+   WHAT MATTERS: pick factors and drag to rank
+   ========================================== */
+
+.rank-pool {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    min-height: 2.9rem;
+    padding: 0.55rem;
+    border: 1px dashed var(--line);
+    border-radius: 10px;
+}
+
+.rank-pool:empty {
+    display: none;
+}
+
+.rank-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.35rem 0.8rem;
+    border: 1px solid var(--line);
+    border-radius: 99px;
+    background: var(--card);
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.92rem;
+    font-weight: 600;
+    cursor: grab;
+    user-select: none;
+}
+
+.rank-chip:hover {
+    border-color: var(--accent);
+}
+
+.rank-chip.dragging {
+    opacity: 0.4;
+}
+
+.rank-chip-remove {
+    width: 1.15rem;
+    height: 1.15rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--muted);
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.rank-chip-remove:hover {
+    background: var(--line);
+    color: var(--ink);
+}
+
+.rank-lanes {
+    display: grid;
+    gap: 0.45rem;
+    margin: 0.8rem 0 0.4rem;
+}
+
+.rank-lane {
+    display: flex;
+    align-items: stretch;
+    gap: 0.6rem;
+}
+
+.rank-lane-num {
+    flex: 0 0 1.8rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    background: var(--primary-soft);
+    color: var(--primary-dark);
+    font-weight: 700;
+}
+
+.rank-lane.has-tie .rank-lane-num::after {
+    content: "=";
+}
+
+.rank-lane-drop {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 2.9rem;
+    padding: 0.3rem 0.5rem;
+    border: 1px dashed var(--line);
+    border-radius: 10px;
+}
+
+.rank-lane.has-tie .rank-lane-drop {
+    border-style: solid;
+}
+
+.rank-lane-drop.over {
+    border-style: solid;
+    border-color: var(--accent);
+    background: var(--primary-soft);
+}
+
+@media (max-width: 720px) {
+    .rank-lane-num {
+        flex-basis: 1.5rem;
+        font-size: 0.9rem;
+    }
+}

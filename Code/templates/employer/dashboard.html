@@ -72,13 +72,16 @@
     <td><span class="tag {{ v.status }}">{{ v.status }}</span></td>
     <td>{{ v.applicants }}</td>
     <td>
-      <form method="post" action="{{ url_for('employer.vacancy_status', vacancy_id=v.vacancy_id) }}">
-        {% if v.status == 'published' %}
-          <button class="btn small gray" name="status" value="closed">Close</button>
-        {% else %}
-          <button class="btn small" name="status" value="published">{{ 'Reopen' if v.status == 'closed' else 'Publish' }}</button>
-        {% endif %}
-      </form>
+      <div class="actions">
+        <a class="btn small gray" href="{{ url_for('employer.edit_vacancy', vacancy_id=v.vacancy_id) }}">Edit</a>
+        <form method="post" action="{{ url_for('employer.vacancy_status', vacancy_id=v.vacancy_id) }}">
+          {% if v.status == 'published' %}
+            <button class="btn small gray" name="status" value="closed">Close</button>
+          {% else %}
+            <button class="btn small" name="status" value="published">{{ 'Reopen' if v.status == 'closed' else 'Publish' }}</button>
+          {% endif %}
+        </form>
+      </div>
     </td>
   </tr>
   {% endfor %}
