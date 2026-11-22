@@ -1,12 +1,260 @@
 {% extends "base.html" %}
 {% from "employer/_macros.html" import logo %}
-{% block nav %}
-<nav>
-  <a href="{{ url_for('employer.dashboard') }}">Dashboard</a>
-  <a href="{{ url_for('employer.new_vacancy') }}">Post a vacancy</a>
-  <a href="{{ url_for('employer.profile') }}">Company profile</a>
-</nav>
+
+{% block body_class %}employer-ui{% endblock %}
+
+{% block head_extra %}
+<link rel="icon" type="image/png"
+      href="{{ url_for('static', filename='img/LI-match AI Minimal Logo.png') }}">
+
+<script>
+  (() => {
+    try {
+      if (localStorage.getItem('li-match-employer-theme') === 'dark') {
+        document.documentElement.classList.add('employer-dark');
+      }
+    } catch (_) {}
+  })();
+</script>
 {% endblock %}
-{% block who %}
-<a class="who" href="{{ url_for('employer.profile') }}">{{ logo(company) }}{{ company.company_name }}</a>
+
+{% block header %}
+<header class="employer-topbar">
+
+  <button
+    class="sidebar-toggle"
+    id="sidebarToggle"
+    type="button"
+    aria-label="Collapse navigation"
+    aria-controls="employerSidebar"
+    aria-expanded="true">
+    <span></span>
+    <span></span>
+    <span></span>
+  </button>
+
+  <a class="employer-brand"
+     href="{{ url_for('employer.dashboard') }}"
+     aria-label="LI-Match AI employer dashboard">
+
+    <img
+      src="{{ url_for('static', filename='img/LI-match AI logo big.png') }}"
+      alt="LI-Match AI">
+
+  </a>
+
+  <div class="employer-topbar-spacer"></div>
+
+  <a class="employer-company" href="{{ url_for('employer.profile') }}">
+    {{ logo(company) }}
+    <span>{{ company.company_name }}</span>
+  </a>
+
+  <form method="post" action="{{ url_for('login.logout') }}">
+    <button class="employer-signout" type="submit">
+      Sign out
+    </button>
+  </form>
+
+</header>
+{% endblock %}
+
+
+{% block page_shell %}
+<div class="employer-shell">
+
+  <aside class="employer-sidebar"
+         id="employerSidebar"
+         aria-label="Employer navigation">
+
+    <p class="sidebar-section-label">WORKSPACE</p>
+
+    <nav class="employer-nav">
+
+      <!-- Dashboard -->
+      <a class="{% if request.endpoint == 'employer.dashboard' %}active{% endif %}"
+         href="{{ url_for('employer.dashboard') }}"
+         title="Dashboard">
+
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="3" width="8" height="8" rx="1.5"></rect>
+          <rect x="13" y="3" width="8" height="5" rx="1.5"></rect>
+          <rect x="13" y="10" width="8" height="11" rx="1.5"></rect>
+          <rect x="3" y="13" width="8" height="8" rx="1.5"></rect>
+        </svg>
+
+        <span>Dashboard</span>
+      </a>
+
+
+      <!-- Post vacancy -->
+      <a class="{% if request.endpoint == 'employer.new_vacancy' %}active{% endif %}"
+         href="{{ url_for('employer.new_vacancy') }}"
+         title="Post a vacancy">
+
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="5" width="18" height="16" rx="2"></rect>
+          <path d="M8 3v4M16 3v4M3 10h18M12 13v5M9.5 15.5h5"></path>
+        </svg>
+
+        <span>Post a vacancy</span>
+      </a>
+
+
+      <!-- Company profile -->
+      <a class="{% if request.endpoint == 'employer.profile' %}active{% endif %}"
+         href="{{ url_for('employer.profile') }}"
+         title="Company profile">
+
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 21h18M5 21V5l7-2v18M19 21V9l-7-2"></path>
+          <path d="M8 7h1M8 11h1M8 15h1M15 11h1M15 15h1"></path>
+        </svg>
+
+        <span>Company profile</span>
+      </a>
+
+
+      <!-- Settings -->
+      <a class="{% if request.endpoint == 'employer.settings' %}active{% endif %}"
+         href="{{ url_for('employer.settings') }}"
+         title="Settings">
+
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.7 2.9-.2-.1a1.7 1.7 0 0 0-1.8.1l-.2.1h-3.4l-.1-.2a1.7 1.7 0 0 0-1.5-1l-.2.1-2.9-1.7.1-.2a1.7 1.7 0 0 0-.1-1.8l-.1-.2v-3.4l.2-.1a1.7 1.7 0 0 0 1-1.5l-.1-.2 1.7-2.9.2.1a1.7 1.7 0 0 0 1.8-.1l.2-.1h3.4l.1.2a1.7 1.7 0 0 0 1.5 1l.2-.1 2.9 1.7-.1.2a1.7 1.7 0 0 0 .1 1.8l.1.2v3.4z"
+                transform="translate(-1 -1) scale(1.08)"></path>
+        </svg>
+
+        <span>Settings</span>
+      </a>
+
+    </nav>
+
+
+    <div class="sidebar-footer">
+      <span class="sidebar-footer-mark">LI</span>
+      <span>Employer workspace</span>
+    </div>
+
+  </aside>
+
+
+  <main class="employer-main">
+    {% block body %}{% endblock %}
+  </main>
+
+</div>
+{% endblock %}
+
+
+{% block scripts %}
+<script>
+
+  // --------------------------------
+  // Light and dark theme
+  // --------------------------------
+  (() => {
+
+    const root = document.documentElement;
+    const key = 'li-match-employer-theme';
+
+    const setTheme = (theme) => {
+
+      root.classList.toggle(
+        'employer-dark',
+        theme === 'dark'
+      );
+
+      try {
+        localStorage.setItem(key, theme);
+      } catch (_) {}
+
+      document.querySelectorAll('[data-theme-choice]')
+        .forEach((button) => {
+
+          button.setAttribute(
+            'aria-pressed',
+            String(button.dataset.themeChoice === theme)
+          );
+
+        });
+    };
+
+
+    document.querySelectorAll('[data-theme-choice]')
+      .forEach((button) => {
+
+        button.addEventListener('click', () => {
+          setTheme(button.dataset.themeChoice);
+        });
+
+      });
+
+
+    let current = 'light';
+
+    try {
+      current = localStorage.getItem(key) || 'light';
+    } catch (_) {}
+
+    setTheme(current);
+
+  })();
+
+
+  // --------------------------------
+  // Collapsible sidebar
+  // --------------------------------
+  (() => {
+
+    const toggle = document.getElementById('sidebarToggle');
+    const body = document.body;
+
+    if (!toggle) return;
+
+    const mobile = window.matchMedia('(max-width: 800px)');
+
+
+    const updateState = () => {
+
+      const expanded = mobile.matches
+        ? body.classList.contains('sidebar-expanded')
+        : !body.classList.contains('sidebar-collapsed');
+
+      toggle.setAttribute(
+        'aria-expanded',
+        String(expanded)
+      );
+
+      toggle.setAttribute(
+        'aria-label',
+        expanded
+          ? 'Collapse navigation'
+          : 'Expand navigation'
+      );
+
+    };
+
+
+    toggle.addEventListener('click', () => {
+
+      if (mobile.matches) {
+        body.classList.toggle('sidebar-expanded');
+      } else {
+        body.classList.toggle('sidebar-collapsed');
+      }
+
+      updateState();
+
+    });
+
+
+    mobile.addEventListener?.('change', updateState);
+
+    updateState();
+
+  })();
+
+</script>
 {% endblock %}
