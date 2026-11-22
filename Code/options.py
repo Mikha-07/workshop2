@@ -22,9 +22,19 @@ INDUSTRIES = [
     "Government / Public Sector", "Consulting", "Other",
 ]
 
+# Keys are the codes stored in the database enum skill_category; values are the names shown on the form.
 SKILL_CATEGORIES = {
-    "AI": "Artificial Intelligence", "DS": "Data Science",
-    "CS": "Computer Science", "SE": "Software Engineering",
+    "PROG": "Programming Languages",
+    "SE": "Software Engineering",
+    "CS": "Computer Science Fundamentals",
+    "DB": "Database Management",
+    "WEB": "Web Development",
+    "DS": "Data Science and Analysis",
+    "AI": "Artificial Intelligence and Machine Learning",
+    "NET": "Networking and Cybersecurity",
+    "DESIGN": "Design and Multimedia",
+    "SOFT": "Communication and Soft Skills",
+    "BIZ": "Business and Management",
 }
 
 # "What matters most?"  weights = (cgpa, skills, programme, experience), each set adds up to 1.00
