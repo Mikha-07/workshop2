@@ -1,0 +1,33 @@
+{% extends "admin/layout.html" %}
+{% block title %}Account created{% endblock %}
+
+{% block body %}
+<p class="back-link"><a href="{{ url_for('admin.accounts') }}">← Back to accounts</a></p>
+
+<div class="row">
+  <h1>Account created</h1>
+</div>
+
+<section class="section created-card">
+  <h2>{{ created.full_name }}</h2>
+  <p class="muted">The {{ roles.get(created.role, created.role)|lower }} account is ready to use.</p>
+
+  <ul class="list">
+    <li><span>Sign-in email</span><b>{{ created.email }}</b></li>
+    <li>
+      <span>Temporary password</span>
+      <code class="one-time-password">{{ created.password }}</code>
+    </li>
+  </ul>
+
+  <p class="notice">
+    Copy the password now — it is only shown on this page. The user must choose a new password
+    the first time they sign in.
+  </p>
+
+  <div class="actions">
+    <a class="btn" href="{{ url_for('admin.new_account') }}">Create another account</a>
+    <a class="btn gray" href="{{ url_for('admin.accounts') }}">View all accounts</a>
+  </div>
+</section>
+{% endblock %}

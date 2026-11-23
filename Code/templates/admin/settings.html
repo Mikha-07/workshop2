@@ -1,0 +1,198 @@
+{% extends "admin/layout.html" %}
+{% block title %}Settings{% endblock %}
+
+{% block body %}
+<div class="settings-heading">
+  <p class="eyebrow">Administration</p>
+  <h1>Settings</h1>
+  <p class="muted">Appearance, account details, security and the platform records.</p>
+</div>
+
+<div class="settings-layout">
+  <nav class="settings-nav" aria-label="Settings sections">
+    <a href="{{ url_for('admin.settings', section='appearance') }}"
+       class="{% if section == 'appearance' %}active{% endif %}">
+      <span class="settings-nav-icon">◐</span><span>Appearance</span>
+    </a>
+    <a href="{{ url_for('admin.settings', section='account') }}"
+       class="{% if section == 'account' %}active{% endif %}">
+      <span class="settings-nav-icon">◔</span><span>Account</span>
+    </a>
+    <a href="{{ url_for('admin.settings', section='security') }}"
+       class="{% if section == 'security' %}active{% endif %}">
+      <span class="settings-nav-icon">⛨</span><span>Security</span>
+    </a>
+    <a href="{{ url_for('admin.settings', section='data') }}"
+       class="{% if section == 'data' %}active{% endif %}">
+      <span class="settings-nav-icon">▥</span><span>Data &amp; exports</span>
+    </a>
+    <a href="{{ url_for('admin.settings', section='about') }}"
+       class="{% if section == 'about' %}active{% endif %}">
+      <span class="settings-nav-icon">ⓘ</span><span>About</span>
+    </a>
+  </nav>
+
+  <section class="settings-content">
+    {% if section == 'appearance' %}
+    <div class="settings-section-title">
+      <h2>Appearance</h2>
+      <p class="muted">Choose how the administration workspace looks on this browser.</p>
+    </div>
+
+    <div class="appearance-options">
+      <button type="button" class="theme-option" data-admin-theme="light" aria-pressed="true">
+        <span class="theme-preview theme-preview-light"><span></span><i></i><i></i></span>
+        <span><b>Light mode</b><small>Bright, clean workspace</small></span>
+        <span class="theme-check">✓</span>
+      </button>
+
+      <button type="button" class="theme-option" data-admin-theme="dark" aria-pressed="false">
+        <span class="theme-preview theme-preview-dark"><span></span><i></i><i></i></span>
+        <span><b>Dark mode</b><small>Comfortable in low light</small></span>
+        <span class="theme-check">✓</span>
+      </button>
+    </div>
+
+    <p class="settings-note">Saved in this browser only. It does not change your account or the database.</p>
+
+    {% elif section == 'account' %}
+    <div class="settings-section-title">
+      <h2>Account</h2>
+      <p class="muted">The details other people see when you review a company or assign a student.</p>
+    </div>
+
+    <ul class="list">
+      <li><span>Name</span><b>{{ admin.full_name or 'Administrator' }}</b></li>
+      <li><span>Email</span><span class="muted">{{ admin.email }}</span></li>
+      <li><span>Phone</span><span class="muted">{{ admin.phone or 'Not added yet' }}</span></li>
+      <li><span>Role</span><span class="tag admin">Administrator</span></li>
+    </ul>
+
+    <div class="actions settings-actions">
+      <a class="btn" href="{{ url_for('admin.profile') }}">Edit my profile</a>
+      <a class="btn gray" href="{{ url_for('login.change_password') }}">Change password</a>
+    </div>
+
+    {% elif section == 'security' %}
+    <div class="settings-section-title">
+      <h2>Security</h2>
+      <p class="muted">Your sign-in history and the state of this account.</p>
+    </div>
+
+    <ul class="list">
+      <li>
+        <span>Account status</span>
+        <span class="tag {{ admin.account_status }}">{{ statuses.get(admin.account_status, admin.account_status) }}</span>
+      </li>
+      <li>
+        <span>Last sign in</span>
+        <span class="muted">{{ admin.last_login.strftime('%d %b %Y, %I:%M %p') if admin.last_login else 'This is your first visit' }}</span>
+      </li>
+      <li>
+        <span>Member since</span>
+        <span class="muted">{{ admin.created_at.strftime('%d %b %Y') if admin.created_at else '-' }}</span>
+      </li>
+    </ul>
+
+    <p class="settings-note">
+      Only active accounts can sign in. If you cannot sign in, contact another administrator
+      to unlock or reactivate your account.
+    </p>
+
+    <form method="post" action="{{ url_for('login.logout') }}" class="settings-actions">
+      <button class="btn gray" type="submit">Sign out of this browser</button>
+    </form>
+
+    {% elif section == 'data' %}
+    <div class="settings-section-title">
+      <h2>Data &amp; exports</h2>
+      <p class="muted">Download platform records, or create accounts one at a time and in bulk.</p>
+    </div>
+
+    <div class="settings-section-title">
+      <h3>Add accounts</h3>
+    </div>
+
+    <div class="actions">
+      <a class="btn small" href="{{ url_for('admin.new_account') }}">Create one account</a>
+      <a class="btn small gray" href="{{ url_for('admin.import_accounts') }}">Import students or committee (CSV)</a>
+      <a class="btn small gray" href="{{ url_for('admin.accounts') }}">Manage accounts</a>
+    </div>
+
+    <div class="settings-section-title settings-actions">
+      <h3>Download CSV</h3>
+    </div>
+
+    <div class="actions">
+      <a class="btn small gray" href="{{ url_for('admin.export', kind='overview') }}">Overview</a>
+      <a class="btn small gray" href="{{ url_for('admin.export', kind='accounts') }}">Accounts</a>
+      <a class="btn small gray" href="{{ url_for('admin.export', kind='companies') }}">Companies</a>
+      <a class="btn small gray" href="{{ url_for('admin.export', kind='students') }}">Students</a>
+      <a class="btn small gray" href="{{ url_for('admin.export', kind='committee') }}">Committee</a>
+    </div>
+
+    {% elif section == 'about' %}
+    <div class="settings-section-title">
+      <h2>About LI-Match AI</h2>
+      <p class="muted">Internship matching and placement management.</p>
+    </div>
+
+    <div class="about-brand">
+      <img src="{{ url_for('static', filename='img/LI-match AI Minimal Logo.png') }}" alt="LI-Match AI logo">
+      <div>
+        <h3>LI-Match AI</h3>
+        <p class="muted">Universiti Teknikal Malaysia Melaka</p>
+      </div>
+    </div>
+
+    <div class="about-copy">
+      <p>
+        LI-Match AI brings internship vacancies, matched applications, interviews and
+        placements together in one platform for students, employers, committee members
+        and administrators.
+      </p>
+    </div>
+
+    <p class="settings-note">
+      Need help? Email <a href="mailto:mikhailjohan22@gmail.com">mikhailjohan22@gmail.com</a>
+      or call <a href="tel:0173344037">0173344037</a>.
+    </p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+  // Light / dark appearance, stored in this browser.
+  (() => {
+    const key = 'li-match-admin-theme';
+    const root = document.documentElement;
+
+    const setTheme = (theme) => {
+      root.classList.toggle('employer-dark', theme === 'dark');
+
+      try {
+        localStorage.setItem(key, theme);
+      } catch (_) {}
+
+      document.querySelectorAll('[data-admin-theme]').forEach((button) => {
+        button.setAttribute('aria-pressed', String(button.dataset.adminTheme === theme));
+      });
+    };
+
+    document.querySelectorAll('[data-admin-theme]').forEach((button) => {
+      button.addEventListener('click', () => setTheme(button.dataset.adminTheme));
+    });
+
+    let current = 'light';
+
+    try {
+      current = localStorage.getItem(key) || 'light';
+    } catch (_) {}
+
+    setTheme(current);
+  })();
+</script>
+{% endblock %}

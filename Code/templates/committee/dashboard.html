@@ -1,0 +1,48 @@
+{% extends "committee/layout.html" %}
+{% block title %}My students{% endblock %}
+
+{% block body %}
+<section class="workspace-banner">
+  <div class="workspace-banner-copy">
+    <p class="eyebrow">Committee workspace · {{ today }}</p>
+    <h1>{{ greeting }}, {{ (committee.full_name or 'there').split()[0] }}</h1>
+    <p class="workspace-banner-lead">
+      These are the students the administrator assigned to you. Open a student to see
+      their profile, applications and placement, and follow up where they need help.
+    </p>
+    <div class="workspace-banner-actions">
+      <a class="btn" href="{{ url_for('committee.export_students') }}">Export my students (CSV)</a>
+    </div>
+  </div>
+</section>
+
+<div class="stats">
+  <div class="stat"><b>{{ stats.students }}</b><span>Assigned students</span></div>
+  <div class="stat"><b>{{ stats.applications }}</b><span>Applications</span></div>
+  <div class="stat"><b>{{ stats.offers }}</b><span>Accepted offers</span></div>
+  <div class="stat"><b>{{ stats.placements }}</b><span>Ongoing placements</span></div>
+</div>
+
+{% if not students %}
+<div class="panel empty">
+  <p>No students have been assigned to you yet. The administrator assigns students to committee members.</p>
+</div>
+{% else %}
+<div class="wide"><table>
+  <tr><th>Student</th><th>Programme</th><th>CGPA</th><th>Profile</th><th>Applications</th><th>Accepted offers</th></tr>
+  {% for s in students %}
+  <tr>
+    <td>
+      <a href="{{ url_for('committee.student', student_id=s.student_id) }}"><b>{{ s.full_name }}</b></a><br>
+      <span class="muted">{{ s.matric_no or 'No matric no' }}</span>
+    </td>
+    <td>{{ s.programme or '-' }}</td>
+    <td>{{ s.cgpa if s.cgpa is not none else '-' }}</td>
+    <td><span class="tag {{ s.profile_status }}">{{ profile_statuses.get(s.profile_status, s.profile_status|replace('_', ' ')|title) }}</span></td>
+    <td>{{ s.applications }}</td>
+    <td>{{ s.offers }}</td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% endif %}
+{% endblock %}
