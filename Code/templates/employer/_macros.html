@@ -1,0 +1,14 @@
+{% macro select(name, items, current='', blank=none) %}
+<select name="{{ name }}">
+  {% if blank is not none %}<option value="">{{ blank }}</option>{% endif %}
+  {% for value, label in items %}
+  <option value="{{ value }}"{% if value|string == current|string %} selected{% endif %}>{{ label }}</option>
+  {% endfor %}
+</select>
+{% endmacro %}
+
+{# Uploaded logo, or the company's first letter on a gold tile when there is none #}
+{% macro logo(company, cls='avatar') %}
+{% if company.logo_path %}<img class="{{ cls }}" src="{{ url_for('static', filename=company.logo_path) }}" alt="">
+{% else %}<span class="{{ cls }} initial" aria-hidden="true">{{ (company.company_name or '?')[:1]|upper }}</span>{% endif %}
+{% endmacro %}

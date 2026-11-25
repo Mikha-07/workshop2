@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · LI-Match AI</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/LI-match AI Minimal Logo.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="login login-page">
+
+<div class="login-shell">
+  <section class="login-panel">
+    <div class="login-panel-copy">
+      <img class="login-panel-logo"
+           src="{{ url_for('static', filename='img/Li-match AI logo big.png') }}"
+           alt="LI-Match AI">
+      <p class="eyebrow">Industrial training, made simple</p>
+      <h1>Your next big opportunity starts here.</h1>
+      <p class="login-panel-lead">
+        Find the right internship, meet the right talent, or guide the next generation.
+      </p>
+      <ul class="login-points">
+        <li>Discover internships that fit you.</li>
+        <li>Meet students who are ready to work.</li>
+        <li>Support every student on their journey.</li>
+      </ul>
+    </div>
+    <p class="login-panel-foot">LI-Match AI · Universiti Teknikal Malaysia Melaka</p>
+  </section>
+
+  <section class="login-form-side">
+    <div class="login-card">
+      <img class="login-card-logo"
+           src="{{ url_for('static', filename='img/LI-match AI Minimal Logo.png') }}"
+           alt="LI-Match AI">
+
+      <p class="eyebrow">Welcome back</p>
+      <h2>Sign in</h2>
+      <p class="muted login-card-lead">Welcome back. Sign in to pick up where you left off.</p>
+
+      {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+      <form method="post" class="login-form">
+        <label>Email
+          <input type="email" name="email" required autofocus autocomplete="username"
+                 placeholder="name@example.com">
+        </label>
+        <label>Password
+          <input type="password" name="password" required autocomplete="current-password"
+                 placeholder="Your password">
+        </label>
+        <button class="btn">Sign in</button>
+      </form>
+
+      <div class="login-help-row">
+        <span class="login-help-icon" aria-hidden="true">?</span>
+        <span>Trouble signing in?</span>
+        <button type="button" class="login-help-link" id="helpOpen">Ask for help</button>
+      </div>
+
+      <p class="login-register-row">
+        New employer?
+        <a href="{{ url_for('login.register_employer') }}">Create an employer account</a>
+      </p>
+    </div>
+  </section>
+</div>
+
+<button type="button" class="help-fab" id="helpFab"
+        aria-expanded="false" aria-controls="helpPanel" aria-label="Open sign-in help"
+        title="Sign-in help">
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.9 8.9 0 0 1-3.8-.8L3 21l1.9-4.9A8.4 8.4 0 1 1 21 11.5z"></path>
+    <path d="M9.6 8.6a2.5 2.5 0 0 1 4.8 1c0 1.6-2.4 2-2.4 3.4"></path>
+    <path d="M12 16.4h.01"></path>
+  </svg>
+</button>
+
+<section class="help-panel" id="helpPanel" role="dialog" aria-labelledby="helpTitle" hidden>
+  <header class="help-head">
+    <div>
+      <h2 id="helpTitle">Sign-in help</h2>
+      <p>Choose the question closest to your problem.</p>
+    </div>
+    <button type="button" class="help-close" id="helpClose" aria-label="Close help">×</button>
+  </header>
+
+  <div class="help-scroll">
+    <div class="help-questions" id="helpQuestions">
+      <button type="button" class="help-q" data-question="password">I forgot my password</button>
+      <button type="button" class="help-q" data-question="incorrect">It says my email or password is incorrect</button>
+      <button type="button" class="help-q" data-question="inactive">My account is locked or disabled</button>
+      <button type="button" class="help-q" data-question="student">I am a student and cannot sign in yet</button>
+      <button type="button" class="help-q" data-question="employer">My company is still waiting for approval</button>
+      <button type="button" class="help-q" data-question="contact">Who do I contact for help?</button>
+    </div>
+
+    <div class="help-answer" id="helpAnswer" hidden>
+      <button type="button" class="help-back" id="helpBack">← All questions</button>
+      <h3 id="helpAnswerTitle"></h3>
+      <p id="helpAnswerText"></p>
+    </div>
+  </div>
+
+  <footer class="help-foot">
+    Still stuck? <a href="mailto:mikhailjohan22@gmail.com">Email support</a>
+  </footer>
+</section>
+
+<script>
+  (() => {
+    const panel = document.getElementById('helpPanel');
+    const fab = document.getElementById('helpFab');
+    const closeButton = document.getElementById('helpClose');
+    const questions = document.getElementById('helpQuestions');
+    const answerBox = document.getElementById('helpAnswer');
+    const answerTitle = document.getElementById('helpAnswerTitle');
+    const answerText = document.getElementById('helpAnswerText');
+    const back = document.getElementById('helpBack');
+    const inlineOpen = document.getElementById('helpOpen');
+
+    const ANSWERS = {
+      password: {
+        title: 'I forgot my password',
+        text: 'Only an administrator can reset a password. Email mikhailjohan22@gmail.com from your registered address and ask for a reset. You will be asked to choose a new password the next time you sign in.',
+      },
+      incorrect: {
+        title: 'Email or password is incorrect',
+        text: 'Check the spelling of your email — it must be the address registered by the administrator. Passwords are case-sensitive, so check capitals and spacing. New accounts start with a temporary password and must be changed at the first sign in.',
+      },
+      inactive: {
+        title: 'My account is locked or disabled',
+        text: 'After several wrong passwords an account is locked, and an administrator can disable an account. Only an administrator can unlock or reactivate it. Email mikhailjohan22@gmail.com with your name and email address.',
+      },
+      student: {
+        title: 'I am a student and cannot sign in yet',
+        text: 'Student sign-in is not open yet. Email mikhailjohan22@gmail.com with your name and matric number and we will help you get started.',
+      },
+      employer: {
+        title: 'My company is waiting for approval',
+        text: 'You can sign in while your company is waiting for review, but vacancies can only be posted after an administrator approves the company. You will receive a notification once the review is done. If you do not have an employer account yet, use Create an employer account on the sign-in page.',
+      },
+      contact: {
+        title: 'Who do I contact for help?',
+        text: 'Email mikhailjohan22@gmail.com or call 0173344037. Include your full name, the email you sign in with and what happens when you try to sign in.',
+      },
+    };
+
+    let lastTrigger = null;
+
+    const showQuestions = () => {
+      answerBox.hidden = true;
+      questions.hidden = false;
+    };
+
+    const showAnswer = (key) => {
+      const answer = ANSWERS[key];
+      if (!answer) return;
+      answerTitle.textContent = answer.title;
+      answerText.textContent = answer.text;
+      questions.hidden = true;
+      answerBox.hidden = false;
+      closeButton.focus();
+    };
+
+    const openHelp = () => {
+      panel.hidden = false;
+      fab.setAttribute('aria-expanded', 'true');
+      document.body.classList.add('help-open');
+      showQuestions();
+      const first = questions.querySelector('.help-q');
+      if (first) first.focus();
+    };
+
+    const closeHelp = () => {
+      panel.hidden = true;
+      fab.setAttribute('aria-expanded', 'false');
+      document.body.classList.remove('help-open');
+      if (lastTrigger) lastTrigger.focus();
+    };
+
+    fab.addEventListener('click', () => {
+      if (panel.hidden) {
+        lastTrigger = fab;
+        openHelp();
+      } else {
+        closeHelp();
+      }
+    });
+
+    inlineOpen.addEventListener('click', (event) => {
+      lastTrigger = event.currentTarget;
+      openHelp();
+    });
+
+    closeButton.addEventListener('click', closeHelp);
+    back.addEventListener('click', showQuestions);
+
+    questions.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-question]');
+      if (button) showAnswer(button.dataset.question);
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !panel.hidden) closeHelp();
+    });
+  })();
+</script>
+
+</body>
+</html>

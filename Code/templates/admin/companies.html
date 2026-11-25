@@ -1,0 +1,76 @@
+{% extends "admin/layout.html" %}
+{% block title %}Companies{% endblock %}
+
+{% block body %}
+<div class="row">
+  <h1>Companies</h1>
+  <a class="btn small gray" href="{{ url_for('admin.export', kind='companies') }}">Export CSV</a>
+</div>
+<p class="muted">An employer can only post vacancies once their company is approved.</p>
+
+<form class="admin-filter" method="get">
+  <label>Status
+    <select name="status">
+      <option value="pending"{% if status == 'pending' %} selected{% endif %}>Pending</option>
+      <option value="approved"{% if status == 'approved' %} selected{% endif %}>Approved</option>
+      <option value="rejected"{% if status == 'rejected' %} selected{% endif %}>Rejected</option>
+      <option value="all"{% if status not in ('pending', 'approved', 'rejected') %} selected{% endif %}>All</option>
+    </select>
+  </label>
+  <label>Search
+    <input type="search" name="q" value="{{ term }}" placeholder="Company, contact or email">
+  </label>
+  <button class="btn small">Show</button>
+</form>
+
+{% if not rows %}
+<p class="muted">No companies match this filter.</p>
+{% else %}
+<div class="wide"><table>
+  <tr>
+    <th>Company</th><th>Industry</th><th>Contact</th><th>Account</th>
+    <th>Vacancies</th><th>Verification</th><th>Reviewed by</th><th>Action</th>
+  </tr>
+  {% for c in rows %}
+  <tr>
+    <td>
+      <b>{{ c.company_name }}</b><br>
+      <span class="muted">{{ c.ssm_no or 'No SSM number' }}</span>
+      {% if c.ssm_doc_path %}
+      <br><a class="ssm-link" href="{{ url_for('admin.company_ssm', company_id=c.company_id) }}"
+              target="_blank" rel="noopener">View SSM certificate</a>
+      {% else %}
+      <br><span class="muted">No SSM certificate uploaded</span>
+      {% endif %}
+      {% if c.rejection_reason %}
+      <br><span class="miss">{{ c.rejection_reason }}</span>
+      {% endif %}
+    </td>
+    <td>{{ c.industry or '-' }}</td>
+    <td>{{ c.contact_person or '-' }}</td>
+    <td>{{ c.email }}<br><span class="tag {{ c.account_status }}">{{ statuses.get(c.account_status, c.account_status) }}</span></td>
+    <td>{{ c.vacancies }}</td>
+    <td><span class="tag {{ c.verification_status }}">{{ verifications.get(c.verification_status, c.verification_status|replace('_', ' ')|title) }}</span></td>
+    <td>
+      {% if c.verifier %}{{ c.verifier }}<br><span class="muted">{{ c.verified_at.strftime('%d %b %Y') if c.verified_at else '' }}</span>
+      {% else %}<span class="muted">-</span>{% endif %}
+    </td>
+    <td>
+      <form class="admin-inline admin-verify" method="post"
+            action="{{ url_for('admin.verify_company', company_id=c.company_id) }}">
+        <input type="text" name="rejection_reason" value="{{ c.rejection_reason or '' }}"
+               placeholder="Reason (required to reject)">
+        <div class="actions">
+          <button class="btn small" name="decision" value="approved">Approve</button>
+          <button class="btn small gray" name="decision" value="rejected">Reject</button>
+          {% if c.verification_status != 'pending' %}
+          <button class="btn small gray" name="decision" value="pending">Reset</button>
+          {% endif %}
+        </div>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,85 @@
+{% extends "admin/layout.html" %}
+{% block title %}Administration{% endblock %}
+
+{% block body %}
+<section class="workspace-banner">
+  <div class="workspace-banner-copy">
+    <p class="eyebrow">Administration · {{ today }}</p>
+    <h1>{{ greeting }}, {{ (admin.full_name or 'Administrator').split()[0] }}</h1>
+    <p class="workspace-banner-lead">
+      A clear view of today's activity, with the work that needs you at the top.
+    </p>
+    <div class="workspace-banner-actions">
+      <a class="btn" href="{{ url_for('admin.companies') }}">
+        Review companies{% if pending_count %}<span class="pill">{{ pending_count }}</span>{% endif %}
+      </a>
+      <a class="btn gray" href="{{ url_for('admin.committee') }}">Assign committee</a>
+    </div>
+  </div>
+</section>
+
+<div class="stats">
+  <div class="stat"><b>{{ stats.students }}</b><span>Students</span></div>
+  <div class="stat"><b>{{ stats.approved_companies }}</b><span>Approved companies</span></div>
+  <div class="stat"><b>{{ stats.pending_companies }}</b><span>Awaiting approval</span></div>
+  <div class="stat"><b>{{ stats.committee_members }}</b><span>Committee members</span></div>
+  <div class="stat"><b>{{ stats.active_users }}/{{ stats.total_users }}</b><span>Active accounts</span></div>
+  <div class="stat"><b>{{ stats.open_vacancies }}</b><span>Open vacancies</span></div>
+  <div class="stat"><b>{{ stats.applications }}</b><span>Applications</span></div>
+  <div class="stat"><b>{{ stats.accepted_offers }}</b><span>Accepted offers</span></div>
+</div>
+
+{% if stats.unassigned_students %}
+<p class="notice">
+  {{ stats.unassigned_students }} student{{ '' if stats.unassigned_students == 1 else 's' }}
+  without a committee member.
+  <a href="{{ url_for('admin.committee') }}">Assign them</a>.
+</p>
+{% endif %}
+
+<div class="panels">
+  <section class="panel">
+    <h2>Companies waiting for approval</h2>
+    {% if pending %}
+    <ul class="list">
+      {% for c in pending %}
+      <li>
+        <span><b>{{ c.company_name }}</b><br><span class="muted">{{ c.industry or 'Industry not given' }}</span></span>
+        <a class="btn small" href="{{ url_for('admin.companies', status='pending', q=c.company_name) }}">Review</a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">Nothing waiting. Every company has been reviewed.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <h2>Newest accounts</h2>
+    {% if recent %}
+    <ul class="list">
+      {% for u in recent %}
+      <li>
+        <span><b>{{ u.display_name or u.email }}</b><br><span class="muted">{{ u.email }}</span></span>
+        <span><span class="tag {{ u.role }}">{{ roles.get(u.role, u.role) }}</span>
+              <span class="tag {{ u.account_status }}">{{ statuses.get(u.account_status, u.account_status) }}</span></span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">No accounts yet.</p>
+    {% endif %}
+  </section>
+</div>
+
+<div class="row">
+  <h2>Exports</h2>
+</div>
+<div class="actions">
+  <a class="btn small gray" href="{{ url_for('admin.export', kind='overview') }}">Overview snapshot (CSV)</a>
+  <a class="btn small gray" href="{{ url_for('admin.export', kind='accounts') }}">Accounts (CSV)</a>
+  <a class="btn small gray" href="{{ url_for('admin.export', kind='companies') }}">Companies (CSV)</a>
+  <a class="btn small gray" href="{{ url_for('admin.export', kind='students') }}">Students (CSV)</a>
+  <a class="btn small gray" href="{{ url_for('admin.export', kind='committee') }}">Committee (CSV)</a>
+</div>
+{% endblock %}

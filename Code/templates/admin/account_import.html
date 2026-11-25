@@ -1,0 +1,113 @@
+{% extends "admin/layout.html" %}
+{% block title %}Import accounts{% endblock %}
+
+{% block body %}
+<p class="back-link"><a href="{{ url_for('admin.accounts') }}">← Back to accounts</a></p>
+
+<div class="row">
+  <h1>Import accounts</h1>
+</div>
+<p class="muted">
+  Add many students or committee members at once from a CSV file. Each row creates the
+  sign-in account and the profile together. The temporary passwords are shown once,
+  after the import.
+</p>
+
+<form class="admin-filter" method="get">
+  <label>Account type
+    <select name="role" onchange="this.form.submit()">
+      {% for key, label in import_roles.items() %}
+      <option value="{{ key }}"{% if key == role %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button class="btn small">Show columns</button>
+</form>
+
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+<form method="post" enctype="multipart/form-data" class="section">
+  <input type="hidden" name="role" value="{{ role }}">
+
+  <h2>Upload {{ import_roles[role]|lower }}</h2>
+
+  <div class="grid">
+    <label class="full">CSV file
+      <input type="file" name="csv_file" accept=".csv,text/csv" required>
+      <span class="hint">UTF-8 CSV, up to 1 MB (about 200 rows).</span>
+    </label>
+  </div>
+
+  <h3>Columns</h3>
+  <ul class="import-list">
+    {% for key, label, required in columns %}
+    <li>
+      <code>{{ key }}</code>
+      <span>{{ label }}</span>
+      <span class="tag {{ 'active' if required else 'pending' }}">{{ 'Required' if required else 'Optional' }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+
+  {% if role == 'student' %}
+  <p class="hint">
+    Programme must match one of: {{ programmes|join(', ') }}.
+    <code>committee_staff_no</code> assigns the student to an existing committee member.
+  </p>
+  {% else %}
+  <p class="hint">
+    <code>department</code> and <code>phone</code> are stored on the committee profile.
+  </p>
+  {% endif %}
+
+  <div class="actions settings-actions">
+    <button class="btn">Import accounts</button>
+    <a class="btn gray" href="{{ url_for('admin.import_template', role=role) }}">Download CSV template</a>
+  </div>
+</form>
+
+{% if results is not none %}
+<div class="row">
+  <h2>Import results</h2>
+  <span class="muted">{{ created }} created · {{ failed }} not added</span>
+</div>
+
+{% if created %}
+<p class="success">
+  {{ created }} account{{ '' if created == 1 else 's' }} created. Copy each temporary password
+  now — it is not shown again.
+</p>
+{% endif %}
+{% if failed %}
+<p class="notice">
+  {{ failed }} row{{ '' if failed == 1 else 's' }} could not be added. Fix them in the CSV and
+  import the file again; existing rows are skipped by email.
+</p>
+{% endif %}
+
+<div class="wide"><table>
+  <tr>
+    <th>Line</th><th>Name</th><th>Email</th><th>Result</th><th>Temporary password</th>
+  </tr>
+  {% for r in results %}
+  <tr>
+    <td>{{ r.line }}</td>
+    <td>{{ r.name or '-' }}</td>
+    <td>{{ r.email or '-' }}</td>
+    <td>
+      {% if r.ok %}
+      <span class="tag active">Created</span>
+      {% else %}
+      <span class="tag rejected">Not added</span><br>
+      <span class="miss">{{ r.message }}</span>
+      {% endif %}
+    </td>
+    <td>
+      {% if r.ok %}<code class="one-time-password">{{ r.password }}</code>
+      {% else %}<span class="muted">-</span>{% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% endif %}
+{% endblock %}

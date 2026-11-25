@@ -1,0 +1,68 @@
+{% extends "admin/layout.html" %}
+{% block title %}Committee{% endblock %}
+
+{% block body %}
+<div class="row">
+  <h1>Committee</h1>
+  <div class="actions">
+    <a class="btn small" href="{{ url_for('admin.new_account', role='student') }}">Add student</a>
+    <a class="btn small" href="{{ url_for('admin.new_account', role='committee') }}">Add committee member</a>
+    <a class="btn small gray" href="{{ url_for('admin.import_accounts', role='student') }}">Import CSV</a>
+    <a class="btn small gray" href="{{ url_for('admin.export', kind='committee') }}">Export CSV</a>
+  </div>
+</div>
+<p class="muted">Each student is supervised by one committee member. Assignments are made here; the committee member then manages those students.</p>
+
+<div class="row"><h2>Committee members</h2></div>
+{% if not members %}
+<p class="muted">No committee members yet. Their accounts and profiles have to exist before students can be assigned.</p>
+{% else %}
+<div class="wide"><table>
+  <tr><th>Name</th><th>Staff no</th><th>Department</th><th>Email</th><th>Status</th><th>Students</th><th>Ongoing placements</th></tr>
+  {% for m in members %}
+  <tr>
+    <td><b>{{ m.full_name }}</b></td>
+    <td>{{ m.staff_no or '-' }}</td>
+    <td>{{ m.department or '-' }}</td>
+    <td>{{ m.email }}</td>
+    <td><span class="tag {{ m.account_status }}">{{ statuses.get(m.account_status, m.account_status) }}</span></td>
+    <td>{{ m.students }}</td>
+    <td>{{ m.ongoing }}</td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% endif %}
+
+<div class="row"><h2>Students</h2></div>
+{% if not students %}
+<p class="muted">No student profiles yet.</p>
+{% else %}
+<div class="wide"><table>
+  <tr><th>Student</th><th>Programme</th><th>CGPA</th><th>Applications</th><th>Committee member</th><th>Assign</th></tr>
+  {% for s in students %}
+  <tr>
+    <td><b>{{ s.full_name }}</b><br><span class="muted">{{ s.matric_no or 'No matric no' }}</span></td>
+    <td>{{ s.programme or '-' }}</td>
+    <td>{{ s.cgpa if s.cgpa is not none else '-' }}</td>
+    <td>{{ s.applications }}</td>
+    <td>
+      {% if s.committee_name %}{{ s.committee_name }}
+      {% else %}<span class="miss">Unassigned</span>{% endif %}
+    </td>
+    <td>
+      <form class="admin-inline" method="post" action="{{ url_for('admin.assign_committee') }}">
+        <input type="hidden" name="student_id" value="{{ s.student_id }}">
+        <select name="committee_id">
+          <option value="">Unassigned</option>
+          {% for m in members %}
+          <option value="{{ m.committee_id }}"{% if s.committee_id == m.committee_id %} selected{% endif %}>{{ m.full_name }}</option>
+          {% endfor %}
+        </select>
+        <button class="btn small">Save</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% endif %}
+{% endblock %}

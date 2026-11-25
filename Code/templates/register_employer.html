@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Create an employer account · LI-Match AI</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/LI-match AI Minimal Logo.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="login login-page">
+
+<div class="login-shell">
+  <section class="login-panel">
+    <div class="login-panel-copy">
+      <img class="login-panel-logo"
+           src="{{ url_for('static', filename='img/Li-match AI logo big.png') }}"
+           alt="LI-Match AI">
+      <p class="eyebrow">For employers</p>
+      <h1>Post internships and meet matched students.</h1>
+      <p class="login-panel-lead">
+        Create a company account and send your SSM certificate for review.
+        Once the university approves the company, you can post vacancies.
+      </p>
+      <ul class="login-points">
+        <li>Your SSM certificate is checked by the committee, not published.</li>
+        <li>Every applicant arrives ranked on the factors you choose.</li>
+        <li>Shortlists, interviews and offers stay in one workspace.</li>
+      </ul>
+    </div>
+    <p class="login-panel-foot">LI-Match AI · Universiti Teknikal Malaysia Melaka</p>
+  </section>
+
+  <section class="login-form-side">
+    <div class="login-card register-card">
+      <img class="login-card-logo"
+           src="{{ url_for('static', filename='img/LI-match AI Minimal Logo.png') }}"
+           alt="LI-Match AI">
+
+      <p class="eyebrow">New employer</p>
+      <h2>Create an account</h2>
+      <p class="muted login-card-lead">
+        An administrator reviews your company before vacancies can be posted.
+      </p>
+
+      {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+      <form method="post" enctype="multipart/form-data" class="login-form register-form">
+
+        <p class="register-step">1. Your account</p>
+        <div class="register-grid">
+          <label>Contact person
+            <input name="full_name" maxlength="100" required autofocus
+                   autocomplete="name" placeholder="Full name"
+                   value="{{ values.get('full_name', '') }}">
+          </label>
+
+          <label>Work email
+            <input type="email" name="email" maxlength="120" required
+                   autocomplete="username" placeholder="name@company.com"
+                   value="{{ values.get('email', '') }}">
+          </label>
+
+          <label>Phone
+            <input name="phone" maxlength="20" autocomplete="tel"
+                   placeholder="012-3456789"
+                   value="{{ values.get('phone', '') }}">
+          </label>
+
+          <label>Password
+            <input type="password" name="password" required minlength="8"
+                   autocomplete="new-password" placeholder="At least 8 characters">
+          </label>
+
+          <label class="full">Confirm password
+            <input type="password" name="confirm_password" required minlength="8"
+                   autocomplete="new-password" placeholder="Type it again">
+          </label>
+        </div>
+
+        <p class="register-step">2. Your company</p>
+        <div class="register-grid">
+          <label class="full">Company name
+            <input name="company_name" maxlength="120" required
+                   placeholder="e.g. Mikhail Sdn Bhd"
+                   value="{{ values.get('company_name', '') }}">
+          </label>
+
+          <label>SSM number
+            <input name="ssm_no" maxlength="30" required
+                   placeholder="e.g. 202301234567"
+                   value="{{ values.get('ssm_no', '') }}">
+          </label>
+
+          <label>Industry
+            <select name="industry">
+              <option value="">Select industry</option>
+              {% for name in industries %}
+              <option value="{{ name }}"{% if values.get('industry') == name %} selected{% endif %}>{{ name }}</option>
+              {% endfor %}
+            </select>
+          </label>
+
+          <label class="full">Company address
+            <textarea name="address" rows="2" maxlength="255"
+                      placeholder="Street, city, state">{{ values.get('address', '') }}</textarea>
+          </label>
+
+          <label class="full">SSM certificate (PDF, PNG or JPG)
+            <input type="file" name="ssm_document" accept=".pdf,.png,.jpg,.jpeg" required>
+            <span class="hint">Up to 2 MB. Only administrators can open it, during review.</span>
+          </label>
+        </div>
+
+        <label class="register-honeypot" aria-hidden="true">Website
+          <input name="website" tabindex="-1" autocomplete="off">
+        </label>
+
+        <button class="btn">Create employer account</button>
+      </form>
+
+      <p class="login-register-row">
+        Already have an account?
+        <a href="{{ url_for('login.login') }}">Sign in</a>
+      </p>
+    </div>
+  </section>
+</div>
+
+</body>
+</html>

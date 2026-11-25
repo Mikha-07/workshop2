@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · LI-Match AI</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  {% block head_extra %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  {% block header %}
+  <header class="bar">
+    <span class="brand">LI-Match AI</span>
+    {% block nav %}{% endblock %}
+    <span class="company">{% block who %}{% endblock %}</span>
+    <form method="post" action="{{ url_for('login.logout') }}">
+      <button class="link">Sign out</button>
+    </form>
+  </header>
+  {% endblock %}
+
+  {% block page_shell %}
+  <main>{% block body %}{% endblock %}</main>
+  {% endblock %}
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>

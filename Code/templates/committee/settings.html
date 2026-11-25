@@ -1,0 +1,163 @@
+{% extends "committee/layout.html" %}
+{% block title %}Settings{% endblock %}
+
+{% block body %}
+<div class="settings-heading">
+  <p class="eyebrow">Committee workspace</p>
+  <h1>Settings</h1>
+  <p class="muted">Appearance, your account details and support information.</p>
+</div>
+
+<div class="settings-layout">
+  <nav class="settings-nav" aria-label="Settings sections">
+    <a href="{{ url_for('committee.settings', section='appearance') }}"
+       class="{% if section == 'appearance' %}active{% endif %}">
+      <span class="settings-nav-icon">◐</span><span>Appearance</span>
+    </a>
+    <a href="{{ url_for('committee.settings', section='account') }}"
+       class="{% if section == 'account' %}active{% endif %}">
+      <span class="settings-nav-icon">◔</span><span>Account</span>
+    </a>
+    <a href="{{ url_for('committee.settings', section='contact') }}"
+       class="{% if section == 'contact' %}active{% endif %}">
+      <span class="settings-nav-icon">✉</span><span>Contact Us</span>
+    </a>
+    <a href="{{ url_for('committee.settings', section='about') }}"
+       class="{% if section == 'about' %}active{% endif %}">
+      <span class="settings-nav-icon">ⓘ</span><span>About LI-Match AI</span>
+    </a>
+  </nav>
+
+  <section class="settings-content">
+    {% if section == 'appearance' %}
+    <div class="settings-section-title">
+      <h2>Appearance</h2>
+      <p class="muted">Choose how the committee workspace looks on this browser.</p>
+    </div>
+
+    <div class="appearance-options">
+      <button type="button" class="theme-option" data-committee-theme="light" aria-pressed="true">
+        <span class="theme-preview theme-preview-light"><span></span><i></i><i></i></span>
+        <span><b>Light mode</b><small>Bright, clean workspace</small></span>
+        <span class="theme-check">✓</span>
+      </button>
+
+      <button type="button" class="theme-option" data-committee-theme="dark" aria-pressed="false">
+        <span class="theme-preview theme-preview-dark"><span></span><i></i><i></i></span>
+        <span><b>Dark mode</b><small>Comfortable in low light</small></span>
+        <span class="theme-check">✓</span>
+      </button>
+    </div>
+
+    <p class="settings-note">Saved in this browser only. It does not change your account or the database.</p>
+
+    {% elif section == 'account' %}
+    <div class="settings-section-title">
+      <h2>Account</h2>
+      <p class="muted">Your committee profile as the administrator recorded it.</p>
+    </div>
+
+    <ul class="list">
+      <li><span>Name</span><b>{{ committee.full_name }}</b></li>
+      <li><span>Email</span><span class="muted">{{ committee.email }}</span></li>
+      <li><span>Staff number</span><span class="muted">{{ committee.staff_no }}</span></li>
+      <li><span>Department</span><span class="muted">{{ committee.department or 'Not added yet' }}</span></li>
+      <li><span>Phone</span><span class="muted">{{ committee.phone or 'Not added yet' }}</span></li>
+      <li><span>Assigned students</span><b>{{ students }}</b></li>
+    </ul>
+
+    <p class="settings-note">
+      Your name, staff number and assigned students are maintained by the administrator.
+    </p>
+
+    <div class="actions settings-actions">
+      <a class="btn gray" href="{{ url_for('login.change_password') }}">Change password</a>
+      <a class="btn" href="{{ url_for('committee.dashboard') }}">Back to my students</a>
+    </div>
+
+    {% elif section == 'contact' %}
+    <div class="settings-section-title">
+      <h2>Contact Us</h2>
+      <p class="muted">Need help with the committee workspace? Get in touch.</p>
+    </div>
+
+    <div class="contact-card">
+      <div class="contact-symbol">✉</div>
+      <div>
+        <span class="contact-label">Email support</span>
+        <a href="mailto:mikhailjohan22@gmail.com">mikhailjohan22@gmail.com</a>
+      </div>
+    </div>
+
+    <div class="contact-card">
+      <div class="contact-symbol">☎</div>
+      <div>
+        <span class="contact-label">Phone support</span>
+        <a href="tel:0173344037">0173344037</a>
+      </div>
+    </div>
+
+    <p class="settings-note">
+      Selecting an email or phone link opens the relevant app on your device.
+    </p>
+
+    {% elif section == 'about' %}
+    <div class="settings-section-title">
+      <h2>About LI-Match AI</h2>
+      <p class="muted">A smarter way to support internship supervision.</p>
+    </div>
+
+    <div class="about-brand">
+      <img src="{{ url_for('static', filename='img/LI-match AI Minimal Logo.png') }}" alt="LI-Match AI logo">
+      <div>
+        <h3>LI-Match AI</h3>
+        <p class="muted">Internship matching and recruitment management platform</p>
+      </div>
+    </div>
+
+    <div class="about-copy">
+      <p>
+        The committee workspace shows the students assigned to you, their skills,
+        experience, CVs, applications and placements, so you can follow their
+        internship progress in one place.
+      </p>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+  // Light / dark appearance, stored in this browser.
+  (() => {
+    const key = 'li-match-committee-theme';
+    const root = document.documentElement;
+
+    const setTheme = (theme) => {
+      root.classList.toggle('employer-dark', theme === 'dark');
+
+      try {
+        localStorage.setItem(key, theme);
+      } catch (_) {}
+
+      document.querySelectorAll('[data-committee-theme]').forEach((button) => {
+        button.setAttribute('aria-pressed', String(button.dataset.committeeTheme === theme));
+      });
+    };
+
+    document.querySelectorAll('[data-committee-theme]').forEach((button) => {
+      button.addEventListener('click', () => setTheme(button.dataset.committeeTheme));
+    });
+
+    let current = 'light';
+
+    try {
+      current = localStorage.getItem(key) || 'light';
+    } catch (_) {}
+
+    setTheme(current);
+  })();
+</script>
+{% endblock %}

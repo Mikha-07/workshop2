@@ -1,0 +1,122 @@
+{% extends layout %}
+{% block title %}My profile{% endblock %}
+
+{% block body %}
+<div class="row">
+  <h1>My profile</h1>
+  <a class="btn small gray" href="{{ url_for('login.change_password') }}">Change password</a>
+</div>
+
+<section class="profile-head">
+  {% if me.has_photo %}
+  <img class="avatar avatar-lg" src="{{ url_for('profiles.avatar', user_id=me.user_id) }}" alt="Your photo">
+  {% else %}
+  <span class="avatar avatar-lg initial" aria-hidden="true">{{ display_name(me)[:1]|upper }}</span>
+  {% endif %}
+  <div>
+    <h2>{{ display_name(me) }}</h2>
+    <p class="muted">{{ me.email }}</p>
+    <div class="profile-meta">
+      <span class="tag {{ me.role }}">{{ role_labels.get(me.role, me.role) }}</span>
+      <span class="tag {{ me.account_status }}">{{ status_labels.get(me.account_status, me.account_status) }}</span>
+      {% if me.headline %}<span class="tag">{{ me.headline }}</span>{% endif %}
+    </div>
+  </div>
+</section>
+
+{% if saved %}<p class="success">Profile saved.</p>{% endif %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<form method="post" enctype="multipart/form-data" class="section">
+  <h2>Your details</h2>
+
+  <div class="logo-row">
+    {% if me.has_photo %}
+    <img class="avatar avatar-lg" src="{{ url_for('profiles.avatar', user_id=me.user_id) }}" alt="">
+    {% else %}
+    <span class="avatar avatar-lg initial" aria-hidden="true">{{ display_name(me)[:1]|upper }}</span>
+    {% endif %}
+    <label style="margin:0">Profile photo
+      <input type="file" name="photo" accept="image/png,image/jpeg,image/webp">
+      <span class="hint">PNG, JPG or WEBP, up to 2 MB. A square picture works best.</span>
+    </label>
+  </div>
+
+  {% if me.has_photo %}
+  <label class="check"><input type="checkbox" name="remove_photo" value="1"> Remove my photo</label>
+  {% endif %}
+
+  <div class="grid">
+    {% if me.role in ('admin', 'committee') %}
+    <label>Full name
+      <input name="full_name" maxlength="100" required value="{{ values.full_name }}">
+    </label>
+    {% endif %}
+    <label>Headline
+      <input name="headline" maxlength="120" value="{{ values.headline }}"
+             placeholder="e.g. Final-year Software Engineering student">
+    </label>
+    <label>Location
+      <input name="location" maxlength="120" value="{{ values.location }}" placeholder="e.g. Melaka">
+    </label>
+    <label>Phone
+      <input name="phone" maxlength="30" value="{{ values.phone }}" placeholder="e.g. 012-3456789">
+    </label>
+    <label>Email
+      <input class="readonly" value="{{ me.email }}" readonly>
+    </label>
+    <label class="full">About you
+      <textarea name="bio" rows="4" maxlength="1000"
+                placeholder="A short introduction: what you do, what you are looking for.">{{ values.bio }}</textarea>
+    </label>
+  </div>
+
+  <p class="hint">Your photo, headline and introduction are what other people see when you message them.</p>
+  <button class="btn">Save profile</button>
+</form>
+
+<div class="panels">
+  <section class="panel">
+    <h2>Account</h2>
+    <ul class="list">
+      <li><span>Role</span><span>{{ role_labels.get(me.role, me.role) }}</span></li>
+      <li><span>Status</span><span class="tag {{ me.account_status }}">{{ status_labels.get(me.account_status, me.account_status) }}</span></li>
+      <li><span>Last sign in</span><span class="muted">{{ me.last_login.strftime('%d %b %Y, %I:%M %p') if me.last_login else 'This is your first visit' }}</span></li>
+      <li><span>Member since</span><span class="muted">{{ me.created_at.strftime('%d %b %Y') if me.created_at else '-' }}</span></li>
+    </ul>
+  </section>
+
+  <section class="panel">
+    {% if me.role == 'employer' %}
+    <h2>Company</h2>
+    <ul class="list">
+      <li><span>Company</span><span>{{ me.company_name or '-' }}</span></li>
+      <li><span>SSM number</span><span>{{ me.ssm_no or '-' }}</span></li>
+      <li><span>Verification</span><span class="tag {{ me.verification_status }}">{{ me.verification_status or '-' }}</span></li>
+      <li><span>Company page</span><a class="btn small gray" href="{{ url_for('employer.profile') }}">Open</a></li>
+    </ul>
+    {% elif me.role == 'committee' %}
+    <h2>Staff record</h2>
+    <ul class="list">
+      <li><span>Staff number</span><span>{{ me.staff_no or '-' }}</span></li>
+      <li><span>Department</span><span>{{ me.department or '-' }}</span></li>
+      <li><span>My students</span><a class="btn small gray" href="{{ url_for('committee.dashboard') }}">Open</a></li>
+    </ul>
+    {% elif me.role == 'student' %}
+    <h2>Student record</h2>
+    <ul class="list">
+      <li><span>Matric number</span><span>{{ me.matric_no or '-' }}</span></li>
+      <li><span>Programme</span><span>{{ me.programme or '-' }}</span></li>
+      <li><span>CGPA</span><span>{{ me.cgpa if me.cgpa is not none else '-' }}</span></li>
+    </ul>
+    {% else %}
+    <h2>Your work</h2>
+    <ul class="list">
+      {% if reviewed is not none %}<li><span>Companies you reviewed</span><b>{{ reviewed }}</b></li>{% endif %}
+      <li><span>Companies waiting for review</span><a class="btn small gray" href="{{ url_for('admin.companies') }}">Open</a></li>
+      <li><span>Accounts</span><a class="btn small gray" href="{{ url_for('admin.accounts') }}">Open</a></li>
+    </ul>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

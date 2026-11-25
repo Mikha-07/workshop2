@@ -1,0 +1,84 @@
+{% extends "admin/layout.html" %}
+{% block title %}My profile{% endblock %}
+
+{% block body %}
+<div class="row">
+  <h1>My profile</h1>
+  <a class="btn small gray" href="{{ url_for('login.change_password') }}">Change password</a>
+</div>
+
+<section class="profile-head">
+  <span class="avatar avatar-lg initial" aria-hidden="true">{{ (admin.full_name or 'A')[:1]|upper }}</span>
+  <div>
+    <h2>{{ admin.full_name or 'Administrator' }}</h2>
+    <p class="muted">{{ admin.email }}</p>
+    <div class="profile-meta">
+      <span class="tag admin">Administrator</span>
+      <span class="tag {{ admin.account_status }}">{{ statuses.get(admin.account_status, admin.account_status) }}</span>
+      {% if admin.must_change_password %}
+      <span class="tag pending_confirmation">Password change required</span>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<form method="post" class="section">
+  <h2>Your details</h2>
+  <p class="muted">This is the name committee members and employers see when you approve a company, assign a student or send a notification.</p>
+
+  {% if saved %}<p class="success">Profile saved.</p>{% endif %}
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+  <div class="grid">
+    <label>Full name
+      <input name="full_name" maxlength="100" required value="{{ form.full_name or '' }}">
+    </label>
+    <label>Phone
+      <input name="phone" maxlength="30" value="{{ form.phone or '' }}" placeholder="e.g. 012-3456789">
+    </label>
+    <label>Email
+      <input class="readonly" value="{{ admin.email }}" readonly>
+    </label>
+    <label>Role
+      <input class="readonly" value="Administrator" readonly>
+    </label>
+  </div>
+
+  <p class="hint">Your email is the address you sign in with, so it cannot be changed here.</p>
+  <button class="btn">Save profile</button>
+</form>
+
+<div class="panels">
+  <section class="panel">
+    <h2>Account</h2>
+    <ul class="list">
+      <li>
+        <span>Last sign in</span>
+        <span class="muted">{{ admin.last_login.strftime('%d %b %Y, %I:%M %p') if admin.last_login else 'This is your first visit' }}</span>
+      </li>
+      <li>
+        <span>Member since</span>
+        <span class="muted">{{ admin.created_at.strftime('%d %b %Y') if admin.created_at else '-' }}</span>
+      </li>
+      <li>
+        <span>Companies you reviewed</span>
+        <b>{{ reviewed }}</b>
+      </li>
+      <li>
+        <span>Companies waiting for review</span>
+        <b>{{ pending_count }}</b>
+      </li>
+    </ul>
+  </section>
+
+  <section class="panel">
+    <h2>Shortcuts</h2>
+    <ul class="list">
+      <li><span>Approve or reject companies</span><a class="btn small gray" href="{{ url_for('admin.companies') }}">Open</a></li>
+      <li><span>Activate, lock or disable accounts</span><a class="btn small gray" href="{{ url_for('admin.accounts') }}">Open</a></li>
+      <li><span>Assign students to a committee member</span><a class="btn small gray" href="{{ url_for('admin.committee') }}">Open</a></li>
+      <li><span>Download the platform records</span><a class="btn small gray" href="{{ url_for('admin.export', kind='overview') }}">CSV</a></li>
+    </ul>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,880 @@
+{% extends "employer/layout.html" %}
+{% from "employer/_macros.html" import select %}
+
+{% block title %}{{ 'Edit vacancy' if vacancy else 'Post a vacancy' }}{% endblock %}
+
+{% block body %}
+
+<h1>{{ 'Edit vacancy' if vacancy else 'Post a vacancy' }}</h1>
+
+{% if saved %}
+<p class="success">Changes saved.</p>
+{% endif %}
+
+{% if error %}
+<p class="error">{{ error }}</p>
+{% endif %}
+
+{% if application_count %}
+<p class="notice">
+  This vacancy already has {{ application_count }}
+  application{{ '' if application_count == 1 else 's' }}.
+  Your changes apply from now on; scores already calculated for existing
+  applicants are not recalculated.
+</p>
+{% endif %}
+
+<form method="post">
+
+  <!-- 1. VACANCY DETAILS -->
+  <section class="section">
+    <h2>1. Vacancy details</h2>
+
+    <div class="grid">
+
+      <label class="full">
+        Title
+        <input name="title" required maxlength="150"
+               value="{{ form.get('title', '') }}"
+               placeholder="e.g. Software Engineering Intern">
+      </label>
+
+      <label class="full">
+        Description
+        <textarea name="description" rows="4" required
+                  placeholder="What will the intern do?">{{ form.get('description', '') }}</textarea>
+      </label>
+
+      <label>
+        Programme
+        {{ select('programme', programmes, form.get('programme', ''), 'Any programme') }}
+      </label>
+
+      <label>
+        Location
+        {{ select('location', locations, form.get('location', ''), 'Select location') }}
+      </label>
+
+      <label>
+        Duration
+        {{ select('duration_months', durations, form.get('duration_months', ''), 'Select duration') }}
+      </label>
+
+      <label>
+        Start date
+        <input type="date" name="start_date"
+               value="{{ form.get('start_date', '') }}">
+      </label>
+
+      <label>
+        Monthly allowance (RM)
+        <input type="number" name="allowance" step="0.01" min="0"
+               value="{{ form.get('allowance', '') }}">
+      </label>
+
+      <label>
+        Number of interns needed
+        <input type="number" name="quota" min="1"
+               value="{{ form.get('quota', '') }}">
+      </label>
+
+    </div>
+  </section>
+
+
+  <!-- 2. REQUIREMENTS -->
+  <section class="section">
+
+    <h2>2. Requirements</h2>
+
+    <div class="skill-picker" id="skill-picker">
+
+      <div class="skill-picker-top">
+
+        <label class="skill-search-field" id="skill-search-field" hidden>
+          Skills required
+          <input type="search" id="skill-search" class="skill-search-input"
+                 placeholder="Search skills — Python, SQL, Figma…"
+                 autocomplete="off" spellcheck="false"
+                 role="combobox" aria-expanded="false" aria-controls="skill-results"
+                 aria-autocomplete="list" aria-describedby="skill-search-hint">
+          <span class="hint" id="skill-search-hint">
+            Type a skill and press Enter to add it.
+          </span>
+        </label>
+
+        <label class="skill-cgpa">
+          Minimum CGPA
+          {{ select('min_cgpa', cgpas, form.get('min_cgpa', ''), 'No minimum') }}
+        </label>
+
+      </div>
+
+      <div id="skill-picker-tools" hidden>
+
+      <div class="skill-results" id="skill-results" role="listbox"
+           aria-label="Matching skills" hidden></div>
+
+      <p class="skill-didyoumean" id="skill-didyoumean" hidden>
+        Did you mean <span id="skill-suggestions"></span>?
+      </p>
+
+      <p class="skill-empty" id="skill-empty">
+        No skills picked yet. Search above to add the ones this vacancy needs.
+      </p>
+
+      <div class="skill-chosen" id="skill-chosen">
+        {% for s in skills %}
+          {% set level = form.get('skill_' ~ s.skill_id, '') %}
+          {% if level in ('must', 'nice') %}
+          <div class="skill-chip" data-id="{{ s.skill_id }}"
+               data-name="{{ s.skill_name }}"
+               data-category="{{ categories.get(s.category, s.category) }}"
+               data-level="{{ level }}">
+            <span class="skill-chip-name">{{ s.skill_name }}</span>
+            <span class="skill-chip-level">
+              <button type="button" class="skill-chip-btn" data-level="must"
+                      aria-pressed="{{ 'true' if level == 'must' else 'false' }}">Must have</button>
+              <button type="button" class="skill-chip-btn" data-level="nice"
+                      aria-pressed="{{ 'true' if level == 'nice' else 'false' }}">Nice to have</button>
+            </span>
+            <button type="button" class="skill-chip-remove"
+                    aria-label="Remove {{ s.skill_name }}">&times;</button>
+            <input type="hidden" name="skill_{{ s.skill_id }}" value="{{ level }}">
+          </div>
+          {% endif %}
+        {% endfor %}
+      </div>
+
+      <p class="skill-counter" id="skill-counter"></p>
+
+      <div class="skill-catalog" id="skill-catalog" hidden>
+        {% for s in skills %}
+        <span data-id="{{ s.skill_id }}" data-name="{{ s.skill_name }}"
+              data-category="{{ categories.get(s.category, s.category) }}"></span>
+        {% endfor %}
+      </div>
+
+      </div>
+
+    </div>
+
+    <noscript>
+      <p class="muted">
+        Select the skills required for this vacancy.
+        Click a category to view its available skills.
+      </p>
+
+    {% for cat, items in skills|groupby('category') %}
+
+    <details class="skill-category">
+
+      <summary>
+        <span class="skill-category-name">
+          {{ categories.get(cat, cat) }}
+        </span>
+
+        <span class="skill-category-hint">
+          View skills
+        </span>
+      </summary>
+
+      <div class="skills-grid">
+
+        {% for s in items %}
+
+        <div class="skill-row">
+
+          <span>{{ s.skill_name }}</span>
+
+          {{ select(
+            'skill_' ~ s.skill_id,
+            [('nice', 'Nice to have'), ('must', 'Must have')],
+            form.get('skill_' ~ s.skill_id, ''),
+            'Not needed'
+          ) }}
+
+        </div>
+
+        {% endfor %}
+
+      </div>
+
+    </details>
+
+    {% else %}
+
+    <p class="muted">
+      No skills yet. Add rows to the skill table first.
+    </p>
+
+    {% endfor %}
+
+    </noscript>
+
+  </section>
+
+
+  <!-- 3. PRIORITY -->
+  <section class="section">
+
+    <h2>3. What matters most to you?</h2>
+
+    <p class="muted">
+      Pick the factors that matter for this vacancy, then drag them into order.
+      Rank 1 counts the most. Put two or more factors on the same line if they
+      should count equally.
+    </p>
+
+    <div class="rank-builder" id="rank-builder">
+
+      <div class="rank-pool" id="rank-pool">
+        {% for key, label, desc in rank_available %}
+        <span class="rank-chip" draggable="true" data-factor="{{ key }}"
+              title="{{ desc }}">
+          <span class="rank-chip-label">{{ label }}</span>
+        </span>
+        {% endfor %}
+      </div>
+
+      <p class="hint" id="rank-pool-empty"
+         {% if rank_available %}hidden{% endif %}>
+        Every factor is in your ranking. Drag one back up here to remove it.
+      </p>
+
+      <div class="rank-lanes">
+        {% for lane in rank_lanes %}
+        <div class="rank-lane{% if lane|length > 1 %} has-tie{% endif %}">
+
+          <span class="rank-lane-num">{{ loop.index }}</span>
+
+          <div class="rank-lane-drop" data-lane="{{ loop.index0 }}">
+            {% for key in lane %}
+            <span class="rank-chip" draggable="true" data-factor="{{ key }}">
+              <span class="rank-chip-label">{{ factor_labels[key] }}</span>
+              <button type="button" class="rank-chip-remove"
+                      aria-label="Remove {{ factor_labels[key] }} from the ranking">&times;</button>
+            </span>
+            {% endfor %}
+          </div>
+
+        </div>
+        {% endfor %}
+      </div>
+
+    </div>
+
+    <p class="hint">
+      Factors you leave out of the ranking do not count towards the match score.
+    </p>
+
+    <p class="hint" style="margin-top:.9rem">Quick start:</p>
+
+    <div class="actions">
+      {% for label, groups in quick_starts %}
+      <button type="button" class="btn gray small"
+              data-rank-groups="{{ groups }}">
+        {{ label }}
+      </button>
+      {% endfor %}
+    </div>
+
+    <input type="hidden" name="ranking" id="rank-value" value="{{ ranking }}">
+    <input type="hidden" name="ranking_changed" id="rank-changed"
+           value="{{ form.get('ranking_changed', '0') }}">
+
+  </section>
+
+
+  <!-- ACTION BUTTONS -->
+  <div class="actions">
+
+    {% if vacancy %}
+
+    <button class="btn" name="action" value="save">
+      Save changes
+    </button>
+
+    <a class="btn gray" href="{{ url_for('employer.dashboard') }}">
+      Back to dashboard
+    </a>
+
+    {% else %}
+
+    <button class="btn" name="action" value="publish">
+      Publish
+    </button>
+
+    <button class="btn gray" name="action" value="draft">
+      Save draft
+    </button>
+
+    {% endif %}
+
+  </div>
+
+</form>
+
+{% endblock %}
+
+
+{% block scripts %}
+{{ super() }}
+<script>
+
+  // --------------------------------
+  // Pick factors and drag them to rank
+  // --------------------------------
+  (() => {
+
+    const builder = document.getElementById('rank-builder');
+    if (!builder) return;
+
+    const pool = document.getElementById('rank-pool');
+    const poolEmpty = document.getElementById('rank-pool-empty');
+    const value = document.getElementById('rank-value');
+    const changed = document.getElementById('rank-changed');
+
+    const lanes = Array.prototype.slice.call(
+      builder.querySelectorAll('.rank-lane-drop')
+    );
+
+    const chips = (root) => Array.prototype.slice.call(
+      root.querySelectorAll('.rank-chip')
+    );
+
+    let dragged = null;
+
+
+    const removeButton = (chip) => {
+
+      const label = chip.querySelector('.rank-chip-label').textContent;
+
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'rank-chip-remove';
+      button.setAttribute('aria-label', 'Remove ' + label + ' from the ranking');
+      button.innerHTML = '&times;';
+
+      return button;
+    };
+
+
+    // Save the current arrangement into the hidden form fields.
+    const sync = () => {
+
+      const groups = [];
+
+      lanes.forEach((lane) => {
+
+        const keys = chips(lane).map((chip) => chip.dataset.factor);
+
+        if (keys.length) groups.push(keys.join(','));
+
+        lane.parentNode.classList.toggle('has-tie', keys.length > 1);
+      });
+
+      value.value = groups.join('|');
+      changed.value = '1';
+
+      poolEmpty.hidden = chips(pool).length > 0;
+    };
+
+
+    const toPool = (chip) => {
+
+      const button = chip.querySelector('.rank-chip-remove');
+      if (button) button.remove();
+
+      pool.appendChild(chip);
+    };
+
+
+    const toLane = (chip, lane, before) => {
+
+      if (!chip.querySelector('.rank-chip-remove')) {
+        chip.appendChild(removeButton(chip));
+      }
+
+      if (before && before !== chip && before.parentNode === lane) {
+        lane.insertBefore(chip, before);
+      } else {
+        lane.appendChild(chip);
+      }
+    };
+
+
+    const lastUsedLane = () => {
+
+      let used = lanes[0];
+
+      lanes.forEach((lane) => {
+        if (chips(lane).length) used = lane;
+      });
+
+      return used;
+    };
+
+
+    builder.addEventListener('dragstart', (event) => {
+
+      const chip = event.target.closest('.rank-chip');
+      if (!chip) return;
+
+      dragged = chip;
+      chip.classList.add('dragging');
+
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', chip.dataset.factor);
+    });
+
+
+    builder.addEventListener('dragend', () => {
+
+      if (dragged) dragged.classList.remove('dragging');
+      dragged = null;
+
+      builder.querySelectorAll('.over')
+        .forEach((zone) => zone.classList.remove('over'));
+    });
+
+
+    [pool].concat(lanes).forEach((zone) => {
+
+      zone.addEventListener('dragover', (event) => {
+
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        zone.classList.add('over');
+      });
+
+      zone.addEventListener('dragleave', () => {
+        zone.classList.remove('over');
+      });
+
+      zone.addEventListener('drop', (event) => {
+
+        event.preventDefault();
+        zone.classList.remove('over');
+
+        if (!dragged) return;
+
+        if (zone === pool) {
+          toPool(dragged);
+        } else {
+          toLane(dragged, zone, event.target.closest('.rank-chip'));
+        }
+
+        sync();
+      });
+    });
+
+
+    // Tap or click a factor to add it at the bottom of the ranking.
+    builder.addEventListener('click', (event) => {
+
+      const remove = event.target.closest('.rank-chip-remove');
+
+      if (remove) {
+        toPool(remove.closest('.rank-chip'));
+        sync();
+        return;
+      }
+
+      const chip = event.target.closest('.rank-chip');
+
+      if (!chip || chip.parentNode !== pool) return;
+
+      toLane(chip, lastUsedLane());
+      sync();
+    });
+
+
+    // The preset buttons sit outside the builder, so listen at document level.
+    document.querySelectorAll('[data-rank-groups]').forEach((button) => {
+
+      button.addEventListener('click', () => {
+
+        builder.querySelectorAll('.rank-lane-drop .rank-chip')
+          .forEach(toPool);
+
+        button.dataset.rankGroups.split('|').forEach((group, index) => {
+
+          group.split(',').forEach((key) => {
+
+            const chip = pool.querySelector(
+              '.rank-chip[data-factor="' + key + '"]'
+            );
+
+            if (chip && lanes[index]) toLane(chip, lanes[index]);
+          });
+        });
+
+        sync();
+      });
+    });
+
+  })();
+
+
+  // --------------------------------
+  // Skill picker: search, suggestions, must/nice
+  // --------------------------------
+  (() => {
+
+    const picker = document.getElementById('skill-picker');
+    if (!picker) return;
+
+    const input = document.getElementById('skill-search');
+    const results = document.getElementById('skill-results');
+    const didYouMean = document.getElementById('skill-didyoumean');
+    const suggestionBox = document.getElementById('skill-suggestions');
+    const chosenBox = document.getElementById('skill-chosen');
+    const counter = document.getElementById('skill-counter');
+    const emptyNote = document.getElementById('skill-empty');
+
+    // The search needs JavaScript; without it the <noscript> list is shown.
+    // Minimum CGPA stays visible either way, so it is outside this block.
+    document.getElementById('skill-search-field').hidden = false;
+    document.getElementById('skill-picker-tools').hidden = false;
+
+    const norm = (text) => (text || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+
+    const ALL = Array.prototype.map.call(
+      document.querySelectorAll('#skill-catalog [data-id]'),
+      (node) => ({
+        id: node.dataset.id,
+        name: node.dataset.name,
+        category: node.dataset.category,
+        key: norm(node.dataset.name)
+      })
+    );
+
+    // Short forms people actually type.
+    const ALIASES = {
+      js: 'javascript', ts: 'typescript', py: 'python',
+      ml: 'machine learning', dl: 'deep learning',
+      nlp: 'natural language processing',
+      postgres: 'postgresql', postgre: 'postgresql', psql: 'postgresql',
+      k8s: 'kubernetes', nodejs: 'node js', node: 'node js',
+      reactjs: 'react', vuejs: 'vue', golang: 'go',
+      csharp: 'c sharp', powerbi: 'power bi'
+    };
+
+    const chosen = new Map();
+    let options = [];
+    let active = -1;
+
+    // Skills already picked survive a failed submit.
+    chosenBox.querySelectorAll('.skill-chip[data-id]').forEach((chip) => {
+      chosen.set(chip.dataset.id, {
+        id: chip.dataset.id,
+        name: chip.dataset.name,
+        category: chip.dataset.category,
+        level: chip.dataset.level
+      });
+    });
+
+    // ---- typo tolerance -------------------------------------------------
+    const distance = (a, b) => {
+      const m = a.length;
+      const n = b.length;
+      if (!m) return n;
+      if (!n) return m;
+
+      let previous = Array.from({ length: n + 1 }, (_, i) => i);
+
+      for (let i = 1; i <= m; i += 1) {
+        const row = [i];
+        for (let j = 1; j <= n; j += 1) {
+          row[j] = Math.min(
+            previous[j] + 1,
+            row[j - 1] + 1,
+            previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+          );
+        }
+        previous = row;
+      }
+
+      return previous[n];
+    };
+
+    const similarity = (a, b) =>
+      1 - distance(a, b) / Math.max(a.length, b.length, 1);
+
+    const score = (skill, query) => {
+      if (!query) return 1;
+      if (skill.key === query) return 100;
+      if (skill.key.startsWith(query)) return 90;
+      if (skill.key.split(' ').some((word) => word.startsWith(query))) return 80;
+      if (skill.key.includes(query)) return 70;
+
+      const alias = ALIASES[query];
+      if (alias && skill.key.includes(alias)) return 65;
+
+      const ratio = similarity(query, skill.key);
+      return ratio >= 0.62 ? 40 + Math.round(ratio * 20) : 0;
+    };
+
+    // ---- what to show ---------------------------------------------------
+    const visible = (query) => {
+      const groups = new Map();
+
+      ALL.forEach((skill) => {
+        const value = score(skill, query);
+        if (!value) return;
+
+        const group = groups.get(skill.category) || { label: skill.category, best: 0, rows: [] };
+        group.rows.push({ skill, value });
+        group.best = Math.max(group.best, value);
+        groups.set(skill.category, group);
+      });
+
+      const ordered = Array.from(groups.values())
+        .sort((a, b) => b.best - a.best || a.label.localeCompare(b.label));
+
+      ordered.forEach((group) => {
+        group.rows.sort((a, b) => b.value - a.value || a.skill.name.localeCompare(b.skill.name));
+      });
+
+      const rows = [];
+
+      ordered.forEach((group) => {
+        group.rows.forEach((row) => {
+          if (rows.length >= 8) return;
+          rows.push({
+            skill: row.skill,
+            group: group.label,
+            startsGroup: rows.length === 0 || rows[rows.length - 1].group !== group.label
+          });
+        });
+      });
+
+      return rows;
+    };
+
+    const close = () => {
+      results.hidden = true;
+      results.innerHTML = '';
+      didYouMean.hidden = true;
+      active = -1;
+      input.setAttribute('aria-expanded', 'false');
+      input.removeAttribute('aria-activedescendant');
+    };
+
+    const highlight = () => {
+      results.querySelectorAll('.skill-result').forEach((node) => {
+        const on = Number(node.dataset.index) === active;
+        node.classList.toggle('is-active', on);
+        node.setAttribute('aria-selected', String(on));
+        if (on) {
+          input.setAttribute('aria-activedescendant', node.id);
+          node.scrollIntoView({ block: 'nearest' });
+        }
+      });
+    };
+
+    const suggestionsFor = (query) => ALL
+      .map((skill) => ({ skill, ratio: similarity(query, skill.key) }))
+      .filter((row) => row.ratio >= 0.45)
+      .sort((a, b) => b.ratio - a.ratio || a.skill.name.localeCompare(b.skill.name))
+      .slice(0, 3);
+
+    const render = (raw) => {
+      const query = norm(raw);
+      options = visible(query);
+      active = options.length ? 0 : -1;
+
+      results.innerHTML = '';
+
+      if (!options.length) {
+        results.hidden = true;
+        input.setAttribute('aria-expanded', 'false');
+        input.removeAttribute('aria-activedescendant');
+        suggestionBox.innerHTML = '';
+
+        const guesses = query.length >= 3 ? suggestionsFor(query) : [];
+
+        guesses.forEach((guess, index) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'skill-suggest';
+          button.textContent = guess.skill.name;
+          button.addEventListener('click', () => add(guess.skill));
+          suggestionBox.appendChild(button);
+          if (index < guesses.length - 1) suggestionBox.appendChild(document.createTextNode(' · '));
+        });
+
+        didYouMean.hidden = !guesses.length;
+        return;
+      }
+
+      didYouMean.hidden = true;
+
+      options.forEach((row, index) => {
+        if (row.startsGroup) {
+          const head = document.createElement('p');
+          head.className = 'skill-result-group';
+          head.setAttribute('role', 'presentation');
+          head.textContent = row.group;
+          results.appendChild(head);
+        }
+
+        const option = document.createElement('button');
+        option.type = 'button';
+        option.className = 'skill-result';
+        option.id = 'skill-option-' + index;
+        option.dataset.index = index;
+        option.setAttribute('role', 'option');
+
+        if (chosen.has(row.skill.id)) option.classList.add('is-chosen');
+
+        const name = document.createElement('span');
+        name.className = 'skill-result-name';
+        name.textContent = row.skill.name;
+
+        const hint = document.createElement('span');
+        hint.className = 'skill-result-cat';
+        hint.textContent = chosen.has(row.skill.id) ? 'Added' : row.group;
+
+        option.append(name, hint);
+        results.appendChild(option);
+      });
+
+      results.hidden = false;
+      input.setAttribute('aria-expanded', 'true');
+      highlight();
+    };
+
+    const add = (skill) => {
+      if (!chosen.has(skill.id)) {
+        chosen.set(skill.id, {
+          id: skill.id,
+          name: skill.name,
+          category: skill.category,
+          level: 'must'
+        });
+      }
+
+      input.value = '';
+      close();
+      renderChosen();
+      input.focus();
+    };
+
+    const renderChosen = () => {
+      chosenBox.innerHTML = '';
+      emptyNote.hidden = chosen.size > 0;
+
+      chosen.forEach((skill) => {
+        const chip = document.createElement('div');
+        chip.className = 'skill-chip';
+        chip.dataset.id = skill.id;
+
+        const name = document.createElement('span');
+        name.className = 'skill-chip-name';
+        name.textContent = skill.name;
+
+        const level = document.createElement('span');
+        level.className = 'skill-chip-level';
+
+        ['must', 'nice'].forEach((value) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'skill-chip-btn';
+          button.dataset.level = value;
+          button.textContent = value === 'must' ? 'Must have' : 'Nice to have';
+          button.setAttribute('aria-pressed', String(skill.level === value));
+          level.appendChild(button);
+        });
+
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'skill-chip-remove';
+        remove.setAttribute('aria-label', 'Remove ' + skill.name);
+        remove.innerHTML = '&times;';
+
+        const field = document.createElement('input');
+        field.type = 'hidden';
+        field.name = 'skill_' + skill.id;
+        field.value = skill.level;
+
+        chip.append(name, level, remove, field);
+        chosenBox.appendChild(chip);
+      });
+
+      const must = Array.from(chosen.values()).filter((skill) => skill.level === 'must').length;
+      counter.textContent = chosen.size
+        ? chosen.size + ' selected · ' + must + ' must-have'
+        : '';
+    };
+
+    chosenBox.addEventListener('click', (event) => {
+      const chip = event.target.closest('.skill-chip');
+      if (!chip) return;
+
+      const skill = chosen.get(chip.dataset.id);
+      if (!skill) return;
+
+      if (event.target.closest('.skill-chip-remove')) {
+        chosen.delete(chip.dataset.id);
+        renderChosen();
+        return;
+      }
+
+      const levelButton = event.target.closest('.skill-chip-btn');
+      if (levelButton) {
+        skill.level = levelButton.dataset.level;
+        renderChosen();
+      }
+    });
+
+    input.addEventListener('input', () => render(input.value));
+    input.addEventListener('focus', () => render(input.value));
+
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        if (!options.length) return;
+        event.preventDefault();
+        active = (active + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
+        highlight();
+        return;
+      }
+
+      if (event.key === 'Enter') {
+        if (active >= 0 && options[active]) {
+          event.preventDefault();
+          add(options[active].skill);
+        }
+        return;
+      }
+
+      if (event.key === 'Escape') {
+        close();
+        return;
+      }
+
+      if (event.key === 'Tab') close();
+    });
+
+    results.addEventListener('click', (event) => {
+      const option = event.target.closest('.skill-result');
+      if (!option) return;
+
+      const row = options[Number(option.dataset.index)];
+      if (row) add(row.skill);
+    });
+
+    document.addEventListener('click', (event) => {
+      if (!picker.contains(event.target)) close();
+    });
+
+    renderChosen();
+
+  })();
+
+</script>
+{% endblock %}

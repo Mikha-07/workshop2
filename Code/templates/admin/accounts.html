@@ -1,0 +1,87 @@
+{% extends "admin/layout.html" %}
+{% block title %}Accounts{% endblock %}
+
+{% block body %}
+<div class="row">
+  <h1>Accounts</h1>
+  <div class="actions">
+    <a class="btn small" href="{{ url_for('admin.new_account') }}">Create account</a>
+    <a class="btn small gray" href="{{ url_for('admin.import_accounts') }}">Import CSV</a>
+    <a class="btn small gray" href="{{ url_for('admin.export', kind='accounts') }}">Export CSV</a>
+  </div>
+</div>
+<p class="muted">Only active accounts can sign in. Locking is a temporary block; disabling is for accounts that should stay closed.</p>
+
+<form class="admin-filter" method="get">
+  <label>Role
+    <select name="role">
+      <option value="all"{% if role not in ('student', 'employer', 'committee', 'admin') %} selected{% endif %}>All roles</option>
+      {% for key, label in roles.items() %}
+      <option value="{{ key }}"{% if role == key %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Status
+    <select name="status">
+      <option value="all"{% if status not in ('active', 'pending', 'locked', 'disabled') %} selected{% endif %}>All statuses</option>
+      {% for key, label in statuses.items() %}
+      <option value="{{ key }}"{% if status == key %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Search
+    <input type="search" name="q" value="{{ term }}" placeholder="Name, email or company">
+  </label>
+  <button class="btn small">Show</button>
+</form>
+
+{% if not rows %}
+<p class="muted">No accounts match this filter.</p>
+{% else %}
+<div class="wide"><table>
+  <tr>
+    <th>Name</th><th>Email</th><th>Role</th><th>Status</th>
+    <th>Failed sign-ins</th><th>Last sign in</th><th>Action</th>
+  </tr>
+  {% for u in rows %}
+  <tr>
+    <td>
+      <b>{{ u.display_name or '-' }}</b>
+      {% if u.matric_no %}<br><span class="muted">{{ u.matric_no }}</span>{% endif %}
+      {% if u.industry %}<br><span class="muted">{{ u.industry }}</span>{% endif %}
+    </td>
+    <td>
+      {{ u.email }}
+      {% if u.must_change_password %}<br><span class="tag pending_confirmation">Must change password</span>{% endif %}
+    </td>
+    <td><span class="tag {{ u.role }}">{{ roles.get(u.role, u.role) }}</span></td>
+    <td><span class="tag {{ u.account_status }}">{{ statuses.get(u.account_status, u.account_status) }}</span></td>
+    <td>{{ u.failed_attempts or 0 }}</td>
+    <td class="muted">{{ u.last_login.strftime('%d %b %Y, %I:%M %p') if u.last_login else 'Never' }}</td>
+    <td>
+      {% if u.user_id == session.get('user_id') %}
+      <span class="muted">This is your account</span>
+      {% else %}
+      <form class="actions" method="post"
+            action="{{ url_for('admin.account_action', user_id=u.user_id) }}">
+        {% if u.account_status == 'active' %}
+          <button class="btn small gray" name="action" value="lock">Lock</button>
+          <button class="btn small gray" name="action" value="disable">Disable</button>
+        {% elif u.account_status == 'locked' %}
+          <button class="btn small" name="action" value="unlock">Unlock</button>
+        {% else %}
+          <button class="btn small" name="action" value="activate">Activate</button>
+        {% endif %}
+        {% if u.must_change_password %}
+          <button class="btn small gray" name="action" value="require_change" disabled>Password change pending</button>
+        {% else %}
+          <button class="btn small gray" name="action" value="require_change">Require new password</button>
+        {% endif %}
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,115 @@
+{% extends "committee/layout.html" %}
+{% block title %}{{ s.full_name }}{% endblock %}
+
+{% block body %}
+<p class="back-link"><a href="{{ url_for('committee.dashboard') }}">&larr; Back to my students</a></p>
+
+<section class="profile-head">
+  <span class="avatar avatar-lg initial" aria-hidden="true">{{ (s.full_name or 'S')[:1]|upper }}</span>
+  <div>
+    <h1>{{ s.full_name }}</h1>
+    <p class="muted">{{ s.matric_no or 'No matric no' }} · {{ s.programme or 'Programme not set' }}</p>
+    <div class="profile-meta">
+      <span class="tag {{ s.profile_status }}">{{ profile_statuses.get(s.profile_status, s.profile_status|replace('_', ' ')|title) }}</span>
+      {% if s.cgpa is not none %}<span class="tag">CGPA {{ s.cgpa }}</span>{% endif %}
+    </div>
+  </div>
+</section>
+
+<div class="stats">
+  <div class="stat"><b>{{ s.cgpa if s.cgpa is not none else '-' }}</b><span>CGPA</span></div>
+  <div class="stat"><b>{{ skills|length }}</b><span>Confirmed skills</span></div>
+  <div class="stat"><b>{{ experience|length }}</b><span>Experiences</span></div>
+  <div class="stat"><b>{{ applications|length }}</b><span>Applications</span></div>
+  <div class="stat"><b>{{ placements|length }}</b><span>Placements</span></div>
+</div>
+
+{% if s.profile_status != 'confirmed' %}
+<p class="notice">
+  This student's profile is marked “{{ profile_statuses.get(s.profile_status, s.profile_status|replace('_', ' ')|title) }}”.
+  Their details may still be incomplete.
+</p>
+{% endif %}
+
+<div class="panels">
+  <section class="panel">
+    <h2>Contact</h2>
+    <ul class="list">
+      <li><span>Phone</span><span>{{ s.phone or '-' }}</span></li>
+      <li><span>Portfolio</span><span>{% if s.portfolio_url %}<a href="{{ s.portfolio_url }}" rel="noopener">{{ s.portfolio_url }}</a>{% else %}-{% endif %}</span></li>
+      <li><span>Profile status</span><span class="tag {{ s.profile_status }}">{{ profile_statuses.get(s.profile_status, s.profile_status|replace('_', ' ')|title) }}</span></li>
+    </ul>
+  </section>
+
+  <section class="panel">
+    <h2>CVs</h2>
+    {% if cvs %}
+    <ul class="list">
+      {% for c in cvs %}
+      <li><span>{{ c.file_name }}</span><span class="muted">{{ c.uploaded_at.strftime('%d %b %Y') if c.uploaded_at else '' }}{% if c.is_active %} · active{% endif %}</span></li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted">No CV uploaded.</p>{% endif %}
+  </section>
+</div>
+
+<div class="row"><h2>Skills</h2></div>
+{% if skills %}
+<div class="wide"><table>
+  <tr><th>Skill</th><th>Proficiency</th></tr>
+  {% for k in skills %}
+  <tr>
+    <td>{{ k.skill_name }}</td>
+    <td>{{ proficiencies.get(k.proficiency, k.proficiency|replace('_', ' ')|title) }}</td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% else %}<p class="muted">No confirmed skills.</p>{% endif %}
+
+<div class="row"><h2>Experience</h2></div>
+{% if experience %}
+<div class="wide"><table>
+  <tr><th>Title</th><th>Organisation</th><th>Period</th><th>Description</th></tr>
+  {% for e in experience %}
+  <tr>
+    <td>{{ e.title }}</td>
+    <td>{{ e.organisation or '-' }}</td>
+    <td>{{ e.start_date.strftime('%b %Y') if e.start_date else '-' }} – {{ e.end_date.strftime('%b %Y') if e.end_date else 'present' }}</td>
+    <td class="muted">{{ e.description or '-' }}</td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% else %}<p class="muted">No confirmed experience.</p>{% endif %}
+
+<div class="row"><h2>Applications</h2></div>
+{% if applications %}
+<div class="wide"><table>
+  <tr><th>Vacancy</th><th>Company</th><th>Applied</th><th>Status</th><th>Match</th></tr>
+  {% for a in applications %}
+  <tr>
+    <td>{{ a.title }}</td>
+    <td>{{ a.company_name }}</td>
+    <td class="muted">{{ a.applied_at.strftime('%d %b %Y') if a.applied_at else '-' }}</td>
+    <td><span class="tag {{ a.status }}">{{ application_statuses.get(a.status, a.status|replace('_', ' ')|title) }}</span></td>
+    <td>{% if a.total_score is not none %}<b>{{ '%.1f'|format(a.total_score) }}%</b>{% else %}<span class="muted">-</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% else %}<p class="muted">No applications yet.</p>{% endif %}
+
+<div class="row"><h2>Placements</h2></div>
+{% if placements %}
+<div class="wide"><table>
+  <tr><th>Vacancy</th><th>Company</th><th>Start</th><th>End</th><th>Status</th></tr>
+  {% for p in placements %}
+  <tr>
+    <td>{{ p.title }}</td>
+    <td>{{ p.company_name }}</td>
+    <td>{{ p.start_date.strftime('%d %b %Y') if p.start_date else '-' }}</td>
+    <td>{{ p.end_date.strftime('%d %b %Y') if p.end_date else '-' }}</td>
+    <td><span class="tag {{ p.placement_status }}">{{ placement_statuses.get(p.placement_status, p.placement_status|replace('_', ' ')|title) }}</span></td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% else %}<p class="muted">No placement recorded.</p>{% endif %}
+{% endblock %}
