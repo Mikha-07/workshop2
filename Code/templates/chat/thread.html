@@ -1,0 +1,126 @@
+{% extends layout %}
+{% block title %}Messages{% endblock %}
+
+{% block body %}
+<p class="back-link"><a href="{{ url_for('chat.index') }}">&larr; All conversations</a></p>
+
+{% set other = others[0] if others else none %}
+
+<div class="chat-thread-layout">
+
+  <section class="chat-conversation">
+    <div class="chat-thread" id="chatThread"
+         data-poll="{{ url_for('chat.poll', conversation_id=conversation_id) }}"
+         data-after="{{ last_id }}">
+      {% for m in messages %}
+      <div class="chat-bubble {% if m.sender_id == me.user_id %}mine{% else %}theirs{% endif %}">
+        <p>{{ m.body }}</p>
+        <span class="chat-time">{{ m.sender_name }} · {{ m.sent_at.strftime('%d %b, %I:%M %p') if m.sent_at else '' }}</span>
+      </div>
+      {% else %}
+      <p class="muted" id="chatEmpty">No messages yet. Say hello.</p>
+      {% endfor %}
+    </div>
+
+    <form method="post" class="chat-form"
+          action="{{ url_for('chat.send', conversation_id=conversation_id) }}">
+      <label class="chat-input">Message
+        <textarea name="body" rows="2" maxlength="2000" required
+                  placeholder="Write a message…"></textarea>
+      </label>
+      <button class="btn">Send</button>
+    </form>
+
+    <p class="hint">New messages appear on their own every few seconds.</p>
+  </section>
+
+  <aside class="chat-profile" aria-label="About this person">
+    {% if other %}
+      {% if other.has_photo %}
+      <img class="avatar avatar-lg" src="{{ url_for('profiles.avatar', user_id=other.user_id) }}" alt="">
+      {% else %}
+      <span class="avatar avatar-lg initial" aria-hidden="true">{{ display_name(other)[:1]|upper }}</span>
+      {% endif %}
+
+      <h1>{{ display_name(other) }}</h1>
+      <p class="muted">{{ role_labels.get(other.role, other.role) }}</p>
+
+      {% if other.headline %}
+      <p class="chat-profile-headline">{{ other.headline }}</p>
+      {% endif %}
+
+      <ul class="chat-profile-facts">
+        {% if other.subtitle %}
+        <li><span>{{ 'Company' if other.role == 'employer' else ('Programme' if other.role == 'student' else 'Department') }}</span><span>{{ other.subtitle }}</span></li>
+        {% endif %}
+        {% if other.location %}<li><span>Location</span><span>{{ other.location }}</span></li>{% endif %}
+        {% if other.phone %}<li><span>Phone</span><span>{{ other.phone }}</span></li>{% endif %}
+        <li><span>Email</span><span class="chat-email">{{ other.email }}</span></li>
+      </ul>
+
+      <p class="hint">Shared from their profile.</p>
+    {% else %}
+      <h1>Conversation</h1>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+  // Append messages the other person sends, without reloading the page.
+  (() => {
+    const thread = document.getElementById('chatThread');
+    if (!thread) return;
+
+    const empty = document.getElementById('chatEmpty');
+    let after = Number(thread.dataset.after || 0);
+    let busy = false;
+
+    const scrollDown = () => {
+      thread.scrollTop = thread.scrollHeight;
+    };
+
+    const add = (message) => {
+      if (empty) empty.hidden = true;
+
+      const bubble = document.createElement('div');
+      bubble.className = 'chat-bubble ' + (message.mine ? 'mine' : 'theirs');
+
+      const body = document.createElement('p');
+      body.textContent = message.body;
+
+      const time = document.createElement('span');
+      time.className = 'chat-time';
+      time.textContent = message.name + ' · ' + message.time;
+
+      bubble.append(body, time);
+      thread.append(bubble);
+
+      after = message.id;
+      scrollDown();
+    };
+
+    const poll = async () => {
+      if (busy || document.hidden) return;
+      busy = true;
+
+      try {
+        const response = await fetch(
+          thread.dataset.poll + '?after=' + after,
+          { headers: { 'Accept': 'application/json' } }
+        );
+        if (response.ok) (await response.json()).forEach(add);
+      } catch (_) {
+        // A dropped request is harmless: the next poll asks again.
+      }
+
+      busy = false;
+    };
+
+    scrollDown();
+    setInterval(poll, 4000);
+  })();
+</script>
+{% endblock %}

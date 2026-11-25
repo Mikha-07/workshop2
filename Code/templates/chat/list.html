@@ -1,0 +1,125 @@
+{% extends layout %}
+{% block title %}Messages{% endblock %}
+
+{% block body %}
+<div class="chat-app">
+
+  <section class="chat-side" aria-label="Conversations">
+    <div class="chat-side-head">
+      <h1>Messages</h1>
+      {% if unread_total %}
+      <span class="chat-new-count">{{ unread_total }} unread</span>
+      {% endif %}
+    </div>
+
+    <a class="chat-me" href="{{ url_for('profiles.profile') }}">
+      {% if me.has_photo %}
+      <img class="avatar" src="{{ url_for('profiles.avatar', user_id=me.user_id) }}" alt="">
+      {% else %}
+      <span class="avatar initial" aria-hidden="true">{{ display_name(me)[:1]|upper }}</span>
+      {% endif %}
+      <span class="chat-me-name">
+        <b>{{ display_name(me) }}</b>
+        <span class="muted">{{ role_labels.get(me.role, me.role) }}</span>
+      </span>
+      <span class="chat-me-link">My profile</span>
+    </a>
+
+    <input class="chat-search" type="search" data-chat-search
+           placeholder="Search people and conversations"
+           aria-label="Search people and conversations">
+
+    <ul class="friend-list">
+      {% for c in conversations %}
+      {% set other = c.others[0] if c.others else none %}
+      <li class="friend {% if c.unread %}has-unread{% endif %}"
+          data-chat-name="{{ (display_name(other) ~ ' ' ~ role_labels.get(other.role, ''))|lower if other else 'conversation' }}">
+        <a href="{{ url_for('chat.thread', conversation_id=c.conversation_id) }}">
+          {% if other and other.has_photo %}
+          <img class="avatar" src="{{ url_for('profiles.avatar', user_id=other.user_id) }}" alt="">
+          {% else %}
+          <span class="avatar initial" aria-hidden="true">{{ (display_name(other) if other else '?')[:1]|upper }}</span>
+          {% endif %}
+          <span class="friend-body">
+            <span class="friend-top">
+              <b class="friend-name">{{ display_name(other) if other else 'Conversation' }}</b>
+              <span class="friend-when">{{ c.when }}</span>
+            </span>
+            <span class="friend-preview">
+              {% if c.last %}{% if c.last.sender_id == me.user_id %}You: {% endif %}{{ c.last.body|truncate(60) }}{% else %}Say hello{% endif %}
+            </span>
+          </span>
+          {% if c.unread %}<b class="chat-unread" title="{{ c.unread }} unread">{{ c.unread }}</b>{% endif %}
+        </a>
+      </li>
+      {% endfor %}
+
+      <li class="friend-empty" data-chat-empty {% if conversations %}hidden{% endif %}>
+        No conversations yet. Pick somebody on the right to start one.
+      </li>
+    </ul>
+  </section>
+
+  <section class="chat-main" id="people" aria-label="People you can message">
+    <div class="chat-side-head">
+      <h2>People you can message</h2>
+    </div>
+    <p class="muted">Pick somebody and say hello — they will see it in their friend list.</p>
+
+    {% if groups %}
+      {% for label, people in groups %}
+      <p class="chat-group-label">{{ label }}</p>
+      <ul class="chat-people">
+        {% for p in people %}
+        <li data-chat-name="{{ (display_name(p) ~ ' ' ~ (p.subtitle or ''))|lower }}">
+          {% if p.has_photo %}
+          <img class="avatar" src="{{ url_for('profiles.avatar', user_id=p.user_id) }}" alt="">
+          {% else %}
+          <span class="avatar initial" aria-hidden="true">{{ display_name(p)[:1]|upper }}</span>
+          {% endif %}
+          <span class="chat-person">
+            <b>{{ display_name(p) }}</b>
+            {% if p.subtitle %}<span class="muted">{{ p.subtitle }}</span>{% endif %}
+          </span>
+          <form method="post" action="{{ url_for('chat.start') }}">
+            <input type="hidden" name="user_id" value="{{ p.user_id }}">
+            <button class="btn small">Message</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endfor %}
+      <p class="muted" data-chat-empty hidden>Nobody matches that search.</p>
+    {% else %}
+      <p class="muted">There is nobody you can message yet.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+  // Filter the friend list and the contact list as the person types.
+  (() => {
+    const search = document.querySelector('[data-chat-search]');
+    if (!search) return;
+
+    const items = Array.from(document.querySelectorAll('[data-chat-name]'));
+    const empty = Array.from(document.querySelectorAll('[data-chat-empty]'));
+
+    search.addEventListener('input', () => {
+      const query = search.value.trim().toLowerCase();
+      let shown = 0;
+
+      items.forEach((item) => {
+        const hit = !query || item.dataset.chatName.includes(query);
+        item.hidden = !hit;
+        if (hit) shown += 1;
+      });
+
+      empty.forEach((note) => { note.hidden = shown > 0; });
+    });
+  })();
+</script>
+{% endblock %}

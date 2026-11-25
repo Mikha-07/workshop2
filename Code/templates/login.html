@@ -15,15 +15,15 @@
       <img class="login-panel-logo"
            src="{{ url_for('static', filename='img/Li-match AI logo big.png') }}"
            alt="LI-Match AI">
-      <p class="eyebrow">Industrial training, matched</p>
-      <h1>Where students and employers meet.</h1>
+      <p class="eyebrow">Industrial training, made simple</p>
+      <h1>Your next big opportunity starts here.</h1>
       <p class="login-panel-lead">
-        One workspace for internship vacancies, matched applications, interviews and placements.
+        Find the right internship, meet the right talent, or guide the next generation.
       </p>
       <ul class="login-points">
-        <li>Students find vacancies that fit their skills.</li>
-        <li>Employers review ranked applicants.</li>
-        <li>Committee members follow every assigned student.</li>
+        <li>Discover internships that fit you.</li>
+        <li>Meet students who are ready to work.</li>
+        <li>Support every student on their journey.</li>
       </ul>
     </div>
     <p class="login-panel-foot">LI-Match AI · Universiti Teknikal Malaysia Melaka</p>
@@ -37,7 +37,7 @@
 
       <p class="eyebrow">Welcome back</p>
       <h2>Sign in</h2>
-      <p class="muted login-card-lead">Use the email and password your administrator gave you.</p>
+      <p class="muted login-card-lead">Welcome back. Sign in to pick up where you left off.</p>
 
       {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 
@@ -58,6 +58,11 @@
         <span>Trouble signing in?</span>
         <button type="button" class="login-help-link" id="helpOpen">Ask for help</button>
       </div>
+
+      <p class="login-register-row">
+        New employer?
+        <a href="{{ url_for('login.register_employer') }}">Create an employer account</a>
+      </p>
     </div>
   </section>
 </div>
@@ -130,11 +135,11 @@
       },
       student: {
         title: 'I am a student and cannot sign in yet',
-        text: 'The student workspace is not open in this version of LI-Match AI, so student accounts are blocked at sign in. Your account can still be created by the administrator; it will work as soon as the student module is switched on.',
+        text: 'Student sign-in is not open yet. Email mikhailjohan22@gmail.com with your name and matric number and we will help you get started.',
       },
       employer: {
         title: 'My company is waiting for approval',
-        text: 'You can sign in while your company is waiting for review, but vacancies can only be posted after an administrator approves the company. You will receive a notification once the review is done.',
+        text: 'You can sign in while your company is waiting for review, but vacancies can only be posted after an administrator approves the company. You will receive a notification once the review is done. If you do not have an employer account yet, use Create an employer account on the sign-in page.',
       },
       contact: {
         title: 'Who do I contact for help?',

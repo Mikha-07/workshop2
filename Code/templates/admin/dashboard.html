@@ -7,8 +7,7 @@
     <p class="eyebrow">Administration · {{ today }}</p>
     <h1>{{ greeting }}, {{ (admin.full_name or 'Administrator').split()[0] }}</h1>
     <p class="workspace-banner-lead">
-      Here is how LI-Match AI is doing today. Approve new companies, keep accounts healthy,
-      and make sure every student has a committee member.
+      A clear view of today's activity, with the work that needs you at the top.
     </p>
     <div class="workspace-banner-actions">
       <a class="btn" href="{{ url_for('admin.companies') }}">

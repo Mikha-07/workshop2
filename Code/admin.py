@@ -26,6 +26,7 @@ from werkzeug.security import generate_password_hash
 
 import options
 from db import connection, query
+from uploads import discard_ssm_document, store_ssm_document
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -78,7 +79,7 @@ IMPORT_COLUMNS = {
     ],
 }
 
-SSM_EXTENSIONS = (".pdf", ".png", ".jpg", ".jpeg")
+
 
 # action -> the confirmation shown after it succeeds
 ACCOUNT_ACTIONS = {
@@ -139,11 +140,13 @@ def transaction(work):
 
 
 def pending_companies():
-    row = query(
-        "SELECT COUNT(*) AS n FROM company WHERE verification_status='pending'",
-        one=True,
-    )
-    return row["n"]
+    """The sidebar count: asked once per request, not on every page()."""
+    if not hasattr(g, "pending_companies"):
+        g.pending_companies = query(
+            "SELECT COUNT(*) AS n FROM company WHERE verification_status='pending'",
+            one=True,
+        )["n"]
+    return g.pending_companies
 
 
 def tell(cur, user_id, message):
@@ -162,55 +165,6 @@ def temporary_password():
 
 def valid_email(email):
     return bool(re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email or ""))
-
-
-def store_ssm_document(file):
-    """Save an employer's SSM certificate. Returns (relative path, error)."""
-    if not file or not file.filename:
-        return None, "Upload the company SSM certificate (PDF, PNG or JPG)."
-
-    ext = os.path.splitext(file.filename)[1].lower()
-
-    if ext not in SSM_EXTENSIONS:
-        return None, "The SSM certificate must be a PDF, PNG or JPG file."
-
-    data = file.read()
-
-    if not data:
-        return None, "The uploaded SSM certificate is empty."
-
-    if len(data) > 2 * 1024 * 1024:
-        return None, "The SSM certificate must be smaller than 2 MB."
-
-    if ext == ".pdf":
-        valid = data.startswith(b"%PDF")
-    elif ext == ".png":
-        valid = data.startswith(b"\x89PNG\r\n\x1a\n")
-    else:
-        valid = data.startswith(b"\xff\xd8\xff")
-
-    if not valid:
-        return None, "That file does not look like a valid PDF or image."
-
-    folder = os.path.join(current_app.static_folder, "uploads", "ssm")
-    os.makedirs(folder, exist_ok=True)
-
-    name = "ssm_%s_%s%s" % (date.today().strftime("%Y%m%d"),
-                             secrets.token_hex(6), ext)
-
-    with open(os.path.join(folder, name), "wb") as out:
-        out.write(data)
-
-    return "uploads/ssm/" + name, None
-
-
-def discard_ssm_document(path):
-    """Remove a stored certificate when the account could not be created."""
-    if path and path.startswith("uploads/ssm/"):
-        try:
-            os.remove(os.path.join(current_app.static_folder, path))
-        except OSError:
-            pass
 
 
 def overview():
@@ -335,7 +289,45 @@ EXPORTS = {
 @bp.route("/")
 @admin_only
 def dashboard():
-    stats = overview()
+    # Numbers, the approval queue and the newest accounts in one statement: the
+    # database is in another region, so a second round trip is half a second.
+    data = query(
+        """
+        WITH numbers AS (
+            SELECT
+                (SELECT COUNT(*) FROM student) AS students,
+                (SELECT COUNT(*) FROM student WHERE committee_id IS NULL) AS unassigned_students,
+                (SELECT COUNT(*) FROM company WHERE verification_status='approved') AS approved_companies,
+                (SELECT COUNT(*) FROM company WHERE verification_status='pending') AS pending_companies,
+                (SELECT COUNT(*) FROM company WHERE verification_status='rejected') AS rejected_companies,
+                (SELECT COUNT(*) FROM committee) AS committee_members,
+                (SELECT COUNT(*) FROM users WHERE account_status='active') AS active_users,
+                (SELECT COUNT(*) FROM users) AS total_users,
+                (SELECT COUNT(*) FROM vacancy WHERE status='published') AS open_vacancies,
+                (SELECT COUNT(*) FROM application) AS applications,
+                (SELECT COUNT(*) FROM offer WHERE offer_status='accepted') AS accepted_offers,
+                (SELECT COUNT(*) FROM placement WHERE placement_status='ongoing') AS ongoing_placements
+        ), waiting AS (
+            SELECT json_agg(row_to_json(waiting_row)) AS rows FROM (
+                SELECT company_id, company_name, industry, contact_person
+                FROM company
+                WHERE verification_status='pending'
+                ORDER BY company_id
+                LIMIT 5
+            ) waiting_row
+        ), newest AS (
+            SELECT json_agg(row_to_json(newest_row)) AS rows FROM (
+        """
+        + ACCOUNTS_SQL
+        + """
+                ORDER BY u.created_at DESC NULLS LAST, u.user_id DESC LIMIT 6
+            ) newest_row
+        )
+        SELECT numbers.*, waiting.rows AS pending, newest.rows AS recent
+        FROM numbers, waiting, newest
+        """,
+        one=True,
+    )
 
     hour = datetime.now().hour
     greeting = (
@@ -344,25 +336,12 @@ def dashboard():
         else "Good evening"
     )
 
-    pending = query(
-        """
-        SELECT company_id, company_name, industry, contact_person
-        FROM company
-        WHERE verification_status='pending'
-        ORDER BY company_id
-        LIMIT 5
-        """
-    )
-
-    recent = query(
-        ACCOUNTS_SQL + " ORDER BY u.created_at DESC NULLS LAST, u.user_id DESC LIMIT 6"
-    )
-
     return page(
         "dashboard.html",
-        stats=stats,
-        pending=pending,
-        recent=recent,
+        stats=data,
+        pending=data["pending"],
+        pending_count=data["pending_companies"],
+        recent=data["recent"],
         greeting=greeting,
         today=date.today().strftime("%A, %d %B %Y"),
     )
@@ -372,39 +351,8 @@ def dashboard():
 @bp.route("/profile", methods=["GET", "POST"])
 @admin_only
 def profile():
-    """The administrator's own details. The sign-in email stays read-only."""
-    error = None
-
-    if request.method == "POST":
-        full_name = (request.form.get("full_name") or "").strip()
-        phone = (request.form.get("phone") or "").strip()
-
-        if not full_name:
-            error = "Your name cannot be empty."
-        elif len(full_name) > 100:
-            error = "Keep your name under 100 characters."
-        elif len(phone) > 30:
-            error = "Keep your phone number under 30 characters."
-        else:
-            query(
-                "UPDATE admin SET full_name=%s, phone=%s WHERE admin_id=%s",
-                (full_name, phone or None, g.admin["admin_id"]),
-            )
-            return redirect(url_for("admin.profile", saved=1))
-
-    reviewed = query(
-        "SELECT COUNT(*) AS n FROM company WHERE verified_by=%s",
-        (session["user_id"],),
-        one=True,
-    )["n"]
-
-    return page(
-        "profile.html",
-        form=request.form if request.method == "POST" else g.admin,
-        error=error,
-        saved=request.args.get("saved"),
-        reviewed=reviewed,
-    )
+    """Kept for old links: the profile page is shared by every role now."""
+    return redirect(url_for("profiles.profile"))
 
 
 # ---------- companies ----------
