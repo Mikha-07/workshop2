@@ -1,0 +1,93 @@
+{% extends "module4/layout.html" %}
+
+{% block content %}
+
+    <section class="panel">
+
+        <h2>Industrial Supervisor Directory</h2>
+
+        <table>
+
+            <thead>
+                <tr>
+                    <th>Supervisor Name</th>
+                    <th>Department</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+            {% for s in supervisors %}
+
+                <tr>
+                    <td>{{ s.name }}</td>
+                    <td>{{ s.department }}</td>
+                </tr>
+
+            {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </section>
+
+    <section class="panel">
+
+        <h2>Assign Industrial Supervisor</h2>
+
+        <p class="panel-description">
+            Allocate an industrial supervisor to a student.
+        </p>
+
+        <form method="POST">
+
+            <select name="student_id" required>
+                <option value="">Select Student</option>
+
+                {% for s in students %}
+                <option value="{{ s.id }}">{{ s.name }}</option>
+                {% endfor %}
+            </select>
+
+            <select name="supervisor" required>
+                <option value="">Select Supervisor</option>
+
+                {% for s in supervisors %}
+                <option value="{{ s.name }}">{{ s.name }}</option>
+                {% endfor %}
+            </select>
+
+            <button class="btn" type="submit">
+                Assign Supervisor
+            </button>
+
+        </form>
+
+    </section>
+
+    <section class="panel">
+
+        <h2>Student Supervisor Allocations</h2>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Student Name</th>
+                    <th>Assigned Supervisor</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for s in students %}
+                <tr>
+                    <td>{{ s.name }}</td>
+                    <td>{{ s.supervisor }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+    </section>
+
+{% endblock %}
