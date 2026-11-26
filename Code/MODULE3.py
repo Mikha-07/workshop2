@@ -34,6 +34,11 @@ def num(x, default=0.0):
     return float(x) if x is not None else default
 
 
+def maybe_num(x):
+    """A stored score, or None when the factor could not be checked."""
+    return None if x is None else float(x)
+
+
 def as_list(value):
     """JSON columns come back as lists; tolerate text just in case."""
     if isinstance(value, str):
@@ -142,59 +147,143 @@ def load_vacancies(vacancy_ids=None, published_only=False):
 # ===================================================================
 #  MATCHING ENGINE
 # ===================================================================
+def programme_key(programme):
+    """Programme names compare ignoring case and stray spaces (CSV imports)."""
+    return (programme or "").strip().casefold()
+
+
+RELATED_KEYS = [{programme_key(p) for p in group} for group in RELATED_GROUPS]
+
+
+def programme_score(student_programme, vacancy_programme):
+    """Same programme 100, related 50, other 0. None when the vacancy asks for none."""
+    wanted = programme_key(vacancy_programme)
+    if not wanted:
+        return None
+    mine = programme_key(student_programme)
+    if mine == wanted:
+        return 100.0
+    if any(mine in group and wanted in group for group in RELATED_KEYS):
+        return 50.0
+    return 0.0
+
+
+def cgpa_score(cgpa, minimum):
+    """0-100: 70 at the vacancy minimum, rising to 100 at 4.00; below it, under 50.
+
+    A vacancy without a minimum scores the whole 0-4.00 scale, instead of
+    giving everyone the 70 that "met the minimum" would hand out.
+    """
+    c = min(max(num(cgpa), 0.0), 4.0)
+    mn = num(minimum)
+    if mn <= 0:
+        return c / 4.0 * 100
+    if mn >= 4.0:
+        return 100.0 if c >= mn else 50 * c / mn
+    if c >= mn:
+        return 70 + 30 * (c - mn) / (4.0 - mn)
+    return 50 * c / mn
+
+
+def experience_months(entries, today=None):
+    """Confirmed months, counted up to today at the latest.
+
+    A future end date (an internship that is still running, or one not started
+    yet) only earns the months served so far, so nobody is credited early.
+    """
+    today = today or date.today()
+    months = 0
+    for e in entries:
+        if not e["start_date"]:
+            continue
+        end = min(e["end_date"], today) if e["end_date"] else today
+        months += months_between(e["start_date"], end)
+    return months
+
+
+def combine(parts):
+    """Weighted average of (name, weight, score) parts, 0-100.
+
+    A part scored None could not be checked - the vacancy lists no skills, or
+    names no preferred programme - so it is left out and its weight is shared
+    among the parts that do have data. Otherwise an unlisted factor would give
+    every student the same free points. Weights that do not add up to 1.00 are
+    normalised, and a factor weighted 0 or less is ignored.
+    """
+    live = [(name, max(num(weight), 0.0), float(s)) for name, weight, s in parts if s is not None]
+    total_w = sum(weight for _, weight, _ in live)
+    if total_w <= 0:
+        live = [(name, 1.0, float(s)) for name, _, s in parts if s is not None]
+        total_w = float(len(live))
+    if not live:
+        return 0.0, {}
+    return (min(100.0, max(0.0, sum(w * s for _, w, s in live) / total_w)),
+            {name: w / total_w for name, w, _ in live})
+
+
 def compute_match(student, vac):
-    """Score a student against a vacancy (0-100 per part) and combine with the vacancy's weights."""
+    """Score a student against a vacancy (0-100 per part) and combine with the vacancy's weights.
+
+    The total is the weighted average of the parts, so a part that could not be
+    checked (see combine) does not count. ``weights_used`` reports the weight
+    each part actually had in the total.
+    """
     w_cgpa, w_skill, w_prog, w_exp = vac["weights"]
 
     # skills: each vacancy skill counts by its weight, and the student's skill counts by proficiency
     total_w = got = 0.0
     matched, missing, missing_required = [], [], []
     for s in vac["skills"]:
-        total_w += s["weight"]
+        weight = max(num(s["weight"], 1.0 if s["required"] else 0.5), 0.0)
+        total_w += weight
         level = student["skills"].get(s["skill_id"])
         if level:
-            got += s["weight"] * PROF_CREDIT.get(level, 0.6)
+            got += weight * PROF_CREDIT.get(level, PROF_CREDIT["basic"])
             matched.append(s["name"])
         else:
             missing.append(s["name"])
             if s["required"]:
                 missing_required.append(s["name"])
-    skill = got / total_w * 100 if total_w else 100.0
+    # nothing listed means there is nothing to score, so the part carries no weight
+    skill = min(100.0, got / total_w * 100) if total_w else None
 
-    # CGPA: 70-100 when it meets the minimum, below 50 when it does not
-    c, mn = student["cgpa"], vac["min_cgpa"]
-    if c >= mn:
-        cgpa = min(100.0, 70 + 30 * (c - mn) / max(4.0 - mn, 0.01))
-    else:
-        cgpa = 50 * c / mn
-
-    # programme: same = 100, related = 50, other = 0
-    if student["programme"] == vac["programme"]:
-        prog = 100.0
-    elif any(student["programme"] in g_ and vac["programme"] in g_ for g_ in RELATED_GROUPS):
-        prog = 50.0
-    else:
-        prog = 0.0
+    cgpa = cgpa_score(student["cgpa"], vac["min_cgpa"])
+    prog = programme_score(student["programme"], vac["programme"])
 
     # experience: 6 months or more = 100
-    months = sum(months_between(e["start_date"], e["end_date"] or date.today())
-                 for e in student["experience"] if e["start_date"])
-    exp = min(100.0, months / 6 * 100)
+    exp = min(100.0, experience_months(student["experience"]) / 6 * 100)
 
-    total = w_cgpa * cgpa + w_skill * skill + w_prog * prog + w_exp * exp
+    total, used = combine([
+        ("cgpa", w_cgpa, cgpa),
+        ("skills", w_skill, skill),
+        ("programme", w_prog, prog),
+        ("experience", w_exp, exp),
+    ])
+
     return {
-        "total_score": round(total, 1), "skill_score": round(skill, 1), "cgpa_score": round(cgpa, 1),
-        "programme_score": round(prog, 1), "experience_score": round(exp, 1),
+        "total_score": round(total, 1),
+        "skill_score": round(skill, 1) if skill is not None else None,
+        "cgpa_score": round(cgpa, 1),
+        "programme_score": round(prog, 1) if prog is not None else None,
+        "experience_score": round(exp, 1),
         "matched_skills": matched, "missing_skills": missing, "missing_required": missing_required,
-        "computed_at": datetime.now(),
+        "weights_used": used, "computed_at": datetime.now(),
     }
 
 
-def match_from_row(m):
-    return {"total_score": num(m["total_score"]), "skill_score": num(m["skill_score"]),
-            "cgpa_score": num(m["cgpa_score"]), "programme_score": num(m["programme_score"]),
-            "experience_score": num(m["experience_score"]), "matched_skills": as_list(m["matched_skills"]),
-            "missing_skills": as_list(m["missing_skills"]), "missing_required": [], "computed_at": m["computed_at"]}
+def match_from_row(m, vacancy=None):
+    """A stored match in the same shape compute_match returns.
+
+    missing_required is not a column, so pass the vacancy to rebuild it from
+    the required skills the stored row lists as missing.
+    """
+    missing = as_list(m["missing_skills"])
+    required = {s["name"] for s in vacancy["skills"] if s["required"]} if vacancy else set()
+    return {"total_score": num(m["total_score"]), "skill_score": maybe_num(m["skill_score"]),
+            "cgpa_score": maybe_num(m["cgpa_score"]), "programme_score": maybe_num(m["programme_score"]),
+            "experience_score": maybe_num(m["experience_score"]), "matched_skills": as_list(m["matched_skills"]),
+            "missing_skills": missing, "missing_required": [n for n in missing if n in required],
+            "computed_at": m["computed_at"]}
 
 
 def pref_fit(vac, pref):
@@ -218,7 +307,7 @@ def pref_fit(vac, pref):
 # ===================================================================
 def view_app(a, v, m, interviews, offer, student):
     """An application plus what the pages need: vacancy, match, tag text and colour, next interview."""
-    match = match_from_row(m) if m else {**compute_match(student, v), "computed_at": None}
+    match = match_from_row(m, v) if m else {**compute_match(student, v), "computed_at": None}
     label = cls = a["status"]
     if a["status"] == "offered" and offer:
         if offer["offer_status"] == "declined":

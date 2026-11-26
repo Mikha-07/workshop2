@@ -18,7 +18,7 @@
   <tr><th>Rank</th><th>Student</th><th>Programme</th><th>CGPA</th><th>Match</th><th>Skills</th><th>Status</th><th>Action</th></tr>
   {% for a in applicants %}
   <tr>
-    <td>{{ loop.index }}</td>
+    <td>{% if a.rank %}{{ a.rank }}{% else %}&ndash;{% endif %}</td>
     <td>{{ a.full_name }}<br><span class="muted">{{ a.matric_no }}</span></td>
     <td>{{ a.programme }}</td>
     <td>{{ a.cgpa }}</td>

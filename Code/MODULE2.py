@@ -9,6 +9,7 @@ from flask import (
     url_for, g, abort, current_app
 )
 
+import matching
 import options
 from db import query, connection
 
@@ -912,6 +913,25 @@ def edit_vacancy(vacancy_id):
                 )
 
                 if saved:
+                    try:
+                        matching.refresh_stored_matches(vacancy_id)
+                    except Exception as e:
+                        error = (
+                            "Vacancy saved, but the applicant scores could not "
+                            "be recalculated: " + str(e).splitlines()[0]
+                        )
+
+                        return page(
+                            "vacancy_form.html",
+                            **form_context(
+                                form,
+                                skills,
+                                error,
+                                vacancy,
+                                application_count
+                            )
+                        )
+
                     return redirect(
                         url_for(
                             "employer.edit_vacancy",
@@ -1056,10 +1076,25 @@ def applicants(vacancy_id):
         LEFT JOIN match_result m
             ON m.application_id = a.application_id
         WHERE a.vacancy_id=%s
-        ORDER BY m.total_score DESC NULLS LAST
+        ORDER BY m.total_score DESC NULLS LAST, s.full_name, s.matric_no
         """,
         (vacancy_id,)
     )
+
+    # Equal scores share a rank (1, 1, 3). Applicants still pending have none.
+    rank, previous = 0, None
+
+    for position, row in enumerate(rows, start=1):
+        score = row["total_score"]
+
+        if score is None:
+            row["rank"] = None
+            continue
+
+        if previous is None or score != previous:
+            rank, previous = position, score
+
+        row["rank"] = rank
 
     return page(
         "applicants.html",
