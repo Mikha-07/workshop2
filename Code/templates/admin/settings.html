@@ -22,6 +22,10 @@
        class="{% if section == 'security' %}active{% endif %}">
       <span class="settings-nav-icon">⛨</span><span>Security</span>
     </a>
+    <a href="{{ url_for('analytics.index') }}"
+       class="">
+      <span class="settings-nav-icon">▤</span><span>Analytics</span>
+    </a>
     <a href="{{ url_for('admin.settings', section='data') }}"
        class="{% if section == 'data' %}active{% endif %}">
       <span class="settings-nav-icon">▥</span><span>Data &amp; exports</span>

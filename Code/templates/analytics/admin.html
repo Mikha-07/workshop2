@@ -1,0 +1,37 @@
+{% extends "admin/layout.html" %}
+{% from "analytics/_charts.html" import kpis, chart, ranklist %}
+
+{% block title %}Analytics{% endblock %}
+
+{% block head_extra %}
+{{ super() }}
+<link rel="stylesheet" href="{{ url_for('static', filename='analytics.css') }}">
+{% endblock %}
+
+{% block body %}
+
+<div class="settings-heading">
+  <div>
+    <p class="eyebrow">Administrator</p>
+    <h1>Analytics Dashboard</h1>
+    <p class="muted">
+      Activity across the whole platform: accounts, companies, vacancies and
+      applications.
+    </p>
+  </div>
+</div>
+
+
+{{ kpis(cards) }}
+
+
+{% for panel in panels %}
+{{ chart(panel) }}
+{% endfor %}
+
+
+{% for panel in lists %}
+{{ ranklist(panel) }}
+{% endfor %}
+
+{% endblock %}

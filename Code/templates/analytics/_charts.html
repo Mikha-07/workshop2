@@ -1,0 +1,114 @@
+{# Shared building blocks for the three analytics dashboards. #}
+
+{% macro kpis(cards) %}
+<div class="insight-stat-grid">
+  {% for card in cards %}
+  <article class="insight-stat">
+    <span>{{ card.label }}</span>
+    <b>{{ card.value }}</b>
+  </article>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+
+{# One panel, drawn according to panel.kind: line, donut, hbars or columns. #}
+{% macro chart(panel) %}
+<div class="insight-panel an-panel an-kind-{{ panel.kind }}">
+  <div class="an-head">
+    <h3>{{ panel.title }}</h3>
+    {% if panel.kind == 'line' and panel.data %}<span class="an-tag">peak {{ panel.peak }}</span>{% endif %}
+  </div>
+
+  {% if not panel.data %}
+  <p class="empty muted">No data recorded yet.</p>
+
+  {% elif panel.kind == 'line' %}
+  <div class="an-line" role="img" aria-label="{{ panel.title }}">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+      <line x1="0" y1="25" x2="100" y2="25" class="an-grid"></line>
+      <line x1="0" y1="50" x2="100" y2="50" class="an-grid"></line>
+      <line x1="0" y1="75" x2="100" y2="75" class="an-grid"></line>
+      <polygon class="an-line-area" points="{{ panel.area }}"></polygon>
+      <polyline class="an-line-path" points="{{ panel.poly }}"></polyline>
+    </svg>
+    <div class="an-line-labels">
+      {% for item in panel.data %}
+      <span>{{ item.label }}<b>{{ item.value }}</b></span>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% elif panel.kind == 'donut' %}
+  <div class="an-donut-wrap">
+    <svg viewBox="0 0 42 42" class="an-donut" role="img" aria-label="{{ panel.title }}">
+      <circle class="an-donut-track" cx="21" cy="21" r="15.9155"></circle>
+      <g transform="rotate(-90 21 21)">
+        {% for item in panel.data %}
+        <circle class="an-slice" cx="21" cy="21" r="15.9155" stroke="{{ item.color }}"
+                stroke-dasharray="{{ item.dash }}" stroke-dashoffset="{{ item.offset }}">
+          <title>{{ item.label }}: {{ item.value }} ({{ item.share }}%)</title>
+        </circle>
+        {% endfor %}
+      </g>
+      <text class="an-donut-total" x="21" y="20.3">{{ panel.total }}</text>
+      <text class="an-donut-cap" x="21" y="25.2">{{ panel.unit }}</text>
+    </svg>
+
+    <ul class="an-legend">
+      {% for item in panel.data %}
+      <li>
+        <i style="background: {{ item.color }};"></i>
+        <span>{{ item.label }}</span>
+        <b>{{ item.value }}</b>
+        <small>{{ item.share }}%</small>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  {% elif panel.kind == 'hbars' %}
+  <ul class="an-hbars">
+    {% for item in panel.data %}
+    <li>
+      <span class="an-hbar-label">{{ item.label }}</span>
+      <div class="an-hbar-track">
+        <span style="width: {{ item.pct }}%; background: {{ item.color }};"></span>
+      </div>
+      <b class="an-hbar-value">{{ item.value }}</b>
+    </li>
+    {% endfor %}
+  </ul>
+
+  {% else %}
+  <div class="monthly-chart" role="img" aria-label="{{ panel.title }}">
+    {% for item in panel.data %}
+    <div class="monthly-bar-item">
+      <span class="monthly-bar-value">{{ item.value }}</span>
+      <div class="monthly-bar-track">
+        <span style="height: {{ item.pct }}%; background: {{ item.color }};"></span>
+      </div>
+      <small>{{ item.label }}</small>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endmacro %}
+
+
+{% macro ranklist(panel) %}
+<div class="insight-panel">
+  <h3>{{ panel.title }}</h3>
+
+  {% if panel.rows %}
+  <ul class="insight-list">
+    {% for row in panel.rows %}
+    <li>{{ row.label }} <b>{{ row.value }}</b></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty muted">No data recorded yet.</p>
+  {% endif %}
+</div>
+{% endmacro %}

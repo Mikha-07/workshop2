@@ -1,0 +1,36 @@
+{% extends "committee/layout.html" %}
+{% from "analytics/_charts.html" import kpis, chart, ranklist %}
+
+{% block title %}Analytics{% endblock %}
+
+{% block head_extra %}
+{{ super() }}
+<link rel="stylesheet" href="{{ url_for('static', filename='analytics.css') }}">
+{% endblock %}
+
+{% block body %}
+
+<div class="settings-heading">
+  <div>
+    <p class="eyebrow">Committee</p>
+    <h1>Analytics Dashboard</h1>
+    <p class="muted">
+      Application and placement activity for the students you supervise.
+    </p>
+  </div>
+</div>
+
+
+{{ kpis(cards) }}
+
+
+{% for panel in panels %}
+{{ chart(panel) }}
+{% endfor %}
+
+
+{% for panel in lists %}
+{{ ranklist(panel) }}
+{% endfor %}
+
+{% endblock %}

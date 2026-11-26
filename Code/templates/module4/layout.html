@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>LI-Match AI | {{ title }}</title>
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='module4_portal.css') }}">
+</head>
+
+<body>
+
+    <aside class="sidebar">
+
+        <div class="brand">LI-Match <span>AI</span></div>
+        <div class="subtitle">Coordinator Portal</div>
+
+        <div class="nav-title">MAIN MENU</div>
+
+        <a href="{{ url_for('coordinator.dashboard') }}"
+           class="{{ 'active' if active == 'dashboard' else '' }}">
+            Dashboard
+        </a>
+
+        <a href="{{ url_for('coordinator.placements') }}"
+           class="{{ 'active' if active == 'placements' else '' }}">
+            Placement Management
+        </a>
+
+        <a href="{{ url_for('coordinator.supervisor_page') }}"
+           class="{{ 'active' if active == 'supervisors' else '' }}">
+            Supervisor Management
+        </a>
+
+        <a href="{{ url_for('coordinator.reports') }}"
+           class="{{ 'active' if active == 'reports' else '' }}">
+            Reports
+        </a>
+
+        <div class="nav-title">SYSTEM</div>
+        <a href="{{ url_for('coordinator.dashboard') }}">Coordinator Portal</a>
+
+    </aside>
+
+    <main class="main">
+
+        <header class="topbar">
+            <div>
+                <h1>{{ title }}</h1>
+                <p>Industrial Training Supervision & Analytics</p>
+            </div>
+
+            <div class="role">COORDINATOR</div>
+        </header>
+
+        <div class="notice">
+            Demonstration Prototype | Currently using sample data
+        </div>
+
+        {% block content %}{% endblock %}
+
+        <div class="footer">
+            LI-Match AI | Industrial Training Management System
+        </div>
+
+    </main>
+
+</body>
+</html>

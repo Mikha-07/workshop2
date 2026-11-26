@@ -18,6 +18,10 @@
        class="{% if section == 'account' %}active{% endif %}">
       <span class="settings-nav-icon">◔</span><span>Account</span>
     </a>
+    <a href="{{ url_for('analytics.index') }}"
+       class="">
+      <span class="settings-nav-icon">▤</span><span>Analytics</span>
+    </a>
     <a href="{{ url_for('committee.settings', section='contact') }}"
        class="{% if section == 'contact' %}active{% endif %}">
       <span class="settings-nav-icon">✉</span><span>Contact Us</span>
