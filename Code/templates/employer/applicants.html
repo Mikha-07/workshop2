@@ -1,6 +1,11 @@
 {% extends "employer/layout.html" %}
 {% block title %}Applicants{% endblock %}
 
+{% block head_extra %}
+{{ super() }}
+<link rel="stylesheet" href="{{ url_for('static', filename='explain.css') }}">
+{% endblock %}
+
 {% macro reject_form(a) %}
 <form method="post" action="{{ url_for('employer.set_status', application_id=a.application_id) }}">
   <button class="btn small gray" name="status" value="rejected">Reject</button>
@@ -11,8 +16,27 @@
 <p><a href="{{ url_for('employer.dashboard') }}">Back to dashboard</a></p>
 <h1>{{ vacancy.title }}</h1>
 
+<p class="actions">
+  {% for key, label in filters %}
+  <a class="btn small {{ '' if wanted == key else 'gray' }}"
+     href="{{ url_for('employer.applicants', vacancy_id=vacancy.vacancy_id, status=key) }}">
+    {{ label }} ({{ counts.get(key, 0) }})
+  </a>
+  {% endfor %}
+</p>
+
+<p class="muted">
+  Showing {{ applicants|length }} of {{ total_applicants }} applicant{{ '' if total_applicants == 1 else 's' }}.
+</p>
+
 {% if not applicants %}
-<p class="muted">No applicants yet.</p>
+<p class="muted">
+  {% if total_applicants %}
+  No applicant has this status yet.
+  {% else %}
+  No applicants yet.
+  {% endif %}
+</p>
 {% else %}
 <div class="wide"><table>
   <tr><th>Rank</th><th>Student</th><th>Programme</th><th>CGPA</th><th>Match</th><th>Skills</th><th>Status</th><th>Action</th></tr>
@@ -22,13 +46,18 @@
     <td>{{ a.full_name }}<br><span class="muted">{{ a.matric_no }}</span></td>
     <td>{{ a.programme }}</td>
     <td>{{ a.cgpa }}</td>
-    <td><b>{% if a.total_score is not none %}{{ '%.1f'|format(a.total_score) }}%{% else %}Pending{% endif %}</b></td>
+    <td>
+      <b>{% if a.total_score is not none %}{{ '%.1f'|format(a.total_score) }}%{% else %}Pending{% endif %}</b>
+      {% if a.category %}<br><span class="match-pill {{ a.category.css }}">{{ a.category.label }}</span>{% endif %}
+    </td>
     <td>
       <span class="ok">Matched: {{ (a.matched_skills or [])|join(', ') or 'none' }}</span><br>
-      <span class="miss">Missing: {{ (a.missing_skills or [])|join(', ') or 'none' }}</span>
+      <span class="miss">Missing: {{ (a.missing_skills or [])|join(', ') or 'none' }}</span><br>
+      <span class="muted">{{ (a.matched_skills or [])|length }} matched &middot; {{ (a.missing_skills or [])|length }} not identified</span>
     </td>
     <td><span class="tag {{ a.status }}">{{ a.status }}</span></td>
     <td><div class="actions">
+      <a class="btn small gray" href="{{ url_for('employer.application_detail', application_id=a.application_id) }}">Details</a>
       {% if a.status == 'applied' %}
         <form method="post" action="{{ url_for('employer.set_status', application_id=a.application_id) }}">
           <button class="btn small" name="status" value="shortlisted">Shortlist</button>

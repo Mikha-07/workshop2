@@ -12,6 +12,7 @@ bp = Blueprint("login", __name__)
 
 # Each role goes to its own module's first page. Add a line when a module is ready.
 HOME = {
+    "student": "module3.dashboard",
     "employer": "employer.dashboard",
     "admin": "admin.dashboard",
     "committee": "committee.dashboard",

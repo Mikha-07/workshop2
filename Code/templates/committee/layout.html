@@ -37,8 +37,12 @@
   <a class="employer-brand"
      href="{{ url_for('committee.dashboard') }}"
      aria-label="LI-Match AI committee">
-    <img src="{{ url_for('static', filename='img/LI-match AI logo big.png') }}"
+    <img class="brand-logo-light"
+         src="{{ url_for('static', filename='img/Li-match AI logo big.png') }}"
          alt="LI-Match AI">
+    <img class="brand-logo-dark"
+         src="{{ url_for('static', filename='img/Li-match AI logo dark.png') }}"
+         alt="">
   </a>
 
   <div class="employer-topbar-spacer"></div>
@@ -77,13 +81,13 @@
         <span>My students</span>
       </a>
 
-      <a class="{% if request.endpoint in ('chat.index', 'chat.thread') %}active{% endif %}"
-         href="{{ url_for('chat.index') }}"
-         title="Messages">
+      <a class="{% if request.endpoint and request.endpoint.startswith('analytics.') %}active{% endif %}"
+         href="{{ url_for('analytics.index') }}"
+         title="Analytics">
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.9 8.9 0 0 1-3.8-.8L3 21l1.9-4.9A8.4 8.4 0 1 1 21 11.5z"></path>
+          <path d="M4 20V9M10 20V4M16 20v-7M22 20H2"></path>
         </svg>
-        <span>Messages</span>
+        <span>Analytics</span>
       </a>
 
       <a class="{% if request.endpoint == 'profiles.profile' %}active{% endif %}"

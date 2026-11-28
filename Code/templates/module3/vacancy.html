@@ -1,0 +1,124 @@
+{% extends "module3/layout.html" %}
+{% block title %}{{ v.title }}{% endblock %}
+
+{% block body %}
+{% include "module3/_flash.html" %}
+
+<p><a class="link" href="{{ url_for('module3.vacancies') }}">&larr; Back to vacancies</a></p>
+
+<section class="section">
+  <p class="eyebrow">{{ v.company_name }}</p>
+  <h1>{{ v.title }}</h1>
+  <p class="muted">
+    {{ v.programme or 'Any programme' }} &middot; {{ v.location }}
+    &middot; {{ v.duration_months or '-' }} months
+    {% if v.start_date %} &middot; starts {{ v.start_date|fdate }}{% endif %}
+    {% if v.allowance %} &middot; RM {{ '%.0f'|format(v.allowance) }} / month{% endif %}
+    {% if v.min_cgpa %} &middot; minimum CGPA {{ '%.2f'|format(v.min_cgpa) }}{% endif %}
+  </p>
+  <p>{{ v.description }}</p>
+  {% if v.industry and v.industry != '-' %}<p class="muted">Industry: {{ v.industry }}</p>{% endif %}
+  {% if v.quota %}<p class="muted">{{ v.quota }} intern{{ '' if v.quota == 1 else 's' }} needed.</p>{% endif %}
+</section>
+
+<div class="panels">
+  <section class="panel">
+    <h2>Skills this vacancy asks for</h2>
+    {% if reqs %}
+    <ul class="list">
+      {% for s in reqs %}
+      <li class="row">
+        <span>{{ s.name }} <span class="muted">{{ 'must have' if s.required else 'nice to have' }}</span></span>
+        {% if s.level %}
+        <span class="ok">You: {{ proficiency.get(s.level, s.level) }}</span>
+        {% else %}
+        <span class="miss">Not on your profile</span>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">This vacancy lists no specific skills, so the skills weight is shared by the other factors.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <h2>Your match: {{ '%.1f'|format(row.match.total_score) }}%</h2>
+    {% set parts = [
+      ('Skills', row.match.skill_score, row.match.weights_used.get('skills')),
+      ('CGPA', row.match.cgpa_score, row.match.weights_used.get('cgpa')),
+      ('Programme', row.match.programme_score, row.match.weights_used.get('programme')),
+      ('Experience', row.match.experience_score, row.match.weights_used.get('experience'))
+    ] %}
+    <div class="wide"><table>
+      <tr><th>Part</th><th>Score</th><th>Weight</th><th>Points</th></tr>
+      {% for label, score, weight in parts %}
+      {% if score is not none %}
+      <tr>
+        <td>{{ label }}</td>
+        <td>{{ '%.1f'|format(score) }}</td>
+        <td>{{ '%.0f'|format(weight * 100) }}%</td>
+        <td>{{ '%.1f'|format(score * weight) }}</td>
+      </tr>
+      {% endif %}
+      {% endfor %}
+    </table></div>
+    {% if row.match.matched_skills %}
+    <p class="ok">Matched: {{ row.match.matched_skills|join(', ') }}</p>
+    {% endif %}
+    {% if row.match.similar_skills %}
+    <p class="muted">Counted as close: {% for n in row.match.similar_skills %}{{ n.wanted }} &asymp; {{ n.have }} ({{ '%.2f'|format(n.similarity) }}){{ ', ' if not loop.last }}{% endfor %}</p>
+    {% endif %}
+    {% if row.match.missing_skills %}
+    <p class="miss">Missing: {{ row.match.missing_skills|join(', ') }}</p>
+    {% endif %}
+    {% if row.fit %}
+    <p class="muted">
+      Your preferences:
+      {% for key, ok in row.fit.items() %}
+      {{ key }} {{ 'met' if ok else 'not met' }}{{ ', ' if not loop.last else '' }}
+      {% endfor %}
+    </p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="section">
+  <h2>Apply</h2>
+
+  {% if row.application %}
+  <p class="notice">
+    You already applied on {{ row.application.applied_at|fdate }}.
+    Status: <span class="tag {{ row.application.cls }}">{{ row.application.label }}</span>
+  </p>
+  <a class="btn" href="{{ url_for('module3.application', application_id=row.application.application_id) }}">Open my application</a>
+
+  {% else %}
+  {% if cvs %}
+  <form method="post" action="{{ url_for('module3.apply', vacancy_id=v.vacancy_id) }}">
+    <label>
+      CV to send
+      <select name="cv_id" required>
+        {% for cv in cvs %}
+        <option value="{{ cv.cv_id }}">{{ cv.file_name }}{% if cv.is_active %} (active){% endif %}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <p class="actions"><button class="btn">Apply with this CV</button></p>
+  </form>
+  {% else %}
+  <p class="notice">Upload a CV first, then you can apply.</p>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('module3.upload_cv') }}" enctype="multipart/form-data">
+    <input type="hidden" name="next" value="{{ request.path }}">
+    <label>
+      {{ 'Add another CV' if cvs else 'Upload your CV' }}
+      (PDF or DOCX, up to 2 MB)
+      <input type="file" name="cv" accept=".pdf,.docx" required>
+    </label>
+    <p class="actions"><button class="btn gray">Upload CV</button></p>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

@@ -5,11 +5,14 @@ from datetime import date, datetime
 from functools import wraps
 
 from flask import (Blueprint, abort, flash, g, redirect, render_template,
-                   request, session, url_for)
+                   request, send_file, session, url_for)
 from psycopg2.extras import Json
 
 import options
+import skillmatch
+import cvtext
 from db import query, connection
+from uploads import cv_full_path, store_cv
 
 bp = Blueprint("module3", __name__, url_prefix="/module3")
 
@@ -102,13 +105,16 @@ def priority_label(weights):
     return "Custom"
 
 
-def load_vacancies(vacancy_ids=None, published_only=False):
+def load_vacancies(vacancy_ids=None, published_only=False, include_deleted=False):
     """Vacancies with company, required skills and the employer's match weights."""
     sql = """SELECT v.vacancy_id, v.title, v.description, v.programme, v.min_cgpa, v.location, v.duration_months,
                     v.start_date, v.end_date, v.allowance, v.quota, v.status, v.published_at,
+                    v.deleted_at,
                     c.company_name, c.industry, c.user_id AS company_user
              FROM vacancy v JOIN company c ON c.company_id = v.company_id WHERE TRUE"""
     params = []
+    if not include_deleted:
+        sql += " AND v.deleted_at IS NULL"
     if published_only:
         sql += " AND v.status='published'"
     if vacancy_ids is not None:
@@ -232,7 +238,7 @@ def compute_match(student, vac):
 
     # skills: each vacancy skill counts by its weight, and the student's skill counts by proficiency
     total_w = got = 0.0
-    matched, missing, missing_required = [], [], []
+    matched, missing, missing_required, similar = [], [], [], []
     for s in vac["skills"]:
         weight = max(num(s["weight"], 1.0 if s["required"] else 0.5), 0.0)
         total_w += weight
@@ -240,10 +246,22 @@ def compute_match(student, vac):
         if level:
             got += weight * PROF_CREDIT.get(level, PROF_CREDIT["basic"])
             matched.append(s["name"])
-        else:
-            missing.append(s["name"])
-            if s["required"]:
-                missing_required.append(s["name"])
+            continue
+
+        # Not on the profile: a skill the AI layer finds close to it still counts,
+        # in proportion to the similarity (see skillmatch.py). A close skill earns
+        # that fraction of what knowing the exact skill would have earned.
+        near = skillmatch.best_match(s["skill_id"], student["skills"], PROF_CREDIT)
+        if near:
+            got += weight * near["credit"]
+            similar.append({"wanted": s["name"], "have": near["name"],
+                            "similarity": near["similarity"],
+                            "credit": near["credit"]})
+            continue
+
+        missing.append(s["name"])
+        if s["required"]:
+            missing_required.append(s["name"])
     # nothing listed means there is nothing to score, so the part carries no weight
     skill = min(100.0, got / total_w * 100) if total_w else None
 
@@ -266,7 +284,8 @@ def compute_match(student, vac):
         "cgpa_score": round(cgpa, 1),
         "programme_score": round(prog, 1) if prog is not None else None,
         "experience_score": round(exp, 1),
-        "matched_skills": matched, "missing_skills": missing, "missing_required": missing_required,
+        "matched_skills": matched, "similar_skills": similar,
+        "missing_skills": missing, "missing_required": missing_required,
         "weights_used": used, "computed_at": datetime.now(),
     }
 
@@ -282,7 +301,8 @@ def match_from_row(m, vacancy=None):
     return {"total_score": num(m["total_score"]), "skill_score": maybe_num(m["skill_score"]),
             "cgpa_score": maybe_num(m["cgpa_score"]), "programme_score": maybe_num(m["programme_score"]),
             "experience_score": maybe_num(m["experience_score"]), "matched_skills": as_list(m["matched_skills"]),
-            "missing_skills": missing, "missing_required": [n for n in missing if n in required],
+            "similar_skills": [], "missing_skills": missing,
+            "missing_required": [n for n in missing if n in required],
             "computed_at": m["computed_at"]}
 
 
@@ -307,7 +327,10 @@ def pref_fit(vac, pref):
 # ===================================================================
 def view_app(a, v, m, interviews, offer, student):
     """An application plus what the pages need: vacancy, match, tag text and colour, next interview."""
-    match = match_from_row(m, v) if m else {**compute_match(student, v), "computed_at": None}
+    # Scored from the profile as it is now, so a skill or CV confirmed after
+    # applying shows up. The stored row only says when it was last saved.
+    match = compute_match(student, v)
+    match["computed_at"] = m["computed_at"] if m else None
     label = cls = a["status"]
     if a["status"] == "offered" and offer:
         if offer["offer_status"] == "declined":
@@ -331,7 +354,7 @@ def load_applications(student, application_id=None):
     if not rows:
         return []
     ids = [r["application_id"] for r in rows]
-    vacs = {v["vacancy_id"]: v for v in load_vacancies({r["vacancy_id"] for r in rows})}
+    vacs = {v["vacancy_id"]: v for v in load_vacancies({r["vacancy_id"] for r in rows}, include_deleted=True)}
     matches = {m["application_id"]: m for m in query("SELECT * FROM match_result WHERE application_id = ANY(%s)", (ids,))}
     interviews = defaultdict(list)
     for i in query("SELECT * FROM interview WHERE application_id = ANY(%s) ORDER BY scheduled_at", (ids,)):
@@ -463,15 +486,65 @@ def vacancies():
 @bp.route("/vacancies/<int:vacancy_id>")
 @student_only
 def vacancy(vacancy_id):
-    found = load_vacancies([vacancy_id])
+    found = load_vacancies([vacancy_id], include_deleted=True)
     applied = {a["vacancy_id"]: a for a in load_applications(g.student)}
-    if not found or (found[0]["status"] != "published" and vacancy_id not in applied):
+    if not found or (found[0]["status"] != "published" and found[0].get("deleted_at") is None and vacancy_id not in applied) or found[0].get("deleted_at"):
         abort(404)
     v = found[0]
     row = vacancy_row(v, applied)
     reqs = [{"name": s["name"], "required": s["required"], "level": g.student["skills"].get(s["skill_id"])}
             for s in v["skills"]]
     return render_template("module3/vacancy.html", row=row, v=v, reqs=reqs, cvs=g.student["cvs"])
+
+
+# ---------- CVs ----------
+@bp.route("/cvs", methods=["POST"])
+@student_only
+def upload_cv():
+    """Store a CV a student uploads, and make it the active one."""
+    path, error = store_cv(g.student["student_id"], request.files.get("cv"))
+
+    if error:
+        flash(error, "error")
+    else:
+        query("UPDATE student_cv SET is_active=FALSE WHERE student_id=%s",
+              (g.student["student_id"],))
+        saved = query(
+            """
+            INSERT INTO student_cv (student_id, file_path, file_type, parse_status,
+                                    is_active, uploaded_at)
+            VALUES (%s, %s, %s, 'pending', TRUE, now())
+            RETURNING cv_id
+            """,
+            (g.student["student_id"], path,
+             "DOCX" if path.endswith(".docx") else "PDF"),
+            one=True,
+        )
+        # Read the CV now, so the employer's evidence panel can quote it.
+        cvtext.parse_and_store(saved["cv_id"], cv_full_path(path))
+        flash("CV uploaded. You can now use it on your applications.", "success")
+
+    back = request.form.get("next") or ""
+
+    # Only a path on this site, never a full address someone typed into the form.
+    if not back.startswith("/") or back.startswith("//"):
+        back = url_for("module3.dashboard")
+
+    return redirect(back)
+
+
+@bp.route("/cvs/<int:cv_id>")
+@student_only
+def cv_file(cv_id):
+    """Open one of the signed-in student's own CVs."""
+    row = next((c for c in g.student["cvs"] if c["cv_id"] == cv_id), None)
+    full = cv_full_path(row["file_path"]) if row else None
+
+    if not full:
+        flash("That CV file is no longer stored on the server.", "error")
+        return redirect(url_for("module3.dashboard"))
+
+    return send_file(full, download_name=row["file_name"])
 
 
 @bp.route("/vacancies/<int:vacancy_id>/apply", methods=["POST"])

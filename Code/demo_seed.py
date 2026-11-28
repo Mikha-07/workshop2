@@ -15,6 +15,7 @@ Nothing outside those two tags is ever modified or deleted.
 """
 
 import argparse
+import os
 import random
 from datetime import date, datetime, timedelta, timezone
 
@@ -84,6 +85,16 @@ EXPERIENCE_TITLES = [
     ("Data Collection Assistant", "Research Centre"),
     ("Teaching Assistant - Programming", "Faculty of Computing"),
 ]
+
+# Hours an employer may take for each move, so the response-speed panels have
+# a realistic spread instead of one flat number.
+ACTIVITY_DELAYS = {
+    "shortlisted": (4, 60),
+    "interview": (18, 72),
+    "offered": (24, 120),
+    "accepted": (24, 144),
+    "rejected": (10, 200),
+}
 
 
 def _demo_emails():
@@ -163,6 +174,353 @@ def status():
     counts["match scores"] = query("SELECT COUNT(*) AS n FROM match_result", one=True)["n"]
     for label, value in counts.items():
         print(f"  {label:<18} {value}")
+    return 0
+
+
+def seed_activity():
+    """Give the demo applications a status history and the offers an answer.
+
+    The seed below only stores each application's final status, which leaves
+    the response-speed, funnel and offer panels empty. This fills those tables
+    in. It is safe to run again: applications that already have history and
+    offers that already have an answer are skipped.
+    """
+    now = datetime.now(timezone.utc)
+    apps = query(
+        """
+        SELECT a.application_id, a.status, a.applied_at, c.user_id AS employer_id
+        FROM application a
+        JOIN student s ON s.student_id = a.student_id
+        JOIN users u ON u.user_id = s.user_id
+        JOIN vacancy v ON v.vacancy_id = a.vacancy_id
+        JOIN company c ON c.company_id = v.company_id
+        WHERE u.email LIKE %s
+        ORDER BY a.application_id
+        """,
+        ("demo.student%" + DOMAIN,),
+    )
+    logged = {
+        row["application_id"]
+        for row in query("SELECT DISTINCT application_id FROM application_status_log")
+    }
+    offers = query(
+        """
+        SELECT o.offer_id, o.issued_at, o.offer_status
+        FROM offer o
+        JOIN application a ON a.application_id = o.application_id
+        JOIN student s ON s.student_id = a.student_id
+        JOIN users u ON u.user_id = s.user_id
+        WHERE u.email LIKE %s AND o.responded_at IS NULL
+        ORDER BY o.offer_id
+        """,
+        ("demo.student%" + DOMAIN,),
+    )
+
+    chains = {
+        "shortlisted": ["shortlisted"],
+        "interview": ["shortlisted", "interview"],
+        "offered": ["shortlisted", "interview", "offered"],
+        "accepted": ["shortlisted", "interview", "offered", "accepted"],
+        "rejected": ["rejected"],
+    }
+
+    logs = []
+    for app in apps:
+        if app["application_id"] in logged:
+            continue
+        old = "applied"
+        when = app["applied_at"]
+        for stage in chains.get(app["status"], []):
+            low, high = ACTIVITY_DELAYS[stage]
+            when = min(when + timedelta(hours=RNG.randint(low, high)),
+                       now - timedelta(hours=1))
+            logs.append((app["application_id"], old, stage,
+                         app["employer_id"], when))
+            old = stage
+
+    answered = 0
+    with connection() as conn, conn.cursor() as cur:
+        if logs:
+            execute_values(
+                cur,
+                """INSERT INTO application_status_log
+                       (application_id, old_status, new_status, changed_by, changed_at)
+                   VALUES %s""",
+                logs,
+            )
+
+        for index, offer in enumerate(offers):
+            issued = offer["issued_at"]
+            if offer["offer_status"] == "accepted":
+                when = min(issued + timedelta(days=RNG.randint(1, 5),
+                                              hours=RNG.randint(0, 20)),
+                           now - timedelta(hours=2))
+                cur.execute(
+                    "UPDATE offer SET responded_at=%s WHERE offer_id=%s",
+                    (when, offer["offer_id"]),
+                )
+                answered += 1
+            elif offer["offer_status"] == "pending" and index % 3 == 0:
+                when = min(issued + timedelta(days=RNG.randint(1, 4)),
+                           now - timedelta(hours=2))
+                cur.execute(
+                    """UPDATE offer SET offer_status='declined', responded_at=%s
+                       WHERE offer_id=%s""",
+                    (when, offer["offer_id"]),
+                )
+                answered += 1
+            elif offer["offer_status"] == "pending":
+                cur.execute(
+                    "UPDATE offer SET expiry_date=%s WHERE offer_id=%s",
+                    (now.date() + timedelta(days=21), offer["offer_id"]),
+                )
+
+    print("Demo activity added.")
+    print(f"  status history {len(logs)}")
+    print(f"  offer answers  {answered}")
+    return 0
+
+
+
+# ---------------------------------------------------------------- resumes
+def _pdf_escape(text):
+    return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def write_text_pdf(path, lines, leading=17):
+    """Write a small, valid one-column PDF containing these lines.
+
+    Used for the demo resumes only, so the evidence panel has real text to
+    read without adding a PDF-writing dependency to the project.
+    """
+    per_page = 44
+    pages = [lines[i:i + per_page] for i in range(0, len(lines), per_page)] or [[""]]
+    objects = {
+        1: "<< /Type /Catalog /Pages 2 0 R >>",
+        2: None,   # filled after the page objects are known
+        3: "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    }
+    kids = []
+    for index, page in enumerate(pages):
+        page_id, content_id = 4 + index * 2, 5 + index * 2
+        kids.append("%d 0 R" % page_id)
+        body = "".join("(%s) Tj\n0 -%d Td\n" % (_pdf_escape(line), leading)
+                       for line in page)
+        stream = "BT\n/F1 10.5 Tf\n72 790 Td\n" + body + "ET"
+        objects[page_id] = (
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+            "/Resources << /Font << /F1 3 0 R >> >> /Contents %d 0 R >>" % content_id
+        )
+        objects[content_id] = "<< /Length %d >>\nstream\n%s\nendstream" % (
+            len(stream.encode("latin-1", "replace")), stream)
+    objects[2] = "<< /Type /Pages /Kids [%s] /Count %d >>" % (" ".join(kids), len(kids))
+
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = {}
+    for object_id in sorted(objects):
+        offsets[object_id] = len(out)
+        out += ("%d 0 obj\n%s\nendobj\n" % (
+            object_id, objects[object_id])).encode("latin-1", "replace")
+    start = len(out)
+    out += ("xref\n0 %d\n" % (len(objects) + 1)).encode("latin-1")
+    out += b"0000000000 65535 f \n"
+    for object_id in sorted(objects):
+        out += ("%010d 00000 n \n" % offsets[object_id]).encode("latin-1")
+    out += ("trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n"
+            % (len(objects) + 1, start)).encode("latin-1")
+    with open(path, "wb") as handle:
+        handle.write(bytes(out))
+
+
+CORE_SKILLS = {
+    "Software Engineering": [
+        ("Python", "adv"), ("Flask", "adv"), ("PostgreSQL", "inter"),
+        ("HTML & CSS", "adv"), ("REST API Development", "inter"),
+        ("Git & GitHub", "adv"),
+    ],
+    "Data Science": [
+        ("Python", "adv"), ("Pandas & NumPy", "adv"), ("Machine Learning", "inter"),
+        ("Data Visualization", "inter"), ("SQL", "adv"), ("Statistics", "inter"),
+    ],
+    "Computer Science": [
+        ("Python", "adv"), ("Java", "inter"), ("SQL", "inter"),
+        ("Git & GitHub", "adv"), ("Data Structures & Algorithms", "inter"),
+        ("Operating Systems", "basic"),
+    ],
+    "Information Systems": [
+        ("SQL", "adv"), ("Business Analysis", "inter"), ("Advanced Excel", "adv"),
+        ("REST API Development", "basic"), ("Python", "inter"),
+        ("Project Management", "inter"),
+    ],
+    "Cybersecurity": [
+        ("Network Security", "adv"), ("Cybersecurity Fundamentals", "adv"),
+        ("Linux & Command Line", "inter"), ("Python", "inter"),
+        ("Computer Networking", "inter"), ("Penetration Testing", "basic"),
+    ],
+    "Multimedia / Interactive Media": [
+        ("UI/UX Design", "adv"), ("Figma", "adv"), ("HTML & CSS", "inter"),
+        ("Graphic Design", "inter"), ("Adobe Photoshop", "basic"),
+    ],
+}
+
+
+def seed_skills():
+    """Give each demo student a realistic core skill set for their programme.
+
+    The original seed picked random skills, so almost every pair looked like a
+    mismatch and the evidence panel had little to explain. Only missing skills
+    are added; nothing already on a profile is changed.
+    """
+    catalogue = {row["skill_name"]: row["skill_id"] for row in query(
+        "SELECT skill_id, skill_name FROM skill")}
+    students = query(
+        """
+        SELECT s.student_id, s.programme
+        FROM student s JOIN users u ON u.user_id = s.user_id
+        WHERE u.email LIKE %s
+        """,
+        ("demo.student%" + DOMAIN,),
+    )
+    added = 0
+    with connection() as conn, conn.cursor() as cur:
+        for student in students:
+            for name, level in CORE_SKILLS.get(student["programme"], []):
+                skill_id = catalogue.get(name)
+                if not skill_id:
+                    continue
+                cur.execute(
+                    """
+                    INSERT INTO student_skill
+                        (student_id, skill_id, proficiency, source, is_confirmed)
+                    SELECT %s, %s, %s, 'manual', TRUE
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM student_skill
+                        WHERE student_id=%s AND skill_id=%s
+                    )
+                    """,
+                    (student["student_id"], skill_id, level,
+                     student["student_id"], skill_id),
+                )
+                added += cur.rowcount
+
+    if added:
+        import matching
+        for student in students:
+            matching.refresh_stored_matches(student_id=student["student_id"])
+    print("Demo core skills added.")
+    print(f"  new skills      {added}")
+    return added
+
+
+def seed_resumes():
+    """Write a realistic text resume for every demo student and store its text.
+
+    The profiles only had placeholder PDFs, so the explainability panels had no
+    applicant words to quote. The content uses each student's own confirmed
+    skills, experience and programme.
+    """
+    folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static",
+                          "uploads", "cvs")
+    os.makedirs(folder, exist_ok=True)
+    students = query(
+        """
+        SELECT s.student_id, s.matric_no, s.full_name, s.programme, s.cgpa, u.email
+        FROM student s JOIN users u ON u.user_id = s.user_id
+        WHERE u.email LIKE %s
+        ORDER BY s.student_id
+        """,
+        ("demo.student%" + DOMAIN,),
+    )
+    seed_skills()
+    written = 0
+    for student in students:
+        skills = query(
+            """
+            SELECT sk.skill_name, ss.proficiency
+            FROM student_skill ss JOIN skill sk ON sk.skill_id = ss.skill_id
+            WHERE ss.student_id=%s AND ss.is_confirmed
+            ORDER BY sk.skill_name
+            """,
+            (student["student_id"],),
+        )
+        experience = query(
+            """
+            SELECT title, organisation, start_date, end_date, description
+            FROM student_experience
+            WHERE student_id=%s AND is_confirmed
+            ORDER BY start_date DESC NULLS LAST
+            """,
+            (student["student_id"],),
+        )
+        names = [row["skill_name"] for row in skills]
+        top = names[:3] or ["Python", "SQL"]
+        programme = student["programme"] or "Computer Science"
+        cgpa = float(student["cgpa"] or 0)
+
+        lines = [
+            student["full_name"].upper(),
+            "%s | Matric no: %s" % (programme, student["matric_no"] or "-"),
+            "Email: %s | CGPA: %.2f / 4.00" % (student["email"], cgpa),
+            "",
+            "PROFILE",
+            "%s student seeking an industrial training placement. "
+            "Interested in %s." % (programme, ", ".join(top)),
+            "",
+            "EDUCATION",
+            "Universiti Teknikal Malaysia Melaka",
+            "Bachelor of Computer Science (Hons) - %s" % programme,
+            "CGPA %.2f / 4.00 | Expected graduation 2026" % cgpa,
+            "",
+            "TECHNICAL SKILLS",
+        ]
+        for level, label in (("adv", "Advanced"), ("inter", "Intermediate"),
+                             ("basic", "Basic")):
+            group = [row["skill_name"] for row in skills if row["proficiency"] == level]
+            if group:
+                lines.append("%s: %s" % (label, ", ".join(group)))
+
+        lines += ["", "EXPERIENCE"]
+        if experience:
+            for entry in experience:
+                period = entry["start_date"].strftime("%b %Y") if entry["start_date"] else "2025"
+                end = entry["end_date"].strftime("%b %Y") if entry["end_date"] else "Present"
+                lines.append("%s - %s (%s - %s)" % (
+                    entry["title"], entry["organisation"] or "Project team", period, end))
+                lines.append("  " + (entry["description"] or
+                                     "Developed features using %s." % ", ".join(top[:2])))
+        else:
+            lines.append("Coursework and team assignments using %s." % ", ".join(top[:2]))
+
+        lines += [
+            "",
+            "PROJECTS",
+            "Final Year Project: %s prototype built with %s." % (
+                top[0], ", ".join(top[1:3] or top[:1])),
+            "Course project: web application using %s and %s." % (
+                top[-1], names[1] if len(names) > 1 else "SQL"),
+            "",
+            "ACHIEVEMENTS",
+            "Dean's List, Faculty of Computing (2025)",
+            "Participated in a 36-hour hackathon and delivered a working prototype.",
+        ]
+
+        relative = "uploads/cvs/cv_%s.pdf" % (
+            student["matric_no"] or student["student_id"])
+        write_text_pdf(os.path.join(folder, os.path.basename(relative)),
+                       [" ".join(line.split()) for line in lines])
+        query(
+            """
+            UPDATE student_cv SET file_path=%s, parsed_text=%s, parse_status='parsed',
+                                  uploaded_at=now()
+            WHERE cv_id = (SELECT cv_id FROM student_cv WHERE student_id=%s
+                           ORDER BY is_active DESC, uploaded_at DESC LIMIT 1)
+            """,
+            (relative, "\n".join(lines), student["student_id"]),
+        )
+        written += 1
+
+    print("Demo resumes written.")
+    print(f"  resumes         {written}")
     return 0
 
 
@@ -423,6 +781,8 @@ def seed():
     print(f"  offers          {len(offers)}")
     print(f"  placements      {len(placement_rows)}")
     print(f"  login password  {DEMO_PASSWORD} (demo students only)")
+    seed_activity()
+    seed_resumes()
     return 0
 
 
@@ -431,8 +791,16 @@ if __name__ == "__main__":
     parser.add_argument("--seed", action="store_true", help="insert the demo rows")
     parser.add_argument("--clear", action="store_true", help="remove every demo row")
     parser.add_argument("--status", action="store_true", help="show current counts")
+    parser.add_argument("--activity", action="store_true",
+                        help="add status history and offer answers to the demo rows")
+    parser.add_argument("--resumes", action="store_true",
+                        help="write text resumes for the demo students")
     args = parser.parse_args()
 
+    if args.activity:
+        raise SystemExit(seed_activity())
+    if args.resumes:
+        raise SystemExit(seed_resumes())
     if args.clear:
         raise SystemExit(clear())
     if args.seed:

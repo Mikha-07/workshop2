@@ -24,9 +24,10 @@ from flask import (Blueprint, Response, abort, current_app, flash, g, redirect,
 from psycopg2 import IntegrityError
 from werkzeug.security import generate_password_hash
 
+import matching
 import options
 from db import connection, query
-from uploads import discard_ssm_document, store_ssm_document
+from uploads import cv_full_path, discard_ssm_document, store_ssm_document
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -216,10 +217,26 @@ COMPANIES_SQL = """
 STUDENTS_SQL = """
     SELECT s.student_id, s.full_name, s.matric_no, s.programme, s.cgpa,
            s.profile_status, m.full_name AS committee_name, m.department,
-           (SELECT COUNT(*) FROM application a WHERE a.student_id = s.student_id) AS applications
+           (SELECT COUNT(*) FROM application a WHERE a.student_id = s.student_id) AS applications,
+           (SELECT ROUND(AVG(mr.total_score)::numeric, 1)
+              FROM match_result mr
+              JOIN application a ON a.application_id = mr.application_id
+             WHERE a.student_id = s.student_id) AS average_score
     FROM student s
     LEFT JOIN committee m ON m.committee_id = s.committee_id
 """
+
+PROFILE_STATUSES = {
+    "incomplete": "Incomplete",
+    "pending_confirmation": "Waiting for confirmation",
+    "confirmed": "Confirmed",
+}
+
+PROFICIENCIES = {
+    "basic": "Basic",
+    "inter": "Intermediate",
+    "adv": "Advanced",
+}
 
 EXPORTS = {
     "accounts": {
@@ -1022,6 +1039,477 @@ def assign_committee():
     )
 
     return redirect(url_for("admin.committee"))
+
+
+# ---------- students ----------
+def rescore_student(student_id, user_id, message):
+    """Recalculate this student's stored scores and tell them why."""
+    updated = matching.refresh_stored_matches(student_id=student_id)
+    query(
+        "INSERT INTO notification (user_id, application_id, message) VALUES (%s,NULL,%s)",
+        (user_id, message),
+    )
+    return updated
+
+
+@bp.route("/students")
+@admin_only
+def students():
+    term = request.args.get("q", "").strip()
+    programme = request.args.get("programme", "")
+    assigned = request.args.get("committee", "")
+
+    sql = STUDENTS_SQL + " WHERE TRUE"
+    params = []
+
+    if term:
+        sql += " AND (s.full_name ILIKE %s OR s.matric_no ILIKE %s OR s.programme ILIKE %s)"
+        params.extend(["%" + term + "%"] * 3)
+
+    if programme in options.PROGRAMMES:
+        sql += " AND s.programme=%s"
+        params.append(programme)
+
+    if assigned == "none":
+        sql += " AND s.committee_id IS NULL"
+    elif assigned.isdigit():
+        sql += " AND s.committee_id=%s"
+        params.append(int(assigned))
+
+    rows = query(sql + " ORDER BY s.full_name", params)
+
+    members = query("SELECT committee_id, full_name FROM committee ORDER BY full_name")
+
+    return page(
+        "students.html",
+        rows=rows,
+        term=term,
+        programme=programme,
+        assigned=assigned,
+        members=members,
+        programmes=options.PROGRAMMES,
+        profile_statuses=PROFILE_STATUSES,
+    )
+
+
+@bp.route("/students/<int:student_id>")
+@admin_only
+def student_detail(student_id):
+    """One student: profile, CVs, and the full calculation behind every score.
+
+    The administrator only reads here; the forms below are for correcting a
+    record that is wrong (a mistyped CGPA, an unconfirmed skill), after which
+    the stored scores are recalculated from the corrected facts.
+    """
+    student = query(
+        """
+        SELECT s.*, u.email, u.user_id, u.last_login,
+               m.full_name AS committee_name
+        FROM student s
+        JOIN users u ON u.user_id = s.user_id
+        LEFT JOIN committee m ON m.committee_id = s.committee_id
+        WHERE s.student_id=%s
+        """,
+        (student_id,),
+        one=True,
+    )
+
+    if not student:
+        abort(404)
+
+    profile = matching.load_student(student_id)
+
+    skills = query(
+        """
+        SELECT ss.skill_id, sk.skill_name, sk.category, ss.proficiency, ss.is_confirmed
+        FROM student_skill ss
+        JOIN skill sk ON sk.skill_id = ss.skill_id
+        WHERE ss.student_id=%s
+        ORDER BY sk.skill_name
+        """,
+        (student_id,),
+    )
+
+    experience = query(
+        """
+        SELECT experience_id, title, organisation, start_date, end_date, is_confirmed
+        FROM student_experience
+        WHERE student_id=%s
+        ORDER BY start_date DESC NULLS LAST
+        """,
+        (student_id,),
+    )
+
+    cvs = query(
+        """
+        SELECT cv_id, file_path, file_type, is_active, uploaded_at
+        FROM student_cv
+        WHERE student_id=%s
+        ORDER BY is_active DESC, uploaded_at DESC
+        """,
+        (student_id,),
+    )
+
+    applications = query(
+        """
+        SELECT a.application_id, a.status, a.applied_at, a.vacancy_id,
+               v.title, c.company_name
+        FROM application a
+        JOIN vacancy v ON v.vacancy_id = a.vacancy_id
+        JOIN company c ON c.company_id = v.company_id
+        WHERE a.student_id=%s
+        ORDER BY a.applied_at DESC
+        """,
+        (student_id,),
+    )
+
+    stored = {}
+    if applications:
+        stored = {
+            r["application_id"]: r
+            for r in query(
+                "SELECT * FROM match_result WHERE application_id = ANY(%s)",
+                ([r["application_id"] for r in applications],),
+            )
+        }
+
+    vacancies = {
+        v["vacancy_id"]: v
+        for v in matching.load_vacancies(
+            {r["vacancy_id"] for r in applications}, published_only=False
+        )
+    } if applications else {}
+
+    calculations = []
+    for row in sorted(applications,
+                      key=lambda r: -(float(stored[r["application_id"]]["total_score"])
+                                      if r["application_id"] in stored
+                                      and stored[r["application_id"]]["total_score"] is not None
+                                      else -1)):
+        vacancy = vacancies.get(row["vacancy_id"])
+        parts, total = matching.breakdown(
+            profile, vacancy, stored.get(row["application_id"])
+        )
+        calculations.append({
+            "app": row,
+            "vacancy": vacancy,
+            "parts": parts,
+            "total": total,
+        })
+
+    catalogue = query("SELECT skill_id, skill_name FROM skill ORDER BY skill_name")
+    members = query("SELECT committee_id, full_name FROM committee ORDER BY full_name")
+
+    return page(
+        "student.html",
+        s=student,
+        skills=skills,
+        experience=experience,
+        cvs=[{**c, "file_name": os.path.basename(c["file_path"] or "") or "CV"}
+             for c in cvs],
+        calculations=calculations,
+        catalogue=catalogue,
+        members=members,
+        programmes=options.PROGRAMMES,
+        profile_statuses=PROFILE_STATUSES,
+        proficiencies=PROFICIENCIES,
+        has_profile=profile is not None,
+    )
+
+
+@bp.route("/students/<int:student_id>/facts", methods=["POST"])
+@admin_only
+def student_facts(student_id):
+    """Correct the academic facts the score is built from."""
+    student = query("SELECT * FROM student WHERE student_id=%s", (student_id,), one=True)
+    if not student:
+        abort(404)
+
+    form = request.form
+    full_name = (form.get("full_name") or "").strip()
+    matric = (form.get("matric_no") or "").strip().upper()
+    programme = form.get("programme") if form.get("programme") in options.PROGRAMMES else None
+    status = form.get("profile_status")
+    committee_id = form.get("committee_id", type=int)
+    cgpa_raw = (form.get("cgpa") or "").strip()
+    back = redirect(url_for("admin.student_detail", student_id=student_id))
+
+    error = None
+    cgpa = None
+
+    if not full_name or len(full_name) > 100:
+        error = "Enter the student's full name (100 characters maximum)."
+    elif not matric:
+        error = "The matric number cannot be empty."
+    elif query("SELECT 1 FROM student WHERE matric_no=%s AND student_id<>%s",
+               (matric, student_id), one=True):
+        error = "Another student already has that matric number."
+    elif status not in PROFILE_STATUSES:
+        error = "Choose a valid profile status."
+    elif cgpa_raw:
+        try:
+            cgpa = float(cgpa_raw)
+        except ValueError:
+            error = "CGPA must be a number between 0.00 and 4.00."
+        else:
+            if not 0 <= cgpa <= 4:
+                error = "CGPA must be between 0.00 and 4.00."
+
+    if not error and committee_id is not None:
+        if not query("SELECT 1 FROM committee WHERE committee_id=%s", (committee_id,), one=True):
+            committee_id = None
+
+    if error:
+        flash(error, "error")
+        return back
+
+    query(
+        """
+        UPDATE student
+        SET full_name=%s, matric_no=%s, programme=%s, cgpa=%s,
+            profile_status=%s, committee_id=%s
+        WHERE student_id=%s
+        """,
+        (full_name, matric, programme, cgpa, status, committee_id, student_id),
+    )
+
+    # The profile cache in profiles.py may still hold the old name for a few seconds.
+    try:
+        import profiles
+        profiles.forget_person(student["user_id"])
+    except Exception:
+        pass
+
+    updated = rescore_student(
+        student_id, student["user_id"],
+        "An administrator corrected your academic details, so your match scores "
+        "were recalculated.",
+    )
+
+    flash("Student details saved; %d application score%s recalculated."
+          % (updated, "" if updated == 1 else "s"), "success")
+    return back
+
+
+@bp.route("/students/<int:student_id>/skills", methods=["POST"])
+@admin_only
+def student_skills(student_id):
+    """Confirm, re-level or remove the skills that feed the skills part."""
+    student = query("SELECT * FROM student WHERE student_id=%s", (student_id,), one=True)
+    if not student:
+        abort(404)
+
+    back = redirect(url_for("admin.student_detail", student_id=student_id))
+    form = request.form
+    known = {r["skill_id"] for r in query("SELECT skill_id FROM student_skill WHERE student_id=%s",
+                                          (student_id,))}
+
+    with connection() as conn, conn.cursor() as cur:
+        for key, value in form.items():
+            if not key.startswith("proficiency_"):
+                continue
+
+            try:
+                skill_id = int(key.split("_", 1)[1])
+            except ValueError:
+                continue
+
+            if skill_id not in known:
+                continue
+
+            if form.get("remove_%d" % skill_id):
+                cur.execute("DELETE FROM student_skill WHERE student_id=%s AND skill_id=%s",
+                            (student_id, skill_id))
+                continue
+
+            proficiency = value if value in PROFICIENCIES else "basic"
+            confirmed = bool(form.get("confirmed_%d" % skill_id))
+
+            cur.execute(
+                """
+                UPDATE student_skill
+                SET proficiency=%s, is_confirmed=%s
+                WHERE student_id=%s AND skill_id=%s
+                """,
+                (proficiency, confirmed, student_id, skill_id),
+            )
+
+    updated = rescore_student(
+        student_id, student["user_id"],
+        "An administrator changed your skills list, so your match scores "
+        "were recalculated.",
+    )
+
+    flash("Skills saved; %d application score%s recalculated."
+          % (updated, "" if updated == 1 else "s"), "success")
+    return back
+
+
+@bp.route("/students/<int:student_id>/skills/add", methods=["POST"])
+@admin_only
+def add_student_skill(student_id):
+    student = query("SELECT * FROM student WHERE student_id=%s", (student_id,), one=True)
+    if not student:
+        abort(404)
+
+    skill_id = request.form.get("skill_id", type=int)
+    proficiency = request.form.get("proficiency")
+    back = redirect(url_for("admin.student_detail", student_id=student_id))
+
+    if not skill_id or not query("SELECT 1 FROM skill WHERE skill_id=%s", (skill_id,), one=True):
+        flash("Choose a skill to add.", "error")
+        return back
+
+    if proficiency not in PROFICIENCIES:
+        proficiency = "basic"
+
+    query(
+        """
+        INSERT INTO student_skill (student_id, skill_id, proficiency, source, is_confirmed)
+        VALUES (%s, %s, %s, 'manual', TRUE)
+        ON CONFLICT (student_id, skill_id)
+        DO UPDATE SET proficiency=EXCLUDED.proficiency, is_confirmed=TRUE
+        """,
+        (student_id, skill_id, proficiency),
+    )
+
+    updated = rescore_student(
+        student_id, student["user_id"],
+        "An administrator added a skill to your profile, so your match scores "
+        "were recalculated.",
+    )
+
+    flash("Skill added; %d application score%s recalculated."
+          % (updated, "" if updated == 1 else "s"), "success")
+    return back
+
+
+@bp.route("/students/<int:student_id>/experience", methods=["POST"])
+@admin_only
+def student_experience(student_id):
+    """Correct the experience dates or confirmation the experience part uses."""
+    student = query("SELECT * FROM student WHERE student_id=%s", (student_id,), one=True)
+    if not student:
+        abort(404)
+
+    back = redirect(url_for("admin.student_detail", student_id=student_id))
+    form = request.form
+    error = None
+
+    def parse(value):
+        value = (value or "").strip()
+        return date.fromisoformat(value) if value else None
+
+    rows = query(
+        "SELECT experience_id FROM student_experience WHERE student_id=%s",
+        (student_id,),
+    )
+
+    try:
+        with connection() as conn, conn.cursor() as cur:
+            for row in rows:
+                eid = row["experience_id"]
+
+                if form.get("remove_%d" % eid):
+                    cur.execute("DELETE FROM student_experience WHERE experience_id=%s", (eid,))
+                    continue
+
+                if "confirmed_%d" % eid not in form and "start_%d" % eid not in form:
+                    continue
+
+                start = parse(form.get("start_%d" % eid))
+                end = parse(form.get("end_%d" % eid))
+
+                if end and start and end < start:
+                    raise ValueError("An experience entry ends before it starts.")
+
+                cur.execute(
+                    """
+                    UPDATE student_experience
+                    SET start_date=%s, end_date=%s, is_confirmed=%s
+                    WHERE experience_id=%s
+                    """,
+                    (start, end, bool(form.get("confirmed_%d" % eid)), eid),
+                )
+    except ValueError as exc:
+        flash(str(exc), "error")
+        return back
+
+    updated = rescore_student(
+        student_id, student["user_id"],
+        "An administrator corrected your experience, so your match scores "
+        "were recalculated.",
+    )
+
+    flash("Experience saved; %d application score%s recalculated."
+          % (updated, "" if updated == 1 else "s"), "success")
+    return back
+
+
+@bp.route("/students/<int:student_id>/experience/add", methods=["POST"])
+@admin_only
+def add_student_experience(student_id):
+    student = query("SELECT * FROM student WHERE student_id=%s", (student_id,), one=True)
+    if not student:
+        abort(404)
+
+    back = redirect(url_for("admin.student_detail", student_id=student_id))
+    form = request.form
+    title = (form.get("title") or "").strip()
+    organisation = (form.get("organisation") or "").strip() or None
+
+    try:
+        start = date.fromisoformat(form.get("start_date") or "")
+        end = date.fromisoformat(form["end_date"]) if form.get("end_date") else None
+    except ValueError:
+        flash("Enter a valid start date (and end date, if any).", "error")
+        return back
+
+    if not title:
+        flash("Enter what the experience was.", "error")
+        return back
+
+    if end and end < start:
+        flash("The end date is before the start date.", "error")
+        return back
+
+    query(
+        """
+        INSERT INTO student_experience
+            (student_id, title, organisation, start_date, end_date, source, is_confirmed)
+        VALUES (%s, %s, %s, %s, %s, 'manual', TRUE)
+        """,
+        (student_id, title, organisation, start, end),
+    )
+
+    updated = rescore_student(
+        student_id, student["user_id"],
+        "An administrator added experience to your profile, so your match scores "
+        "were recalculated.",
+    )
+
+    flash("Experience added; %d application score%s recalculated."
+          % (updated, "" if updated == 1 else "s"), "success")
+    return back
+
+
+@bp.route("/students/<int:student_id>/cv/<int:cv_id>")
+@admin_only
+def student_cv(student_id, cv_id):
+    """Open a CV belonging to this student (an administrator may check it)."""
+    row = query(
+        "SELECT file_path FROM student_cv WHERE cv_id=%s AND student_id=%s",
+        (cv_id, student_id),
+        one=True,
+    )
+
+    full = cv_full_path(row["file_path"]) if row else None
+
+    if not full:
+        flash("That CV file is not stored on the server.", "error")
+        return redirect(url_for("admin.student_detail", student_id=student_id))
+
+    return send_file(full)
 
 
 # ---------- CSV exports ----------

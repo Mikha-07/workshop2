@@ -1,0 +1,32 @@
+{% extends "module3/layout.html" %}
+{% block title %}Notifications{% endblock %}
+
+{% block body %}
+{% include "module3/_flash.html" %}
+
+<div class="row">
+  <h1>Notifications</h1>
+  <form method="post" action="{{ url_for('module3.read_notifications') }}">
+    <button class="btn gray small">Mark all as read</button>
+  </form>
+</div>
+
+{% if not notes %}
+<p class="empty">No notifications yet.</p>
+{% else %}
+<div class="wide"><table>
+  <tr><th>Message</th><th>When</th><th></th></tr>
+  {% for n in notes %}
+  <tr>
+    <td>{{ n.message }}</td>
+    <td>{{ n.sent_at|fdt }}</td>
+    <td>
+      {% if n.application_id %}
+      <a class="link" href="{{ url_for('module3.application', application_id=n.application_id) }}">Open</a>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% endif %}
+{% endblock %}

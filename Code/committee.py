@@ -13,10 +13,11 @@ import os
 from datetime import date, datetime
 from functools import wraps
 
-from flask import (Blueprint, Response, abort, g, redirect, render_template,
-                   session, url_for)
+from flask import (Blueprint, Response, abort, flash, g, redirect,
+                   render_template, send_file, session, url_for)
 
 from db import query
+from uploads import cv_full_path
 
 bp = Blueprint("committee", __name__, url_prefix="/committee")
 
@@ -230,6 +231,32 @@ def student(student_id):
         applications=applications,
         placements=placements,
     )
+
+
+@bp.route("/students/<int:student_id>/cv/<int:cv_id>")
+@committee_only
+def student_cv(student_id, cv_id):
+    """Open a CV belonging to a student this committee member supervises."""
+    owned = query(
+        "SELECT student_id FROM student WHERE student_id=%s AND committee_id=%s",
+        (student_id, g.committee["committee_id"]),
+        one=True,
+    )
+    if not owned:
+        abort(404)
+
+    row = query(
+        "SELECT file_path FROM student_cv WHERE cv_id=%s AND student_id=%s",
+        (cv_id, student_id),
+        one=True,
+    )
+    full = cv_full_path(row["file_path"]) if row else None
+
+    if not full:
+        flash("That CV file is not stored on the server.", "error")
+        return redirect(url_for("committee.student", student_id=student_id))
+
+    return send_file(full)
 
 
 SETTINGS_SECTIONS = ("appearance", "account", "contact", "about")

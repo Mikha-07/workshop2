@@ -1,0 +1,108 @@
+{% extends "module3/layout.html" %}
+{% block title %}{{ v.title }}{% endblock %}
+
+{% block body %}
+{% include "module3/_flash.html" %}
+
+<p><a class="link" href="{{ url_for('module3.applications') }}">&larr; Back to applications</a></p>
+
+<section class="section">
+  <div class="row">
+    <div>
+      <p class="eyebrow">{{ v.company_name }}</p>
+      <h1>{{ v.title }}</h1>
+      <p class="muted">
+        Applied {{ a.applied_at|fdate }} &middot; {{ v.location }}
+        &middot; {{ v.duration_months or '-' }} months
+        {% if v.allowance %} &middot; RM {{ '%.0f'|format(v.allowance) }} / month{% endif %}
+      </p>
+    </div>
+    <span class="tag {{ a.cls }}">{{ a.label }}</span>
+  </div>
+</section>
+
+{% if a.offer and a.offer.offer_status == 'pending' and a.status == 'offered' %}
+<section class="section">
+  <h2>Offer</h2>
+  <p>
+    Start {{ a.offer.start_date|fdate }}, end {{ a.offer.end_date|fdate }}.
+    {% if a.offer.allowance %}Allowance RM {{ '%.0f'|format(a.offer.allowance) }} / month.{% endif %}
+    Please answer before <b>{{ a.offer.expiry_date|fdate }}</b>.
+  </p>
+  <div class="actions">
+    <form method="post" action="{{ url_for('module3.respond_offer', application_id=a.application_id) }}">
+      <button class="btn" name="response" value="accept">Accept offer</button>
+    </form>
+    <form method="post" action="{{ url_for('module3.respond_offer', application_id=a.application_id) }}">
+      <button class="btn gray" name="response" value="decline">Decline offer</button>
+    </form>
+  </div>
+</section>
+{% endif %}
+
+<div class="panels">
+  <section class="panel">
+    <h2>How your match was calculated</h2>
+    {% set parts = [
+      ('Skills', a.match.skill_score, a.match.weights_used.get('skills')),
+      ('CGPA', a.match.cgpa_score, a.match.weights_used.get('cgpa')),
+      ('Programme', a.match.programme_score, a.match.weights_used.get('programme')),
+      ('Experience', a.match.experience_score, a.match.weights_used.get('experience'))
+    ] %}
+    <div class="wide"><table>
+      <tr><th>Part</th><th>Score</th><th>Weight</th><th>Points</th></tr>
+      {% for label, score, weight in parts %}
+      {% if score is not none %}
+      <tr>
+        <td>{{ label }}</td>
+        <td>{{ '%.1f'|format(score) }}</td>
+        <td>{{ '%.0f'|format(weight * 100) }}%</td>
+        <td>{{ '%.1f'|format(score * weight) }}</td>
+      </tr>
+      {% endif %}
+      {% endfor %}
+      <tr><td><b>Total</b></td><td></td><td></td><td><b>{{ '%.1f'|format(a.match.total_score) }}</b></td></tr>
+    </table></div>
+    {% if a.match.matched_skills %}<p class="ok">Matched skills: {{ a.match.matched_skills|join(', ') }}</p>{% endif %}
+    {% if a.match.similar_skills %}<p class="muted">Counted as close: {% for n in a.match.similar_skills %}{{ n.wanted }} &asymp; {{ n.have }} ({{ '%.2f'|format(n.similarity) }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+    {% if a.match.missing_skills %}<p class="miss">Missing skills: {{ a.match.missing_skills|join(', ') }}</p>{% endif %}
+  </section>
+
+  <section class="panel">
+    <h2>Your CV</h2>
+    {% if cv %}
+    <p>{{ cv.file_name }}</p>
+    <a class="btn small" href="{{ url_for('module3.cv_file', cv_id=cv.cv_id) }}" target="_blank" rel="noopener">Open CV</a>
+    {% else %}
+    <p class="empty">No CV was stored for this application.</p>
+    {% endif %}
+
+    <h2 style="margin-top:1.2rem">Interviews</h2>
+    {% if interviews %}
+    <ul class="list">
+      {% for i in interviews %}
+      <li>
+        <b>{{ i.scheduled_at|fdt }}</b>
+        <div class="muted">{{ i.mode or 'Interview' }} &middot; {{ i.venue_or_link or '' }}</div>
+        {% if i.notes %}<div class="muted">{{ i.notes }}</div>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">No interview scheduled yet.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="section">
+  <h2>Progress</h2>
+  <ul class="list">
+    {% for e in events %}
+    <li class="row">
+      <span>{{ e.title }} <span class="muted">by {{ e.by }}</span></span>
+      <span class="muted">{{ e.when|fdt }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}

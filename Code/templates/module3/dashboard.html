@@ -1,0 +1,127 @@
+{% extends "module3/layout.html" %}
+{% block title %}Dashboard{% endblock %}
+
+{% block body %}
+{% include "module3/_flash.html" %}
+
+<section class="hero">
+  <div>
+    <p class="eyebrow">Student workspace</p>
+    <h1>Hello, {{ (student.full_name or 'there').split(' ')[0] }}</h1>
+    <p class="muted">
+      {{ student.programme or 'Programme not set' }}
+      &middot; CGPA {{ '%.2f'|format(student.cgpa) }}
+      &middot; {{ student.matric_no or 'No matric number' }}
+    </p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('module3.vacancies') }}">Browse vacancies</a>
+    <a class="btn gray" href="{{ url_for('profiles.profile') }}">Update my profile</a>
+  </div>
+</section>
+
+<div class="stats">
+  <a class="stat" href="{{ url_for('module3.applications') }}"><span class="muted">Applications</span><h2>{{ stats.total }}</h2></a>
+  <a class="stat" href="{{ url_for('module3.applications') }}"><span class="muted">In review</span><h2>{{ stats.review }}</h2></a>
+  <a class="stat" href="{{ url_for('module3.applications') }}"><span class="muted">Interviews</span><h2>{{ stats.interviews }}</h2></a>
+  <a class="stat" href="{{ url_for('module3.applications') }}"><span class="muted">Offers waiting</span><h2>{{ stats.offers }}</h2></a>
+  <a class="stat" href="{{ url_for('module3.applications') }}"><span class="muted">Average match</span><h2>{{ stats.avg }}%</h2></a>
+</div>
+
+{% if pending_offers %}
+<section class="section">
+  <h2>Offers waiting for your answer</h2>
+  <div class="wide"><table>
+    <tr><th>Vacancy</th><th>Company</th><th>Match</th><th>Expires</th><th></th></tr>
+    {% for a in pending_offers %}
+    <tr>
+      <td>{{ a.vacancy.title }}</td>
+      <td>{{ a.vacancy.company_name }}</td>
+      <td>{{ '%.1f'|format(a.match.total_score) }}%</td>
+      <td>{{ a.offer.expiry_date|fdate }}</td>
+      <td><a class="btn small" href="{{ url_for('module3.application', application_id=a.application_id) }}">Review offer</a></td>
+    </tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+
+<div class="panels">
+  <section class="panel">
+    <h2>Recommended for you</h2>
+    {% if recs %}
+    <ul class="list">
+      {% for r in recs %}
+      <li class="row">
+        <div>
+          <a href="{{ url_for('module3.vacancy', vacancy_id=r.v.vacancy_id) }}"><b>{{ r.v.title }}</b></a>
+          <div class="muted">{{ r.v.company_name }} &middot; {{ r.v.location }} &middot; {{ r.v.duration_months }} months</div>
+        </div>
+        <span class="tag applied">{{ '%.1f'|format(r.match.total_score) }}%</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">No new vacancies to recommend right now.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <h2>Upcoming interviews</h2>
+    {% if interviews %}
+    <ul class="list">
+      {% for item in interviews %}
+      <li class="row">
+        <div>
+          <a href="{{ url_for('module3.application', application_id=item.a.application_id) }}">{{ item.a.vacancy.title }}</a>
+          <div class="muted">{{ item.i.mode or 'Interview' }} &middot; {{ item.i.venue_or_link or '' }}</div>
+        </div>
+        <span class="muted">{{ item.i.scheduled_at|fdt }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">No interviews scheduled.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="section">
+  <div class="row">
+    <h2>Recent applications</h2>
+    <a class="link" href="{{ url_for('module3.applications') }}">See all</a>
+  </div>
+  {% if views %}
+  <div class="wide"><table>
+    <tr><th>Vacancy</th><th>Company</th><th>Match</th><th>Status</th><th>Applied</th></tr>
+    {% for a in views %}
+    <tr>
+      <td><a href="{{ url_for('module3.application', application_id=a.application_id) }}">{{ a.vacancy.title }}</a></td>
+      <td>{{ a.vacancy.company_name }}</td>
+      <td>{{ '%.1f'|format(a.match.total_score) }}%</td>
+      <td><span class="tag {{ a.cls }}">{{ a.label }}</span></td>
+      <td>{{ a.applied_at|fdate }}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% else %}
+  <p class="empty">You have not applied to anything yet.</p>
+  {% endif %}
+</section>
+
+<section class="section">
+  <h2>Latest notifications</h2>
+  {% if notes %}
+  <ul class="list">
+    {% for n in notes %}
+    <li class="row">
+      <span>{{ n.message }}</span>
+      <span class="muted">{{ n.sent_at|fdt }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty">Nothing new.</p>
+  {% endif %}
+</section>
+{% endblock %}

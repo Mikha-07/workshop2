@@ -1,0 +1,234 @@
+{% extends "admin/layout.html" %}
+{% block title %}{{ s.full_name }}{% endblock %}
+
+{% block body %}
+
+<p><a class="btn gray small" href="{{ url_for('admin.students') }}">&larr; All students</a></p>
+
+{% if not has_profile %}
+<p class="error">This student's profile record could not be loaded, so scores cannot be recalculated.</p>
+{% endif %}
+
+<section class="section">
+  <div class="row">
+    <div>
+      <p class="eyebrow">Student record</p>
+      <h1>{{ s.full_name or 'Student' }}</h1>
+      <p class="muted">
+        {{ s.matric_no or 'No matric number' }}
+        &middot; {{ s.programme or 'Programme not set' }}
+        &middot; CGPA {{ '%.2f'|format(s.cgpa) if s.cgpa is not none else '-' }}
+        {% if s.email %} &middot; {{ s.email }}{% endif %}
+      </p>
+      <p class="muted">
+        Committee: {{ s.committee_name or 'not assigned' }}
+        &middot; Profile: {{ profile_statuses.get(s.profile_status, s.profile_status or '-') }}
+      </p>
+    </div>
+    <div class="actions">
+      {% for cv in cvs %}
+      <a class="btn small {{ '' if cv.is_active else 'gray' }}"
+         href="{{ url_for('admin.student_cv', student_id=s.student_id, cv_id=cv.cv_id) }}"
+         target="_blank" rel="noopener">{{ cv.file_name }}</a>
+      {% endfor %}
+      {% if not cvs %}<span class="muted">No CV uploaded.</span>{% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <h2>Academic facts</h2>
+  <p class="muted">
+    These four facts feed the CGPA and programme parts of every score. Correct
+    them here when a student reports a mistake; saving recalculates their scores.
+  </p>
+
+  <form method="post" action="{{ url_for('admin.student_facts', student_id=s.student_id) }}">
+    <div class="grid">
+      <label>Full name
+        <input name="full_name" required maxlength="100" value="{{ s.full_name or '' }}">
+      </label>
+      <label>Matric number
+        <input name="matric_no" required value="{{ s.matric_no or '' }}">
+      </label>
+      <label>Programme
+        <select name="programme">
+          <option value="">No programme</option>
+          {% for item in programmes %}
+          <option value="{{ item }}"{% if s.programme == item %} selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>CGPA
+        <input type="number" name="cgpa" step="0.01" min="0" max="4"
+               value="{{ '%.2f'|format(s.cgpa) if s.cgpa is not none else '' }}">
+      </label>
+      <label>Profile status
+        <select name="profile_status">
+          {% for key, label in profile_statuses.items() %}
+          <option value="{{ key }}"{% if s.profile_status == key %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Committee member
+        <select name="committee_id">
+          <option value="">Not assigned</option>
+          {% for m in members %}
+          <option value="{{ m.committee_id }}"{% if s.committee_id == m.committee_id %} selected{% endif %}>{{ m.full_name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    <p class="actions"><button class="btn small">Save facts and recalculate</button></p>
+  </form>
+</section>
+
+<section class="section">
+  <h2>How each percentage is calculated</h2>
+  <p class="muted">
+    Scores are recalculated from the facts above, so this table always shows what
+    the student would score today. Every part is 0&ndash;100, multiplied by the
+    weight the employer chose for that vacancy, then added up.
+  </p>
+
+  {% if not calculations %}
+  <p class="muted">This student has not applied to anything yet.</p>
+  {% endif %}
+
+  {% for item in calculations %}
+  <details class="section" {% if loop.first %}open{% endif %}>
+    <summary>
+      <b>{{ item.app.title }}</b> &middot; {{ item.app.company_name }}
+      &middot; {{ item.app.status }}
+      &middot; <b>{{ '%.1f'|format(item.total) if item.total is not none else '-' }}%</b>
+    </summary>
+
+    <p class="muted">
+      Applied {{ item.app.applied_at.strftime('%d %b %Y') }}
+      {% if item.vacancy %}
+      &middot; minimum CGPA {{ '%.2f'|format(item.vacancy.min_cgpa) }}
+      &middot; programme {{ item.vacancy.programme or 'any' }}
+      &middot; weights
+      CGPA {{ '%.0f'|format(item.vacancy.weights[0] * 100) }}%,
+      skills {{ '%.0f'|format(item.vacancy.weights[1] * 100) }}%,
+      programme {{ '%.0f'|format(item.vacancy.weights[2] * 100) }}%,
+      experience {{ '%.0f'|format(item.vacancy.weights[3] * 100) }}%
+      {% endif %}
+    </p>
+
+    <div class="wide"><table>
+      <tr><th>Part</th><th>Score</th><th>Weight used</th><th>Points</th><th>How it is worked out</th></tr>
+      {% for p in item.parts %}
+      <tr>
+        <td><b>{{ p.label }}</b></td>
+        <td>{% if p.score is not none %}{{ '%.1f'|format(p.score) }}{% else %}n/a{% endif %}</td>
+        <td>{% if p.weight is not none %}{{ '%.0f'|format(p.weight * 100) }}%{% else %}&ndash;{% endif %}</td>
+        <td>{% if p.points is not none %}{{ '%.1f'|format(p.points) }}{% else %}&ndash;{% endif %}</td>
+        <td class="muted">{{ p.note }}</td>
+      </tr>
+      {% endfor %}
+      <tr>
+        <td><b>Total</b></td>
+        <td colspan="2"></td>
+        <td><b>{{ '%.1f'|format(item.total) if item.total is not none else '-' }}</b></td>
+        <td class="muted">a part that cannot be checked is dropped and its weight is shared</td>
+      </tr>
+    </table></div>
+  </details>
+  {% endfor %}
+</section>
+
+<section class="section">
+  <h2>Skills ({{ skills|length }})</h2>
+  <p class="muted">
+    Only confirmed skills count. A skill's level decides how much of its worth
+    the student earns: Basic 60%, Intermediate 85%, Advanced 100%.
+  </p>
+
+  {% if skills %}
+  <form method="post" action="{{ url_for('admin.student_skills', student_id=s.student_id) }}">
+    <div class="wide"><table>
+      <tr><th>Skill</th><th>Level</th><th>Confirmed</th><th>Remove</th></tr>
+      {% for sk in skills %}
+      <tr>
+        <td>{{ sk.skill_name }}</td>
+        <td>
+          <select name="proficiency_{{ sk.skill_id }}">
+            {% for key, label in proficiencies.items() %}
+            <option value="{{ key }}"{% if sk.proficiency == key %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </td>
+        <td><input type="checkbox" name="confirmed_{{ sk.skill_id }}" value="1"{% if sk.is_confirmed %} checked{% endif %}></td>
+        <td><input type="checkbox" name="remove_{{ sk.skill_id }}" value="1"></td>
+      </tr>
+      {% endfor %}
+    </table></div>
+    <p class="actions"><button class="btn small">Save skills and recalculate</button></p>
+  </form>
+  {% else %}
+  <p class="muted">No skills on this profile yet.</p>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('admin.add_student_skill', student_id=s.student_id) }}" class="actions">
+    <select name="skill_id" required>
+      <option value="">Add a skill…</option>
+      {% for sk in catalogue %}
+      <option value="{{ sk.skill_id }}">{{ sk.skill_name }}</option>
+      {% endfor %}
+    </select>
+    <select name="proficiency">
+      {% for key, label in proficiencies.items() %}
+      <option value="{{ key }}">{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn small">Add skill</button>
+  </form>
+</section>
+
+<section class="section">
+  <h2>Experience ({{ experience|length }})</h2>
+  <p class="muted">
+    Six months of confirmed experience fills this part; only confirmed entries
+    are counted, up to today.
+  </p>
+
+  {% if experience %}
+  <form method="post" action="{{ url_for('admin.student_experience', student_id=s.student_id) }}">
+    <div class="wide"><table>
+      <tr><th>Experience</th><th>Start</th><th>End</th><th>Confirmed</th><th>Remove</th></tr>
+      {% for e in experience %}
+      <tr>
+        <td>{{ e.title }}<br><span class="muted">{{ e.organisation or '' }}</span></td>
+        <td><input type="date" name="start_{{ e.experience_id }}" value="{{ e.start_date.isoformat() if e.start_date else '' }}"></td>
+        <td><input type="date" name="end_{{ e.experience_id }}" value="{{ e.end_date.isoformat() if e.end_date else '' }}"></td>
+        <td><input type="checkbox" name="confirmed_{{ e.experience_id }}" value="1"{% if e.is_confirmed %} checked{% endif %}></td>
+        <td><input type="checkbox" name="remove_{{ e.experience_id }}" value="1"></td>
+      </tr>
+      {% endfor %}
+    </table></div>
+    <p class="actions"><button class="btn small">Save experience and recalculate</button></p>
+  </form>
+  {% else %}
+  <p class="muted">No experience entries.</p>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('admin.add_student_experience', student_id=s.student_id) }}">
+    <div class="grid">
+      <label>What was it
+        <input name="title" required maxlength="150" placeholder="e.g. Data analyst internship">
+      </label>
+      <label>Organisation
+        <input name="organisation" maxlength="150">
+      </label>
+      <label>Start date
+        <input type="date" name="start_date" required>
+      </label>
+      <label>End date
+        <input type="date" name="end_date">
+      </label>
+    </div>
+    <p class="actions"><button class="btn small">Add experience</button></p>
+  </form>
+</section>
+{% endblock %}

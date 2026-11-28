@@ -1,0 +1,71 @@
+{% extends "module3/layout.html" %}
+{% block title %}Vacancies{% endblock %}
+
+{% block body %}
+{% include "module3/_flash.html" %}
+
+<h1>Internship vacancies</h1>
+
+<form method="get" class="section">
+  <div class="grid">
+    <label>
+      Search
+      <input type="search" name="q" value="{{ q }}" placeholder="Title or company">
+    </label>
+    <label>
+      Location
+      <select name="location">
+        <option value="">Any location</option>
+        {% for item in locations %}
+        <option value="{{ item }}" {% if item == loc %}selected{% endif %}>{{ item }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>
+      Sort by
+      <select name="sort">
+        <option value="match" {% if sort == 'match' %}selected{% endif %}>Best match</option>
+        <option value="allowance" {% if sort == 'allowance' %}selected{% endif %}>Highest allowance</option>
+        <option value="newest" {% if sort == 'newest' %}selected{% endif %}>Newest</option>
+      </select>
+    </label>
+    <div class="actions" style="align-items:end">
+      <button class="btn">Apply filters</button>
+      <a class="link" href="{{ url_for('module3.vacancies') }}">Clear</a>
+    </div>
+  </div>
+</form>
+
+{% if not rows %}
+<p class="empty">No published vacancies match your search.</p>
+{% else %}
+<div class="wide"><table>
+  <tr><th>Vacancy</th><th>Programme</th><th>Location</th><th>Allowance</th><th>Duration</th><th>Your match</th><th></th></tr>
+  {% for r in rows %}
+  <tr>
+    <td>
+      <a href="{{ url_for('module3.vacancy', vacancy_id=r.v.vacancy_id) }}"><b>{{ r.v.title }}</b></a>
+      <div class="muted">{{ r.v.company_name }}</div>
+    </td>
+    <td>{{ r.v.programme or 'Any programme' }}</td>
+    <td>{{ r.v.location }}</td>
+    <td>{% if r.v.allowance %}RM {{ '%.0f'|format(r.v.allowance) }}{% else %}&ndash;{% endif %}</td>
+    <td>{{ r.v.duration_months or '-' }} months</td>
+    <td>
+      <b>{{ '%.1f'|format(r.match.total_score) }}%</b>
+      {% if r.match.missing_skills %}
+      <div class="miss">Missing: {{ r.match.missing_skills|join(', ') }}</div>
+      {% endif %}
+    </td>
+    <td>
+      {% if r.application %}
+      <a class="tag {{ r.application.cls }}" href="{{ url_for('module3.application', application_id=r.application.application_id) }}">{{ r.application.label }}</a>
+      {% else %}
+      <a class="btn small" href="{{ url_for('module3.vacancy', vacancy_id=r.v.vacancy_id) }}">View</a>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% endif %}
+{% endblock %}

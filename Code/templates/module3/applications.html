@@ -1,0 +1,33 @@
+{% extends "module3/layout.html" %}
+{% block title %}Applications{% endblock %}
+
+{% block body %}
+{% include "module3/_flash.html" %}
+
+<h1>My applications</h1>
+
+<p class="actions">
+  {% for key, label in [('all', 'All'), ('active', 'In progress'), ('offers', 'Offers'), ('closed', 'Closed')] %}
+  <a class="btn {{ '' if group == key else 'gray' }} small"
+     href="{{ url_for('module3.applications', group=key) }}">{{ label }} ({{ counts[key] }})</a>
+  {% endfor %}
+</p>
+
+{% if not views %}
+<p class="empty">Nothing here yet. <a href="{{ url_for('module3.vacancies') }}">Browse vacancies</a>.</p>
+{% else %}
+<div class="wide"><table>
+  <tr><th>Vacancy</th><th>Company</th><th>Match</th><th>Status</th><th>Applied</th><th></th></tr>
+  {% for a in views %}
+  <tr>
+    <td><b>{{ a.vacancy.title }}</b></td>
+    <td>{{ a.vacancy.company_name }}</td>
+    <td>{{ '%.1f'|format(a.match.total_score) }}%</td>
+    <td><span class="tag {{ a.cls }}">{{ a.label }}</span></td>
+    <td>{{ a.applied_at|fdate }}</td>
+    <td><a class="btn small" href="{{ url_for('module3.application', application_id=a.application_id) }}">Open</a></td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% endif %}
+{% endblock %}

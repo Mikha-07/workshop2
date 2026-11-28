@@ -1,5 +1,19 @@
 {# Shared building blocks for the three analytics dashboards. #}
 
+{# Dropdown that switches whose activity the dashboard is about. #}
+{% macro perspectivebar(views, view, endpoint) %}
+<form class="an-viewbar" method="get" action="{{ url_for(endpoint) }}">
+  <label for="anView">Analytics for
+    <select id="anView" name="view" onchange="this.form.submit()">
+      {% for key, label in views.items() %}
+      <option value="{{ key }}"{% if view == key %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button class="btn small" type="submit">Show</button>
+</form>
+{% endmacro %}
+
 {% macro kpis(cards) %}
 <div class="insight-stat-grid">
   {% for card in cards %}
@@ -14,11 +28,19 @@
 
 {# One panel, drawn according to panel.kind: line, donut, hbars or columns. #}
 {% macro chart(panel) %}
-<div class="insight-panel an-panel an-kind-{{ panel.kind }}">
+<div class="insight-panel an-panel an-kind-{{ panel.kind }}" data-chart="{{ panel.id }}">
   <div class="an-head">
     <h3>{{ panel.title }}</h3>
     {% if panel.kind == 'line' and panel.data %}<span class="an-tag">peak {{ panel.peak }}</span>{% endif %}
+    {% if panel.kind not in ('line','donut') and panel.data %}<span class="an-tag">{{ panel.total }} total</span>{% endif %}
   </div>
+  {% if panel.description %}<p class="an-desc muted">{{ panel.description }}</p>{% endif %}
+  <p class="an-how muted">
+    {% if panel.kind == 'line' %}How to read: trend across the last six months; higher points mean more activity in that month.
+    {% elif panel.kind == 'donut' %}How to read: share of each category out of the total in the centre; the legend shows counts and percentages.
+    {% elif panel.kind == 'hbars' %}How to read: categories ranked from highest to lowest; longer bars mean larger values.
+    {% else %}How to read: categories compared side by side; taller bars mean larger values.{% endif %}
+  </p>
 
   {% if not panel.data %}
   <p class="empty muted">No data recorded yet.</p>
@@ -34,7 +56,7 @@
     </svg>
     <div class="an-line-labels">
       {% for item in panel.data %}
-      <span>{{ item.label }}<b>{{ item.value }}</b></span>
+      <span>{{ item.label }}<b>{{ item.value }}{{ item.suffix or '' }}</b></span>
       {% endfor %}
     </div>
   </div>
@@ -75,7 +97,7 @@
       <div class="an-hbar-track">
         <span style="width: {{ item.pct }}%; background: {{ item.color }};"></span>
       </div>
-      <b class="an-hbar-value">{{ item.value }}</b>
+      <b class="an-hbar-value">{{ item.value }}{{ item.suffix or '' }}</b>
     </li>
     {% endfor %}
   </ul>

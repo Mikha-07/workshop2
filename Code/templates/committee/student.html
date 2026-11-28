@@ -46,7 +46,14 @@
     {% if cvs %}
     <ul class="list">
       {% for c in cvs %}
-      <li><span>{{ c.file_name }}</span><span class="muted">{{ c.uploaded_at.strftime('%d %b %Y') if c.uploaded_at else '' }}{% if c.is_active %} · active{% endif %}</span></li>
+      <li>
+        <span>
+          <a href="{{ url_for('committee.student_cv', student_id=s.student_id, cv_id=c.cv_id) }}"
+             target="_blank" rel="noopener">{{ c.file_name }}</a>
+          {% if c.is_active %}<span class="tag confirmed">active</span>{% endif %}
+        </span>
+        <span class="muted">{{ c.uploaded_at.strftime('%d %b %Y') if c.uploaded_at else '' }}</span>
+      </li>
       {% endfor %}
     </ul>
     {% else %}<p class="muted">No CV uploaded.</p>{% endif %}

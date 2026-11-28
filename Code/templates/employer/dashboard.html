@@ -16,12 +16,16 @@
 <p class="error">Your company was rejected{% if company.rejection_reason %}: {{ company.rejection_reason }}{% endif %}. Please contact the administrator.</p>
 {% endif %}
 
+{% if deleted %}
+<p class="notice">The vacancy was deleted and its applicants were notified. It stays listed under <b>Deleted</b> for {{ history_days }} days, then its history is removed for good.</p>
+{% endif %}
+
 <div class="stats">
-  <div class="stat"><b>{{ stats.open_count }}</b><span>Open vacancies</span></div>
-  <div class="stat"><b>{{ stats.new_applicants }}</b><span>New applicants</span></div>
-  <div class="stat"><b>{{ stats.shortlisted }}</b><span>Shortlisted</span></div>
-  <div class="stat"><b>{{ stats.interviews }}</b><span>In interview</span></div>
-  <div class="stat"><b>{{ stats.offers }}</b><span>Offers sent</span></div>
+  <a class="stat" href="#your-vacancies"><b>{{ stats.open_count }}</b><span>Open vacancies</span></a>
+  <a class="stat" href="{{ url_for('employer.all_applicants', status='applied') }}"><b>{{ stats.new_applicants }}</b><span>New applicants</span></a>
+  <a class="stat" href="{{ url_for('employer.all_applicants', status='shortlisted') }}"><b>{{ stats.shortlisted }}</b><span>Shortlisted</span></a>
+  <a class="stat" href="{{ url_for('employer.all_applicants', status='interview') }}"><b>{{ stats.interviews }}</b><span>In interview</span></a>
+  <a class="stat" href="{{ url_for('employer.all_applicants', status='offered') }}"><b>{{ stats.offers }}</b><span>Offers sent</span></a>
 </div>
 
 <div class="panels">
@@ -54,7 +58,21 @@
   </section>
 </div>
 
-<div class="row"><h2>Your vacancies</h2></div>
+<div class="row" id="your-vacancies"><h2>Your vacancies</h2></div>
+<form method="get" class="section" style="margin-bottom:1rem">
+  <div class="grid">
+    <label>Search <input type="search" name="q" value="{{ q }}" placeholder="Title"></label>
+    <label>Status <select name="status">
+      <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All</option>
+      <option value="draft" {% if status_filter == 'draft' %}selected{% endif %}>Draft</option>
+      <option value="published" {% if status_filter == 'published' %}selected{% endif %}>Published</option>
+      <option value="closed" {% if status_filter == 'closed' %}selected{% endif %}>Closed</option>
+      <option value="deleted" {% if status_filter == 'deleted' %}selected{% endif %}>Deleted</option>
+    </select></label>
+    <div class="actions" style="align-items:end"><button class="btn small">Filter</button>
+      <a class="link" href="{{ url_for('employer.dashboard') }}">Clear</a></div>
+  </div>
+</form>
 {% if not vacancies %}
 <div class="panel empty">
   <img src="{{ url_for('static', filename='img/empty.svg') }}" alt="">
@@ -69,9 +87,18 @@
     <td><a href="{{ url_for('employer.applicants', vacancy_id=v.vacancy_id) }}">{{ v.title }}</a></td>
     <td>{{ v.programme or 'Any' }}</td>
     <td>{{ v.location or '-' }}</td>
-    <td><span class="tag {{ v.status }}">{{ v.status }}</span></td>
+    <td>
+      {% if v.deleted_at %}
+      <span class="tag rejected">deleted</span>
+      {% else %}
+      <span class="tag {{ v.status }}">{{ v.status }}</span>
+      {% endif %}
+    </td>
     <td>{{ v.applicants }}</td>
     <td>
+      {% if v.deleted_at %}
+      <span class="muted">History only &middot; removed {{ v.deleted_at.strftime('%d %b %Y') }}</span>
+      {% else %}
       <div class="actions">
         <a class="btn small gray" href="{{ url_for('employer.edit_vacancy', vacancy_id=v.vacancy_id) }}">Edit</a>
         <form method="post" action="{{ url_for('employer.vacancy_status', vacancy_id=v.vacancy_id) }}">
@@ -81,7 +108,14 @@
             <button class="btn small" name="status" value="published">{{ 'Reopen' if v.status == 'closed' else 'Publish' }}</button>
           {% endif %}
         </form>
+        {% if v.status == 'closed' %}
+        <form method="post" action="{{ url_for('employer.delete_vacancy', vacancy_id=v.vacancy_id) }}"
+              onsubmit="return confirm('Delete this vacancy? Every applicant is notified. It and its applications are kept for {{ history_days }} days, then deleted for good.');">
+          <button class="btn small gray">Delete</button>
+        </form>
+        {% endif %}
       </div>
+      {% endif %}
     </td>
   </tr>
   {% endfor %}

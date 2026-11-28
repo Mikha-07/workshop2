@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block body_class %}student-ui{% endblock %}
+
+{% block nav %}
+<a href="{{ url_for('module3.dashboard') }}">Dashboard</a>
+<a href="{{ url_for('module3.vacancies') }}">Vacancies</a>
+<a href="{{ url_for('module3.applications') }}">Applications</a>
+<a href="{{ url_for('module3.notifications') }}">
+  Notifications{% if unread %} <span class="chat-unread">{{ unread }}</span>{% endif %}
+</a>
+<a href="{{ url_for('profiles.profile') }}">My profile</a>
+{% endblock %}
+
+{% block who %}
+<a class="who" href="{{ url_for('profiles.profile') }}">
+  {{ student.full_name or 'Student' }}
+</a>
+{% endblock %}
+
+{% block body %}{% endblock %}

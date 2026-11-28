@@ -146,9 +146,9 @@ def load_student(student_id):
     return found[0] if found else None
 
 
-def load_vacancies(vacancy_ids=None, published_only=True):
+def load_vacancies(vacancy_ids=None, published_only=True, include_deleted=False):
     """Vacancies with their skills and the employer's weights (MODULE3's loader)."""
-    return MODULE3.load_vacancies(vacancy_ids, published_only=published_only)
+    return MODULE3.load_vacancies(vacancy_ids, published_only=published_only, include_deleted=include_deleted)
 
 
 # ===================================================================
@@ -171,6 +171,296 @@ def weights_of(vacancy):
     cgpa, skills, programme, experience = vacancy["weights"]
     return {"cgpa_weight": cgpa, "skill_weight": skills,
             "programme_weight": programme, "experience_weight": experience}
+
+
+# combine() names the parts "skills", "cgpa", ... while the vacancy columns are
+# called skill_weight, cgpa_weight, ...; this maps one to the other.
+PART_WEIGHT_KEYS = {
+    "skill_weight": "skills",
+    "cgpa_weight": "cgpa",
+    "programme_weight": "programme",
+    "experience_weight": "experience",
+}
+
+
+# How each part is explained to an employer or an administrator.
+PART_NOTES = {
+    "skill_score": ("earned points \u00f7 the skill worth the vacancy asks for \u00d7 100; "
+                    "a skill credited through a close one earns its share of it"),
+    "cgpa_score": "70 at the vacancy minimum, rising to 100 at 4.00; below it, under 50",
+    "programme_score": "same programme 100 \u00b7 related 50 \u00b7 other 0",
+    "experience_score": "months of confirmed experience \u00f7 6 \u00d7 100, never more than 100",
+}
+
+
+def breakdown(student, vacancy, stored=None):
+    """The four parts of a match, with the weight each one carried.
+
+    Scored from the profile as it is now, because a saved score can be out of
+    date after a CV, skill or vacancy change; ``stored`` is only the fallback
+    when the profile or vacancy has since been removed. Returns
+    (parts, total), where each part is {label, score, weight, points, note}.
+    """
+    if student and vacancy:
+        match = MODULE3.compute_match(student, vacancy)
+        used = match["weights_used"]
+        total = match["total_score"]
+    else:
+        match = None
+        used = {}
+        total = (float(stored["total_score"])
+                 if stored and stored["total_score"] is not None else None)
+
+    parts = []
+
+    for key, label, weight_key in PARTS:
+        if match:
+            value = match[key]
+            weight = used.get(PART_WEIGHT_KEYS[weight_key])
+        else:
+            value = (stored or {}).get(key)
+            value = float(value) if value is not None else None
+            weight = None
+
+        note = PART_NOTES[key]
+
+        # Say which skills were credited only because they are close to one the
+        # vacancy asks for, so the score can still be defended line by line.
+        if match and key == "skill_score" and match.get("similar_skills"):
+            note += " \u00b7 counted as close: " + ", ".join(
+                "%s \u2248 %s (%.2f)" % (n["wanted"], n["have"], n["similarity"])
+                for n in match["similar_skills"]
+            )
+
+        parts.append({
+            "key": key,
+            "label": label,
+            "score": value,
+            "weight": weight,
+            "points": (round(value * weight, 1)
+                       if value is not None and weight is not None else None),
+            "note": note,
+        })
+
+    return parts, total
+
+
+# How a proficiency level reads on a page.
+LEVEL_LABELS = {"basic": "basic", "inter": "intermediate", "adv": "advanced"}
+
+
+def skill_breakdown(student, vacancy, match, parts):
+    """One row per skill the vacancy asks for, with the points it earned.
+
+    The shares add up to the whole skills part and the points add up to the
+    skills part's points, so the line items can never disagree with the table
+    above them. ``parts`` is what breakdown() returned.
+    """
+    if not student or not vacancy:
+        return []
+
+    wanted = vacancy.get("skills") or []
+    total_w = sum(max(s.get("weight") or 0.0, 0.0) for s in wanted)
+
+    if not total_w:
+        return []
+
+    part = next((p for p in parts if p["key"] == "skill_score"), None)
+    part_points = (part or {}).get("points") or 0.0
+
+    close = {n["wanted"]: n for n in ((match or {}).get("similar_skills") or [])}
+
+    rows = []
+
+    for s in wanted:
+        weight = max(s.get("weight") or 0.0, 0.0)
+        share = weight / total_w
+        level = (student.get("skills") or {}).get(s["skill_id"])
+
+        if level:
+            credit = MODULE3.PROF_CREDIT.get(level, MODULE3.PROF_CREDIT["basic"])
+            how = "%s on the profile (%s of the skill)" % (
+                LEVEL_LABELS.get(level, level), pct(credit)
+            )
+        elif s["name"] in close:
+            near = close[s["name"]]
+            credit = near.get("credit", near["similarity"])
+            how = "counted as close to %s (%s similar)" % (
+                near["have"], pct(near["similarity"])
+            )
+        else:
+            credit = 0.0
+            how = "not on the profile"
+
+        rows.append({
+            "name": s["name"],
+            "must": s["required"],
+            "share": share,
+            "how": how,
+            "earned": share * credit,
+            "points": part_points * share * credit,
+        })
+
+    return rows
+
+
+def pct(value):
+    """A fraction as a whole percentage, e.g. 0.4 -> '40%'."""
+    return "%.0f%%" % (value * 100)
+
+
+def explain(parts, total, match, vacancy, student):
+    """The same score in plain words, for someone who is not a developer.
+
+    Returns None when the profile or the vacancy has been removed and only a
+    saved score is left. Otherwise:
+
+        summary        one sentence with the total
+        priority_line  what the employer weighted most, and their preset
+        priority       [{"label", "share", "score", "points"}], heaviest first
+        wants          [{"name", "must", "share", "status"}] - every skill the
+                       vacancy asks for and whether the applicant has it
+        criteria       [{"label", "asked", "student", "met"}] - the other asks
+        lines          one plain sentence per scored part
+        verdict        the part that costs the most points
+
+    Everything is read from the match the pages already computed, so the words
+    can never disagree with the table underneath them.
+    """
+    if not match or not vacancy or not student:
+        return None
+
+    by_key = {p["key"]: p for p in parts}
+    wanted = vacancy.get("skills") or []
+    matched = list(match.get("matched_skills") or [])
+    close = {n["wanted"]: n for n in (match.get("similar_skills") or [])}
+    missing = list(match.get("missing_skills") or [])
+
+    priority = [{"label": p["label"], "share": p["weight"],
+                 "score": p["score"], "points": p["points"]}
+                for p in parts if p["weight"] is not None]
+    priority.sort(key=lambda p: -p["share"])
+
+    preset = vacancy.get("priority_label") or ""
+    weights_text = " \u00b7 ".join("%s %s" % (p["label"], pct(p["share"])) for p in priority)
+    priority_line = ("This vacancy uses %s: %s. The heaviest part is %s (%s)."
+                     % ("the \u201c%s\u201d priority" % preset if preset and preset != "Custom"
+                        else "custom weights",
+                        weights_text, priority[0]["label"], pct(priority[0]["share"])))
+
+    # --- the skills the vacancy asks for, and where this applicant stands ----
+    total_worth = sum(max(s["weight"], 0.0) for s in wanted) or 1.0
+    wants = []
+    for s in wanted:
+        level = student["skills"].get(s["skill_id"])
+        if level:
+            status = "Has it (%s)" % LEVEL_LABELS.get(level, level)
+        elif s["name"] in close:
+            n = close[s["name"]]
+            status = "Close: %s, %s similar" % (n["have"], pct(n["similarity"]))
+        else:
+            status = "Missing"
+        wants.append({"name": s["name"], "must": s["required"],
+                      "share": s["weight"] / total_worth, "status": status})
+
+    # --- the other criteria, and whether they are met ------------------------
+    cgpa = student.get("cgpa")
+    min_cgpa = vacancy.get("min_cgpa") or 0.0
+    programme = vacancy.get("programme") or ""
+    prog_score = by_key["programme_score"]["score"]
+    criteria = [
+        {"label": "Minimum CGPA", "asked": "%.2f" % min_cgpa,
+         "student": "%.2f" % cgpa if cgpa is not None else "not set",
+         "met": (cgpa is not None and cgpa >= min_cgpa)},
+        {"label": "Programme", "asked": programme or "any programme",
+         "student": student.get("programme") or "not set",
+         "met": None if prog_score is None else prog_score >= 100},
+    ]
+
+    # --- one sentence per part, using the numbers already on the page --------
+    lines = []
+
+    skills_part = by_key["skill_score"]
+    if not wanted or skills_part["score"] is None:
+        lines.append("Skills: this vacancy lists no skills, so this part is left "
+                     "out and its weight is shared among the other parts.")
+    else:
+        bits = []
+        for amount, verb, what in ((len(matched), "are", "on the profile"),
+                                   (len(close), "are", "close enough to count"),
+                                   (len(missing), "are", "missing")):
+            if amount:
+                bits.append("%d %s %s" % (amount, "is" if amount == 1 else verb, what))
+        counted = ", ".join(bits[:-1]) + " and " + bits[-1] if len(bits) > 1 else bits[0]
+        lines.append("Skills: of the %d skills this vacancy asks for, %s. Skills are "
+                     "%s of the score; this applicant scores %.1f of 100 there, so "
+                     "they add %.1f points."
+                     % (len(wanted), counted, pct(skills_part["weight"] or 0),
+                        skills_part["score"], skills_part["points"] or 0))
+        must_missing = [s["name"] for s in wanted if s["required"] and s["name"] in missing]
+        if must_missing:
+            lines.append("Must-have skills not on the profile: %s." % ", ".join(must_missing))
+
+    cgpa_part = by_key["cgpa_score"]
+    if cgpa is None:
+        lines.append("CGPA: the student has not recorded one, so this part scores 0.")
+    elif cgpa < min_cgpa:
+        lines.append("CGPA: %.2f is below the %.2f this vacancy asks for, so the "
+                     "part scores %.1f of 100 and adds %.1f points."
+                     % (cgpa, min_cgpa, cgpa_part["score"], cgpa_part["points"] or 0))
+    else:
+        lines.append("CGPA: %.2f meets the %.2f asked for and scores %.1f of 100 "
+                     "(70 at the minimum, 100 at 4.00), adding %.1f points."
+                     % (cgpa, min_cgpa, cgpa_part["score"], cgpa_part["points"] or 0))
+
+    prog_part = by_key["programme_score"]
+    if prog_part["score"] is None:
+        lines.append("Programme: this vacancy names no preferred programme, so this "
+                     "part is left out.")
+    else:
+        fit = {100.0: "the same programme, which is full marks",
+               50.0: "a related programme, which counts half",
+               0.0: "not the programme asked for"}.get(prog_part["score"], "partly matching")
+        lines.append("Programme: the vacancy prefers %s and the student is on %s - %s, "
+                     "so %.1f of 100 and %.1f points."
+                     % (programme or "any programme", student.get("programme") or "none",
+                        fit, prog_part["score"], prog_part["points"] or 0))
+
+    months = MODULE3.experience_months(student.get("experience") or [])
+    exp_part = by_key["experience_score"]
+    if months >= 6:
+        lines.append("Experience: %d months confirmed, and 6 months is full marks, so "
+                     "100 of 100 and %.1f points."
+                     % (months, exp_part["points"] or 0))
+    elif months:
+        lines.append("Experience: %d months confirmed; 6 months is full marks, so %.1f "
+                     "of 100 and %.1f points."
+                     % (months, exp_part["score"], exp_part["points"] or 0))
+    else:
+        lines.append("Experience: nothing confirmed yet, so 0 of 100 and no points here.")
+
+    # --- the single part that costs the most ---------------------------------
+    scored = [p for p in parts if p["score"] is not None and p["weight"] is not None]
+    lost = [(p["weight"] * (100.0 - p["score"]), p) for p in scored]
+    lost.sort(key=lambda pair: -pair[0])
+    if lost and lost[0][0] >= 1:
+        gap, part = lost[0]
+        verdict = ("The biggest gap is %s: it is %s of the score and the applicant "
+                   "earned %.1f of 100 there, which costs about %.1f points."
+                   % (part["label"], pct(part["weight"]), part["score"], gap))
+    else:
+        verdict = "Every part that could be checked scored full marks."
+
+    return {
+        "summary": "%s scores %.1f out of 100 for this vacancy."
+                   % (student.get("full_name") or "This applicant", total or 0),
+        "priority_line": priority_line,
+        "priority": priority,
+        "wants": wants,
+        "criteria": criteria,
+        "lines": lines,
+        "verdict": verdict,
+    }
 
 
 def rank_students(vacancy, students=None):
@@ -230,18 +520,25 @@ UPDATE_SQL = """
 """
 
 
-def refresh_stored_matches(vacancy_id=None):
+def refresh_stored_matches(vacancy_id=None, student_id=None):
     """Recompute the score saved on each application and write it back.
 
     The score is snapshotted when a student applies, so it can go stale when a
     skill is confirmed later or the employer changes the vacancy's weights.
+    Narrow it to one vacancy or one student with the optional ids.
     Returns the number of applications updated.
     """
     sql = STORED_SQL
     params = []
+    where = []
     if vacancy_id is not None:
-        sql += " WHERE a.vacancy_id=%s"
+        where.append("a.vacancy_id=%s")
         params.append(vacancy_id)
+    if student_id is not None:
+        where.append("a.student_id=%s")
+        params.append(student_id)
+    if where:
+        sql += " WHERE " + " AND ".join(where)
 
     stored = query(sql, params)
     if not stored:

@@ -3,7 +3,6 @@
 
 {% block nav %}
 <a href="{{ url_for('profiles.profile') }}">My profile</a>
-<a href="{{ url_for('chat.index') }}">Messages</a>
 {% endblock %}
 
 {% block who %}{{ me.full_name or me.email }}{% endblock %}

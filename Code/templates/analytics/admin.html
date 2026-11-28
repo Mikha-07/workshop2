@@ -1,5 +1,5 @@
 {% extends "admin/layout.html" %}
-{% from "analytics/_charts.html" import kpis, chart, ranklist %}
+{% from "analytics/_charts.html" import kpis, chart, ranklist, perspectivebar %}
 
 {% block title %}Analytics{% endblock %}
 
@@ -22,12 +22,43 @@
 </div>
 
 
+{{ perspectivebar(views, view, 'analytics.admin_dashboard') }}
+<p class="an-scope-note muted">{{ note }}</p>
+
+<div class="an-guide">
+  <h2>How to use these analytics</h2>
+  <p>
+    This page summarises platform activity for the selected perspective. The KPI cards at the top are headline counts;
+    the charts below show distributions, trends and rankings; the lists highlight the most active records.
+    Use <strong>Analytics for</strong> to switch between the whole platform and a single group, and
+    <strong>Show chart</strong> to focus on one chart or return to <strong>General (all charts)</strong>.
+    An empty chart simply means no data has been recorded for that measure yet.
+  </p>
+</div>
+
+
 {{ kpis(cards) }}
 
+<div class="an-chartbar">
+  <label for="anChart">Show chart
+    <select id="anChart" onchange="filterCharts(this.value)">
+      <option value="all">General (all charts)</option>
+      {% for panel in panels %}<option value="{{ panel.id }}">{{ panel.title }}</option>{% endfor %}
+    </select>
+  </label>
+</div>
 
 {% for panel in panels %}
 {{ chart(panel) }}
 {% endfor %}
+
+<script>
+function filterCharts(value){
+  document.querySelectorAll('.an-panel').forEach(function(el){
+    el.style.display = (value==='all' || el.getAttribute('data-chart')===value) ? '' : 'none';
+  });
+}
+</script>
 
 
 {% for panel in lists %}

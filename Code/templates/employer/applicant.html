@@ -1,0 +1,422 @@
+{% extends "employer/layout.html" %}
+{% block title %}{{ a.full_name }}{% endblock %}
+
+{% block head_extra %}
+{{ super() }}
+<link rel="stylesheet" href="{{ url_for('static', filename='explain.css') }}">
+{% endblock %}
+
+{% block body %}
+
+<a class="why-back" href="{{ url_for('employer.applicants', vacancy_id=a.vacancy_id) }}">&larr; All applicants</a>
+
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<section class="why-hero">
+  <div class="why-identity">
+    <span class="why-avatar" aria-hidden="true">{{ (a.full_name or '?')[:1]|upper }}</span>
+    <div>
+      <p class="eyebrow">{{ a.title }}</p>
+      <h1>{{ a.full_name }}</h1>
+      <p class="why-meta">
+        <span>{{ a.matric_no or 'No matric number' }}</span>
+        <span>{{ a.programme or 'Programme not set' }}</span>
+        <span>CGPA {{ '%.2f'|format(a.cgpa) if a.cgpa is not none else '-' }}</span>
+        {% if a.student_location %}<span>{{ a.student_location }}</span>{% endif %}
+        {% if a.student_phone %}<span>{{ a.student_phone }}</span>{% endif %}
+        {% if email %}<span>{{ email }}</span>{% endif %}
+      </p>
+      <p class="why-meta" style="margin-top:.35rem">
+        <span class="tag {{ a.status }}">{{ a.status }}</span>
+        <span>Applied {{ a.applied_at|fdt if a.applied_at else '-' }}</span>
+      </p>
+    </div>
+  </div>
+
+  <div class="why-score">
+    {% if total is not none %}
+    <div class="why-ring-wrap">
+      <svg class="why-ring" viewBox="0 0 120 120" role="img"
+           aria-label="Overall match {{ '%.1f'|format(total) }} percent">
+        <circle class="why-ring-track" cx="60" cy="60" r="52"></circle>
+        <circle class="why-ring-fill {{ why.category.css if why else 'good' }}"
+                cx="60" cy="60" r="52" pathLength="100"
+                stroke-dasharray="{{ '%.1f'|format(total) }} 100"
+                transform="rotate(-90 60 60)"></circle>
+      </svg>
+      <div class="why-ring-text">
+        <b>{{ '%.1f'|format(total) }}%</b>
+        <small>overall</small>
+      </div>
+    </div>
+    {% endif %}
+    {% if why and why.category %}
+    <span class="match-pill {{ why.category.css }}">{{ why.category.label }}</span>
+    {% endif %}
+  </div>
+</section>
+
+{% if why %}
+<div class="why-stats">
+  <div class="why-stat">
+    <span>Matched skills</span>
+    <b>{{ why.counts.matched }} / {{ why.counts.listed }}</b>
+    <small>{{ why.counts.partial }} close match{{ '' if why.counts.partial == 1 else 'es' }}</small>
+  </div>
+  <div class="why-stat">
+    <span>Missing required</span>
+    <b>{{ why.counts.missing_required }}</b>
+    <small>{{ why.counts.missing }} skill{{ '' if why.counts.missing == 1 else 's' }} not identified</small>
+  </div>
+  <div class="why-stat">
+    <span>Experience</span>
+    <b>{{ why.experience.months }} mo</b>
+    <small>{{ 'Relevant experience found' if why.experience.relevant else 'No direct overlap found' }}</small>
+  </div>
+  <div class="why-stat">
+    <span>Education</span>
+    <b>{{ 'Met' if why.education.meets_cgpa else 'Below minimum' }}</b>
+    <small>{{ why.education.programme }}</small>
+  </div>
+</div>
+{% endif %}
+
+<div class="why-actions">
+  {% if cv and cv_available %}
+  <a class="btn" href="{{ url_for('employer.applicant_cv', application_id=a.application_id) }}" target="_blank" rel="noopener">Open CV</a>
+  {% elif cv %}
+  <span class="muted">The CV attached to this application is not stored on the server.</span>
+  {% else %}
+  <span class="muted">No CV attached.</span>
+  {% endif %}
+
+  {% if a.status == 'applied' %}
+  <form method="post" action="{{ url_for('employer.set_status', application_id=a.application_id) }}">
+    <button class="btn small" name="status" value="shortlisted">Shortlist</button>
+  </form>
+  {% elif a.status == 'shortlisted' %}
+  <a class="btn small" href="{{ url_for('employer.schedule_interview', application_id=a.application_id) }}">Schedule interview</a>
+  {% elif a.status == 'interview' %}
+  <a class="btn small" href="{{ url_for('employer.make_offer', application_id=a.application_id) }}">Make offer</a>
+  <a class="btn small gray" href="{{ url_for('employer.schedule_interview', application_id=a.application_id) }}">Add interview</a>
+  {% endif %}
+
+  {% if a.status in ('applied', 'shortlisted', 'interview') %}
+  <form method="post" action="{{ url_for('employer.set_status', application_id=a.application_id) }}">
+    <button class="btn small gray" name="status" value="rejected">Reject</button>
+  </form>
+  {% endif %}
+</div>
+
+{% if why %}
+<section class="why-section">
+  <div class="why-section-head">
+    <div>
+      <p class="eyebrow">Evidence</p>
+      <h2>Why this applicant matches</h2>
+    </div>
+    <p>
+      Every line below is built from this applicant's CV, confirmed profile and
+      the vacancy's requirements. Quotes are taken from the uploaded resume.
+    </p>
+  </div>
+
+  {% if not why.cv_available %}
+  <p class="why-disclaimer">
+    The CV text could not be read, so evidence is limited to the confirmed
+    student profile. Skills are marked "not identified in resume" rather than
+    assumed missing.
+  </p>
+  {% endif %}
+
+  <div class="why-two">
+    <div class="why-card">
+      <h3>Skills analysis</h3>
+      <p class="why-lead">
+        {{ why.counts.matched }} exact match{{ '' if why.counts.matched == 1 else 'es' }},
+        {{ why.counts.partial }} close match{{ '' if why.counts.partial == 1 else 'es' }},
+        and {{ why.counts.missing }} not identified in the resume.
+      </p>
+      <ul class="why-skills">
+        {% for s in why.skills %}
+        <li class="why-skill">
+          <div class="why-skill-top">
+            <b>{{ s.name }}</b>
+            <span class="why-pill {{ s.css }}">{{ s.status }}</span>
+            <span class="why-must">{{ 'Must have' if s.required else 'Good to have' }}</span>
+          </div>
+          <p class="why-method">{{ s.method }}</p>
+          {% if s.evidence %}
+          <blockquote class="why-evidence">
+            <p>&ldquo;{{ s.evidence.quote }}&rdquo;</p>
+            <cite>{{ s.evidence.source }}</cite>
+          </blockquote>
+          {% elif s.css == 'missing' %}
+          <p class="why-note miss">Not identified in resume or on the confirmed profile.</p>
+          {% else %}
+          <p class="why-note">No quote found in the readable CV text; the status comes from the confirmed profile.</p>
+          {% endif %}
+        </li>
+        {% else %}
+        <li class="why-note">This vacancy lists no skills.</li>
+        {% endfor %}
+      </ul>
+    </div>
+
+    <div class="why-stack">
+      <div class="why-card">
+        <h3>Experience analysis</h3>
+        <p class="why-lead">{{ why.experience.summary }} &middot; {{ why.experience.months_text }}.</p>
+        {% if why.experience.entries %}
+        <ul class="why-blocks">
+          {% for e in why.experience.entries %}
+          <li class="{{ 'is-relevant' if e.relevant else '' }}">
+            <b>{{ e.title }}</b>
+            <span>
+              {{ e.organisation }}
+              {% if e.start %} &middot; {{ e.start.strftime('%b %Y') }}{% endif %}
+              {% if e.end %} - {{ e.end.strftime('%b %Y') }}{% else %} - ongoing{% endif %}
+            </span>
+            {% if e.terms %}<span>Matches: {{ e.terms|join(', ') }}</span>{% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="why-note">No confirmed experience entries on the profile.</p>
+        {% endif %}
+      </div>
+
+      <div class="why-card">
+        <h3>Education</h3>
+        <p class="why-lead">
+          {{ why.education.programme }}
+          {% if why.education.cgpa %} &middot; CGPA {{ why.education.cgpa }}{% endif %}
+          &middot; minimum {{ why.education.minimum }}.
+        </p>
+        <p class="why-note">
+          {% if why.education.meets_cgpa %}<span class="ok">CGPA requirement met.</span>
+          {% else %}<span class="miss">CGPA is below the vacancy minimum.</span>{% endif %}
+          {% if why.education.programme_met %} The programme is the one (or a related one) the vacancy asks for.
+          {% elif why.education.programme_met is not none %} The programme is outside the preferred programme.
+          {% endif %}
+        </p>
+        {% if why.education.lines %}
+        <ul class="why-blocks" style="margin-top:.6rem">
+          {% for line in why.education.lines %}<li>{{ line }}</li>{% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+
+      <div class="why-card">
+        <h3>Projects &amp; achievements</h3>
+        {% if why.projects %}
+        <ul class="why-blocks">
+          {% for line in why.projects %}<li>{{ line }}</li>{% endfor %}
+        </ul>
+        {% else %}
+        <p class="why-note">No project lines were identified in the readable CV text.</p>
+        {% endif %}
+        {% if why.achievements %}
+        <p class="why-sub">Achievements</p>
+        <ul class="why-blocks">
+          {% for line in why.achievements %}<li>{{ line }}</li>{% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="why-section">
+  <div class="why-section-head">
+    <div>
+      <p class="eyebrow">Transparency</p>
+      <h2>How the score is built</h2>
+    </div>
+    <p>
+      Each part is scored 0&ndash;100 and multiplied by the weight saved on this
+      vacancy. A part that cannot be checked is left out and its weight is shared
+      among the other parts.
+    </p>
+  </div>
+
+  <div class="wide"><table class="why-table">
+    <tr><th>Part</th><th>Score</th><th>Weight</th><th>Points</th><th>How it is worked out</th></tr>
+    {% for p in parts %}
+    <tr>
+      <td><b>{{ p.label }}</b></td>
+      <td><b class="num">{% if p.score is not none %}{{ '%.1f'|format(p.score) }}{% else %}n/a{% endif %}</b></td>
+      <td>
+        {% if p.weight is not none %}
+        <div class="why-weight">
+          <span><i style="width: {{ '%.0f'|format(p.weight * 100) }}%"></i></span>
+          {{ '%.0f'|format(p.weight * 100) }}%
+        </div>
+        {% else %}&ndash;{% endif %}
+      </td>
+      <td>{% if p.points is not none %}{{ '%.1f'|format(p.points) }}{% else %}&ndash;{% endif %}</td>
+      <td class="muted">{{ p.note }}</td>
+    </tr>
+    {% endfor %}
+    <tr>
+      <td><b>Total</b></td>
+      <td colspan="2"></td>
+      <td><b>{% if total is not none %}{{ '%.1f'|format(total) }}{% else %}&ndash;{% endif %}</b></td>
+      <td class="muted">weighted average of the parts that could be checked</td>
+    </tr>
+  </table></div>
+
+  <div class="why-signals">
+    <div class="why-signal {{ 'is-off' if not why.semantic }}">
+      <span>Semantic similarity</span>
+      <b>{% if why.semantic %}{{ why.semantic.score }}%{% else %}Unavailable{% endif %}</b>
+      <small>{% if why.semantic %}{{ why.semantic.engine }} between the CV and the vacancy text{% else %}No readable CV text to compare{% endif %}</small>
+    </div>
+    <div class="why-signal {{ 'is-off' if not why.keyword or why.keyword.score is none }}">
+      <span>Keyword relevance</span>
+      <b>{% if why.keyword and why.keyword.score is not none %}{{ why.keyword.score }}%{% else %}Unavailable{% endif %}</b>
+      <small>
+        {% if why.keyword and why.keyword.score is not none %}
+        {{ why.keyword.found|length }} of {{ why.keyword.total }} vacancy terms appear in the CV
+        {% else %}No readable CV text to compare{% endif %}
+      </small>
+    </div>
+  </div>
+  <p class="why-note" style="margin-top:.7rem">{{ why.signals_note }}</p>
+</section>
+
+<section class="why-section">
+  <div class="why-section-head">
+    <div>
+      <p class="eyebrow">Decision support</p>
+      <h2>Gaps, partial matches &amp; recommendations</h2>
+    </div>
+    <p>Use these as interview prompts, not automatic rejection rules.</p>
+  </div>
+
+  <div class="why-grid">
+    <div class="why-card">
+      <h3>Required skills not identified</h3>
+      {% if why.recommendations.required_missing %}
+      <div class="why-chip-row">
+        {% for name in why.recommendations.required_missing %}
+        <span class="why-chip is-missing">{{ name }}</span>
+        {% endfor %}
+      </div>
+      <p class="why-note">These are must-haves; the CV and confirmed profile do not mention them.</p>
+      {% else %}
+      <p class="why-note">Every required skill was identified.</p>
+      {% endif %}
+
+      <p class="why-sub">Partial matches</p>
+      {% if why.recommendations.close %}
+      <div class="why-chip-row">
+        {% for item in why.recommendations.close %}
+        <span class="why-chip" title="{{ item.how }}">{{ item.name }}</span>
+        {% endfor %}
+      </div>
+      <p class="why-note">Close skills count in proportion to their similarity, not as a full match.</p>
+      {% else %}
+      <p class="why-note">No partial skill matches.</p>
+      {% endif %}
+
+      <p class="why-sub">Good-to-have skills not identified</p>
+      {% if why.recommendations.nice_missing %}
+      <div class="why-chip-row">
+        {% for name in why.recommendations.nice_missing %}
+        <span class="why-chip">{{ name }}</span>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="why-note">Every good-to-have skill was identified.</p>
+      {% endif %}
+    </div>
+
+    <div class="why-card">
+      <h3>Suggested next steps</h3>
+      <p class="why-lead">Questions and checks that follow directly from the gaps above.</p>
+      <ul class="why-prompts">
+        {% for prompt in why.recommendations.prompts %}
+        <li>{{ prompt }}</li>
+        {% endfor %}
+      </ul>
+      {% if why.experience.relevant %}
+      <p class="why-sub">Strong point</p>
+      <p class="why-note">Their experience mentions {{ why.experience.entries|selectattr('relevant')|map(attribute='terms')|first|join(', ') }}.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <p class="why-disclaimer">
+    AI matching is a decision-support tool, not an automatic hiring decision.
+    The score shows how closely the recorded profile and resume match this
+    vacancy; it does not measure potential, motivation or interview performance.
+  </p>
+</section>
+{% endif %}
+
+<section class="why-section">
+  <div class="why-section-head">
+    <div>
+      <p class="eyebrow">Detail</p>
+      <h2>Profile &amp; application</h2>
+    </div>
+  </div>
+
+  <div class="why-two">
+    <div class="why-card">
+      <h3>Confirmed skills on the profile</h3>
+      {% if skills %}
+      <ul class="why-blocks">
+        {% for s in skills %}
+        <li><b>{{ s.skill_name }}</b><span>{{ proficiency.get(s.proficiency, s.proficiency) }}</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="why-note">No confirmed skills on this student's profile.</p>
+      {% endif %}
+    </div>
+
+    <div class="why-card">
+      <h3>In plain words</h3>
+      {% if explanation %}
+      <p class="why-lead">{{ explanation.summary }}</p>
+      {% for line in explanation.lines %}
+      <p class="why-note" style="font-size:.84rem;line-height:1.6">{{ line }}</p>
+      {% endfor %}
+      <p class="why-note">{{ explanation.verdict }}</p>
+      {% else %}
+      <p class="why-note">The profile or vacancy needed for a written explanation is no longer available.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="why-two" style="margin-top:1rem">
+    <div class="why-card">
+      <h3>Interviews</h3>
+      {% if interviews %}
+      <ul class="why-blocks">
+        {% for i in interviews %}
+        <li><b>{{ i.scheduled_at|fdt }}</b><span>{{ i.mode or 'Interview' }} &middot; {{ i.venue_or_link or '' }}</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="why-note">No interview scheduled.</p>
+      {% endif %}
+    </div>
+    <div class="why-card">
+      <h3>Status history</h3>
+      {% if log %}
+      <ul class="why-blocks">
+        {% for e in log %}
+        <li><b>{{ e.new_status }}</b><span>{{ e.changed_at|fdt }}</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="why-note">No status changes recorded.</p>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+{% endblock %}

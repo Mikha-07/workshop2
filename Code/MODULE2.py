@@ -6,14 +6,20 @@ from functools import wraps
 
 from flask import (
     Blueprint, render_template, request, session, redirect,
-    url_for, g, abort, current_app
+    url_for, g, abort, current_app, send_file
 )
 
 import matching
+import explain
 import options
 from db import query, connection
+from uploads import cv_full_path
 
 bp = Blueprint("employer", __name__, url_prefix="/employer")
+
+# A deleted vacancy and its applications are kept this long, so both sides can
+# still point at what happened, and are then removed for good.
+HISTORY_DAYS = 30
 
 
 # ---------- helpers ----------
@@ -66,8 +72,16 @@ def get_application(application_id):
             a.application_id,
             a.status,
             a.vacancy_id,
+            a.cv_id,
+            a.applied_at,
             s.user_id AS student_user,
+            s.student_id,
             s.full_name,
+            s.matric_no,
+            s.programme,
+            s.cgpa,
+            p.location AS student_location,
+            p.phone AS student_phone,
             v.title,
             v.allowance,
             v.start_date,
@@ -75,6 +89,7 @@ def get_application(application_id):
         FROM application a
         JOIN vacancy v ON v.vacancy_id = a.vacancy_id
         JOIN student s ON s.student_id = a.student_id
+        LEFT JOIN user_profile p ON p.user_id = s.user_id
         WHERE a.application_id=%s
           AND v.company_id=%s
         """,
@@ -138,6 +153,7 @@ def dashboard():
                 FROM vacancy
                 WHERE company_id=%s
                   AND status='published'
+                  AND deleted_at IS NULL
             ) AS open_count,
 
             COUNT(*) FILTER (
@@ -164,6 +180,8 @@ def dashboard():
         one=True
     )
 
+    # Deleted vacancies stay listed (and filterable) for HISTORY_DAYS, so the
+    # employer can still see the history before it is purged.
     vacancies = query(
         """
         SELECT
@@ -173,16 +191,34 @@ def dashboard():
             v.location,
             v.status,
             v.quota,
+            v.end_date,
+            v.deleted_at,
             COUNT(a.application_id) AS applicants
         FROM vacancy v
         LEFT JOIN application a
             ON a.vacancy_id = v.vacancy_id
         WHERE v.company_id=%s
+          AND (
+              v.deleted_at IS NULL
+              OR v.deleted_at > now() - make_interval(days => %s)
+          )
         GROUP BY v.vacancy_id
         ORDER BY v.vacancy_id DESC
         """,
-        (cid,)
+        (cid, HISTORY_DAYS)
     )
+
+    q = (request.args.get("q") or "").strip().lower()
+    status_filter = request.args.get("status") or "all"
+    if q:
+        vacancies = [v for v in vacancies if q in (v["title"] or "").lower()]
+
+    if status_filter == "deleted":
+        vacancies = [v for v in vacancies if v["deleted_at"]]
+    else:
+        vacancies = [v for v in vacancies if not v["deleted_at"]]
+        if status_filter != "all":
+            vacancies = [v for v in vacancies if v["status"] == status_filter]
 
     interviews = query(
         """
@@ -235,7 +271,11 @@ def dashboard():
         stats=stats,
         vacancies=vacancies,
         interviews=interviews,
-        recent=recent
+        recent=recent,
+        q=request.args.get("q", ""),
+        status_filter=status_filter,
+        deleted=request.args.get("deleted"),
+        history_days=HISTORY_DAYS,
     )
 
 
@@ -250,9 +290,12 @@ def settings(section):
     No database schema changes are required.
     """
 
+    if section == "insights":
+        # Recruitment insights now live on the Analytics page.
+        return redirect(url_for("analytics.employer_dashboard"))
+
     allowed_sections = {
         "appearance",
-        "insights",
         "contact",
         "about"
     }
@@ -263,168 +306,6 @@ def settings(section):
     context = {
         "section": section
     }
-
-    if section == "insights":
-        cid = g.company["company_id"]
-
-        # Vacancy statistics
-        vacancy_stats = query(
-            """
-            SELECT
-                COUNT(*) AS total_vacancies,
-                COUNT(*) FILTER (
-                    WHERE status='published'
-                ) AS published_vacancies
-            FROM vacancy
-            WHERE company_id=%s
-            """,
-            (cid,),
-            one=True
-        )
-
-        # Application statistics
-        application_stats = query(
-            """
-            SELECT
-                COUNT(*) AS total_applications,
-
-                COUNT(*) FILTER (
-                    WHERE a.status='applied'
-                ) AS new_applicants,
-
-                COUNT(*) FILTER (
-                    WHERE a.status='shortlisted'
-                ) AS shortlisted,
-
-                COUNT(*) FILTER (
-                    WHERE a.status='interview'
-                ) AS interviewing,
-
-                COUNT(*) FILTER (
-                    WHERE a.status='offered'
-                ) AS offers,
-
-                COUNT(*) FILTER (
-                    WHERE a.status='rejected'
-                ) AS rejected
-
-            FROM application a
-            JOIN vacancy v
-                ON v.vacancy_id = a.vacancy_id
-            WHERE v.company_id=%s
-            """,
-            (cid,),
-            one=True
-        )
-
-        # Average matching score
-        match_stats = query(
-            """
-            SELECT
-                AVG(m.total_score) AS average_match_score
-            FROM match_result m
-            JOIN application a
-                ON a.application_id = m.application_id
-            JOIN vacancy v
-                ON v.vacancy_id = a.vacancy_id
-            WHERE v.company_id=%s
-            """,
-            (cid,),
-            one=True
-        )
-
-        # Applications over the last six months
-        monthly = query(
-            """
-            SELECT
-                TO_CHAR(
-                    date_trunc('month', a.applied_at),
-                    'Mon YYYY'
-                ) AS month_label,
-
-                COUNT(*) AS application_count,
-
-                date_trunc(
-                    'month',
-                    a.applied_at
-                ) AS month_order
-
-            FROM application a
-            JOIN vacancy v
-                ON v.vacancy_id = a.vacancy_id
-
-            WHERE v.company_id=%s
-              AND a.applied_at >=
-                  date_trunc('month', CURRENT_DATE)
-                  - INTERVAL '5 months'
-
-            GROUP BY date_trunc(
-                'month',
-                a.applied_at
-            )
-
-            ORDER BY month_order
-            """,
-            (cid,)
-        )
-
-        # Generate observations from actual statistics
-        total_apps = application_stats["total_applications"] or 0
-        new_apps = application_stats["new_applicants"] or 0
-        shortlisted = application_stats["shortlisted"] or 0
-        interviewing = application_stats["interviewing"] or 0
-        published = vacancy_stats["published_vacancies"] or 0
-
-        observations = []
-
-        if not total_apps:
-            observations.append(
-                "There are no applications yet. Publish a vacancy "
-                "to start building your applicant pipeline."
-            )
-
-        else:
-            if new_apps > shortlisted + interviewing:
-                observations.append(
-                    "You have more new applications than shortlisted "
-                    "or interview-stage applications. Review the new "
-                    "applicants to keep your pipeline moving."
-                )
-
-            if not published:
-                observations.append(
-                    "You currently have no published vacancies. "
-                    "Publish an approved vacancy if you are ready "
-                    "to receive more applications."
-                )
-
-            if shortlisted or interviewing:
-                observations.append(
-                    f"Your pipeline currently has {shortlisted} "
-                    f"shortlisted applicant(s) and {interviewing} "
-                    "applicant(s) in the interview stage."
-                )
-
-            if not observations:
-                observations.append(
-                    "Your application pipeline has activity across "
-                    "its current stages. Continue reviewing applicants "
-                    "and updating their statuses."
-                )
-
-        max_monthly = max(
-            (row["application_count"] for row in monthly),
-            default=1
-        ) or 1
-
-        context.update({
-            "vacancy_stats": vacancy_stats,
-            "application_stats": application_stats,
-            "match_stats": match_stats,
-            "monthly": monthly,
-            "max_monthly": max_monthly,
-            "observations": observations
-        })
 
     return page("settings.html", **context)
 
@@ -1040,10 +921,250 @@ def vacancy_status(vacancy_id):
     return redirect(url_for("employer.dashboard"))
 
 
+# ---------- deleting a vacancy ----------
+def notify_applicants_of_removal(cur, vacancy_id, message):
+    """Tell everyone who applied that the vacancy is gone."""
+    cur.execute(
+        """
+        INSERT INTO notification (user_id, application_id, message)
+        SELECT s.user_id, a.application_id, %s
+        FROM application a
+        JOIN student s ON s.student_id = a.student_id
+        WHERE a.vacancy_id=%s
+        """,
+        (message, vacancy_id)
+    )
+
+
+def withdraw_vacancy(vacancy_id, user_id, message):
+    """Close and soft-delete a vacancy, notifying the applicants.
+
+    The row and every application on it are kept so both sides keep their
+    history; run_maintenance() removes them for good after HISTORY_DAYS.
+    ``user_id`` is None when the system does it, not the employer.
+    Returns True when the vacancy was actually withdrawn.
+    """
+    def work(cur):
+        cur.execute(
+            """
+            UPDATE vacancy
+            SET status='closed',
+                deleted_at=now(),
+                deleted_by=%s
+            WHERE vacancy_id=%s
+              AND deleted_at IS NULL
+            """,
+            (user_id, vacancy_id)
+        )
+
+        if cur.rowcount == 0:
+            return False
+
+        notify_applicants_of_removal(cur, vacancy_id, message)
+        return True
+
+    return transaction(work)
+
+
+@bp.route("/vacancies/<int:vacancy_id>/delete", methods=["POST"])
+@employer_only
+def delete_vacancy(vacancy_id):
+    """Delete (not just close) a vacancy this company owns."""
+    vacancy = query(
+        """
+        SELECT vacancy_id, title, deleted_at
+        FROM vacancy
+        WHERE vacancy_id=%s
+          AND company_id=%s
+        """,
+        (vacancy_id, g.company["company_id"]),
+        one=True
+    )
+
+    if not vacancy:
+        abort(404)
+
+    if vacancy["deleted_at"]:
+        return redirect(url_for("employer.dashboard"))
+
+    withdraw_vacancy(
+        vacancy_id,
+        session["user_id"],
+        (
+            'The vacancy "%s" was removed by the employer. '
+            "Your application is closed, but it stays in your history."
+            % vacancy["title"]
+        )
+    )
+
+    return redirect(url_for("employer.dashboard", deleted=1))
+
+
+# ---------- housekeeping ----------
+def expire_finished_vacancies():
+    """Withdraw published vacancies whose internship end date has passed."""
+    rows = query(
+        """
+        SELECT vacancy_id, title
+        FROM vacancy
+        WHERE deleted_at IS NULL
+          AND status='published'
+          AND end_date IS NOT NULL
+          AND end_date < current_date
+        """
+    )
+
+    withdrawn = 0
+
+    for row in rows:
+        if withdraw_vacancy(
+            row["vacancy_id"],
+            None,
+            (
+                'The vacancy "%s" reached its end date and was closed.'
+                % row["title"]
+            )
+        ):
+            withdrawn += 1
+
+    return withdrawn
+
+
+def purge_old_vacancies(days=HISTORY_DAYS):
+    """Delete vacancies withdrawn more than ``days`` ago, with their history.
+
+    The applications and everything hanging off them (interviews, offers,
+    placements, matches, status log) go with the vacancy through the foreign
+    keys, so nothing is left half-deleted.
+    """
+    rows = query(
+        """
+        SELECT vacancy_id
+        FROM vacancy
+        WHERE deleted_at IS NOT NULL
+          AND deleted_at <= now() - make_interval(days => %s)
+        """,
+        (days,)
+    )
+
+    ids = [row["vacancy_id"] for row in rows]
+
+    if not ids:
+        return 0
+
+    with connection() as conn, conn.cursor() as cur:
+        # placement does not cascade from offer on every deployment, so clear it
+        # explicitly before the applications are removed.
+        cur.execute(
+            """
+            DELETE FROM placement
+            WHERE offer_id IN (
+                SELECT o.offer_id
+                FROM offer o
+                JOIN application a ON a.application_id = o.application_id
+                WHERE a.vacancy_id = ANY(%s)
+            )
+            """,
+            (ids,)
+        )
+
+        cur.execute(
+            "DELETE FROM vacancy WHERE vacancy_id = ANY(%s)",
+            (ids,)
+        )
+
+    return len(ids)
+
+
+def run_maintenance():
+    """Housekeeping run from app.py: expire finished vacancies, then purge."""
+    try:
+        expired = expire_finished_vacancies()
+        purged = purge_old_vacancies()
+    except Exception:
+        # Never break a page because housekeeping could not run.
+        current_app.logger.exception("Vacancy housekeeping failed")
+        return
+
+    if expired or purged:
+        current_app.logger.info(
+            "Vacancy housekeeping: %d expired, %d purged", expired, purged
+        )
+
+
 # ---------- applicants ----------
+# Status tabs on the applicant list, in the order an application moves.
+APPLICANT_FILTERS = (
+    ("all", "All"),
+    ("applied", "Applied"),
+    ("shortlisted", "Shortlisted"),
+    ("interview", "Interview"),
+    ("offered", "Offers"),
+    ("accepted", "Accepted"),
+    ("rejected", "Rejected"),
+)
+
+
+@bp.route("/applicants")
+@employer_only
+def all_applicants():
+    """Every applicant across this company's vacancies, by status.
+
+    The dashboard counters link here, so "New applicants" and the rest open the
+    people behind the number instead of just printing it.
+    """
+    wanted = request.args.get("status", "all")
+    if wanted not in {key for key, _ in APPLICANT_FILTERS}:
+        wanted = "all"
+
+    rows = query(
+        """
+        SELECT
+            a.application_id,
+            a.status,
+            a.applied_at,
+            s.full_name,
+            s.matric_no,
+            s.programme,
+            v.vacancy_id,
+            v.title,
+            m.total_score,
+            m.matched_skills,
+            m.missing_skills
+        FROM application a
+        JOIN vacancy v ON v.vacancy_id = a.vacancy_id
+        JOIN student s ON s.student_id = a.student_id
+        LEFT JOIN match_result m ON m.application_id = a.application_id
+        WHERE v.company_id=%s
+          AND v.deleted_at IS NULL
+        ORDER BY a.applied_at DESC
+        """,
+        (g.company["company_id"],)
+    )
+
+    for row in rows:
+        row["category"] = explain.category(row["total_score"])
+
+    counts = {"all": len(rows)}
+    for row in rows:
+        counts[row["status"]] = counts.get(row["status"], 0) + 1
+
+    shown = rows if wanted == "all" else [r for r in rows if r["status"] == wanted]
+
+    return page(
+        "applicant_list.html",
+        applicants=shown,
+        counts=counts,
+        wanted=wanted,
+        filters=APPLICANT_FILTERS,
+        total_applicants=len(rows),
+    )
+
+
 @bp.route("/vacancies/<int:vacancy_id>/applicants")
 @employer_only
 def applicants(vacancy_id):
+    """One vacancy's applicants, ranked by score."""
     vacancy = query(
         """
         SELECT vacancy_id, title
@@ -1063,23 +1184,43 @@ def applicants(vacancy_id):
         SELECT
             a.application_id,
             a.status,
+            a.applied_at,
+            s.student_id,
             s.full_name,
             s.matric_no,
             s.programme,
-            s.cgpa,
-            m.total_score,
-            m.matched_skills,
-            m.missing_skills
+            s.cgpa
         FROM application a
         JOIN student s
             ON s.student_id = a.student_id
-        LEFT JOIN match_result m
-            ON m.application_id = a.application_id
         WHERE a.vacancy_id=%s
-        ORDER BY m.total_score DESC NULLS LAST, s.full_name, s.matric_no
         """,
         (vacancy_id,)
     )
+
+    # Score from the profiles as they are now, so a skill confirmed after
+    # applying is not shown as missing and the list matches the detail page.
+    found = matching.load_vacancies([vacancy_id], published_only=False)
+    vacancy_row = found[0] if found else None
+    students = {
+        s["student_id"]: s
+        for s in matching.load_students({r["student_id"] for r in rows})
+    } if rows else {}
+
+    for row in rows:
+        student = students.get(row["student_id"])
+        match = matching.score(student, vacancy_row) if student and vacancy_row else {}
+        row["total_score"] = match.get("total_score")
+        row["matched_skills"] = match.get("matched_skills", [])
+        row["missing_skills"] = match.get("missing_skills", [])
+        row["category"] = explain.category(row["total_score"])
+
+    rows.sort(key=lambda r: (
+        r["total_score"] is None,
+        -(r["total_score"] or 0),
+        r["full_name"] or "",
+        r["matric_no"] or "",
+    ))
 
     # Equal scores share a rank (1, 1, 3). Applicants still pending have none.
     rank, previous = 0, None
@@ -1096,18 +1237,178 @@ def applicants(vacancy_id):
 
         row["rank"] = rank
 
+    # Counts come from every applicant, so a tab always shows the real total
+    # even while another status is being shown. Rank stays the overall rank.
+    counts = {"all": len(rows)}
+    for row in rows:
+        counts[row["status"]] = counts.get(row["status"], 0) + 1
+
+    wanted = request.args.get("status", "all")
+    if wanted not in {key for key, _ in APPLICANT_FILTERS}:
+        wanted = "all"
+
+    shown = rows if wanted == "all" else [r for r in rows if r["status"] == wanted]
+
     return page(
         "applicants.html",
         vacancy=vacancy,
-        applicants=rows
+        applicants=shown,
+        total_applicants=len(rows),
+        counts=counts,
+        wanted=wanted,
+        filters=APPLICANT_FILTERS,
+        shortlisted_count=counts.get("shortlisted", 0),
     )
+
+
+# ---------- one applicant ----------
+@bp.route("/applications/<int:application_id>")
+@employer_only
+def application_detail(application_id):
+    """Everything about one applicant: profile, CV and why the score is what it is."""
+    a = get_application(application_id)
+    vid = a["vacancy_id"]
+
+    student = matching.load_student(a["student_id"])
+    found = matching.load_vacancies([vid], published_only=False)
+    vacancy = found[0] if found else None
+
+    stored = query(
+        "SELECT * FROM match_result WHERE application_id=%s",
+        (application_id,),
+        one=True,
+    )
+
+    parts, total = matching.breakdown(student, vacancy, stored)
+
+    match = None
+    if student and vacancy:
+        match = matching.score(student, vacancy)
+    elif stored:
+        match = {
+            "matched_skills": stored["matched_skills"] or [],
+            "missing_skills": stored["missing_skills"] or [],
+            "weights_used": {},
+        }
+
+    skills = query(
+        """
+        SELECT sk.skill_name, ss.proficiency
+        FROM student_skill ss
+        JOIN skill sk ON sk.skill_id = ss.skill_id
+        WHERE ss.student_id=%s AND ss.is_confirmed
+        ORDER BY sk.skill_name
+        """,
+        (a["student_id"],),
+    )
+
+    experience = query(
+        """
+        SELECT title, organisation, start_date, end_date, description
+        FROM student_experience
+        WHERE student_id=%s AND is_confirmed
+        ORDER BY start_date DESC NULLS LAST
+        """,
+        (a["student_id"],),
+    )
+
+    email = query(
+        "SELECT email FROM users WHERE user_id=%s",
+        (a["student_user"],),
+        one=True,
+    )
+
+    cv = query(
+        "SELECT cv_id, file_path, file_type, parsed_text, uploaded_at "
+        "FROM student_cv WHERE cv_id=%s",
+        (a["cv_id"],),
+        one=True,
+    )
+
+    log = query(
+        """
+        SELECT old_status, new_status, changed_at
+        FROM application_status_log
+        WHERE application_id=%s
+        ORDER BY changed_at
+        """,
+        (application_id,),
+    )
+
+    interviews = query(
+        "SELECT * FROM interview WHERE application_id=%s ORDER BY scheduled_at",
+        (application_id,),
+    )
+
+    required = {s["name"] for s in (vacancy["skills"] if vacancy else []) if s["required"]}
+    cv_available = bool(cv and cv_full_path(cv["file_path"]))
+
+    # Skill by skill, so the skills part of the score can be read line by line.
+    skills_detail = matching.skill_breakdown(student, vacancy, match, parts)
+    skill_points = next(
+        (p["points"] for p in parts if p["key"] == "skill_score"), None
+    )
+
+    # Evidence-backed reasons, built from the CV text and the parts already scored.
+    why = explain.build(
+        student, vacancy, match, parts, total,
+        cv_text=(cv["parsed_text"] if cv else None),
+        experience=experience,
+    ) if student and vacancy else None
+
+    return page(
+        "applicant.html",
+        a=a,
+        vacancy=vacancy,
+        match=match,
+        cv_available=cv_available,
+        explanation=matching.explain(parts, total, match, vacancy, student),
+        parts=parts,
+        total=total,
+        why=why,
+        skills_detail=skills_detail,
+        skill_points=skill_points,
+        skills=skills,
+        experience=experience,
+        email=email["email"] if email else None,
+        cv=cv,
+        log=log,
+        interviews=interviews,
+        required=required,
+        proficiency={"basic": "Basic", "inter": "Intermediate", "adv": "Advanced"},
+    )
+
+
+@bp.route("/applications/<int:application_id>/cv")
+@employer_only
+def applicant_cv(application_id):
+    """Open the CV attached to an application this company received."""
+    a = get_application(application_id)
+
+    row = query(
+        "SELECT file_path, file_type FROM student_cv WHERE cv_id=%s",
+        (a["cv_id"],),
+        one=True,
+    ) if a["cv_id"] else None
+
+    full = cv_full_path(row["file_path"]) if row else None
+
+    if not full:
+        return (
+            '<p>This applicant\'s CV file is not stored on the server. '
+            'Ask the student to upload it again.</p>'
+            '<p><a href="%s">Back to the applicant</a></p>'
+            % url_for("employer.application_detail", application_id=application_id)
+        ), 404
+
+    return send_file(full)
 
 
 @bp.route("/applications/<int:application_id>/status", methods=["POST"])
 @employer_only
 def set_status(application_id):
     a = get_application(application_id)
-    new_status = request.form["status"]
+    new_status = request.form.get("status")
 
     allowed = {
         "shortlisted": ["applied"],
@@ -1151,7 +1452,17 @@ def schedule_interview(application_id):
 
     if request.method == "POST":
         f = request.form
-        when = f["scheduled_at"].replace("T", " ")
+        scheduled_at = (f.get("scheduled_at") or "").strip()
+        mode = (f.get("mode") or "").strip()
+
+        if not scheduled_at or not mode:
+            return page(
+                "interview_form.html",
+                a=a,
+                error="Choose a date, a time and an interview mode.",
+            ), 400
+
+        when = scheduled_at.replace("T", " ")
 
         def save(cur):
             cur.execute(
@@ -1167,10 +1478,10 @@ def schedule_interview(application_id):
                 """,
                 (
                     application_id,
-                    f["scheduled_at"],
-                    f["mode"],
-                    f["venue_or_link"],
-                    f["notes"] or None
+                    scheduled_at,
+                    mode,
+                    f.get("venue_or_link") or "",
+                    f.get("notes") or None
                 )
             )
 
@@ -1231,6 +1542,14 @@ def make_offer(application_id):
 
     if request.method == "POST":
         f = request.form
+        required = ("start_date", "end_date", "expiry_date")
+
+        if any(not (f.get(key) or "").strip() for key in required):
+            return page(
+                "offer_form.html",
+                a=a,
+                error="Fill in the start date, the end date and the expiry date.",
+            ), 400
 
         def save(cur):
             cur.execute(

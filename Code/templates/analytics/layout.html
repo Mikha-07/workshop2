@@ -8,12 +8,12 @@
 
     <style>
         :root {
-            --charcoal: #17191D;
-            --gold: #CE9C4F;
-            --warm-white: #F7F6F3;
+            --charcoal: #14213D;
+            --gold: #3B82F6;
+            --warm-white: #F5F7FB;
             --white: #FFFFFF;
-            --muted: #777777;
-            --border: #EAE7E0;
+            --muted: #64748B;
+            --border: #E2E8F0;
         }
 
         * {
@@ -39,7 +39,7 @@
             background: var(--charcoal);
             color: var(--white);
             padding: 32px 22px;
-            border-right: 2px solid var(--gold);
+            border-right: 1px solid rgba(255,255,255,.08);
             overflow-y: auto;
         }
 
@@ -84,8 +84,8 @@
 
         .sidebar a:hover,
         .sidebar a.active {
-            background: rgba(206,156,79,0.15);
-            color: var(--gold);
+            background: #263D66;
+            color: #FFFFFF;
             border-left: 3px solid var(--gold);
         }
 
@@ -117,8 +117,9 @@
         }
 
         .role {
-            background: var(--charcoal);
-            color: var(--gold);
+            background: #EFF6FF;
+            color: #1D4ED8;
+            border: 1px solid #BFDBFE;
             padding: 12px 20px;
             border-radius: 5px;
             font-size: 11px;
@@ -127,8 +128,8 @@
         }
 
         .notice {
-            background: #F2E8D8;
-            color: #66502E;
+            background: #EFF6FF;
+            color: #1D4ED8;
             border-left: 4px solid var(--gold);
             padding: 13px 17px;
             border-radius: 5px;
@@ -149,7 +150,7 @@
             background: var(--white);
             padding: 25px;
             border: 1px solid var(--border);
-            border-top: 4px solid var(--gold);
+            border-top: 1px solid var(--border);
             border-radius: 9px;
             box-shadow: 0 4px 15px rgba(0,0,0,0.035);
             transition: 0.25s;
@@ -222,7 +223,7 @@
 
         .bar-bg {
             height: 9px;
-            background: #ECE9E2;
+            background: #EFF4FB;
             border-radius: 10px;
             overflow: hidden;
         }
@@ -260,7 +261,7 @@
         }
 
         tbody tr:hover {
-            background: #FAF8F3;
+            background: #F8FAFC;
         }
 
         /* STATUS */
@@ -288,7 +289,7 @@
         .btn {
             display: inline-block;
             background: var(--gold);
-            color: var(--charcoal);
+            color: #FFFFFF;
             border: none;
             border-radius: 5px;
             padding: 10px 16px;
@@ -304,7 +305,7 @@
         }
 
         .btn-dark {
-            background: var(--charcoal);
+            background: var(--primary-dark, #2563EB);
             color: var(--white);
         }
 
@@ -325,7 +326,7 @@
         }
 
         select:focus, input[type="text"]:focus {
-            outline: 2px solid rgba(206,156,79,0.35);
+            outline: 2px solid rgba(37,99,235,0.35);
             border-color: var(--gold);
         }
 

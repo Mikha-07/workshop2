@@ -4,8 +4,8 @@ The photo is stored as bytes in user_profile.avatar_data instead of a file under
 static/uploads. A file would only exist on the machine that uploaded it; the
 database is shared, so a picture set on one laptop shows up for everyone.
 
-chat.py imports the helpers here (person, page, signed_in) so both areas agree
-on how a person is looked up and which workspace page wraps it.
+The helpers here (person, page, signed_in) keep every workspace page consistent
+about how a person is looked up and which page wraps it.
 """
 
 import os
@@ -260,6 +260,11 @@ def save_profile(user_id, values, photo=None, mime=None, remove_photo=False):
 @signed_in
 def profile():
     me = g.me
+
+    if me["role"] == "employer":
+        # An employer workspace has a company profile, not a personal one.
+        return redirect(url_for("employer.profile"), code=303)
+
     error = None
 
     values = {

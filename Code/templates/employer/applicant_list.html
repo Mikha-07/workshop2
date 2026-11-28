@@ -1,0 +1,57 @@
+{% extends "employer/layout.html" %}
+{% block title %}Applicants{% endblock %}
+
+{% block head_extra %}
+{{ super() }}
+<link rel="stylesheet" href="{{ url_for('static', filename='explain.css') }}">
+{% endblock %}
+
+{% block body %}
+<p><a href="{{ url_for('employer.dashboard') }}">Back to dashboard</a></p>
+
+<div class="row">
+  <h1>All applicants</h1>
+  <span class="muted">{{ total_applicants }} application{{ '' if total_applicants == 1 else 's' }} across your vacancies</span>
+</div>
+
+<p class="actions">
+  {% for key, label in filters %}
+  <a class="btn small {{ '' if wanted == key else 'gray' }}"
+     href="{{ url_for('employer.all_applicants', status=key) }}">
+    {{ label }} ({{ counts.get(key, 0) }})
+  </a>
+  {% endfor %}
+</p>
+
+<p class="muted">
+  Showing {{ applicants|length }} of {{ total_applicants }}.
+</p>
+
+{% if not applicants %}
+<p class="muted">
+  {% if total_applicants %}
+  No applicant has this status right now.
+  {% else %}
+  No applications yet. Publish a vacancy to start receiving them.
+  {% endif %}
+</p>
+{% else %}
+<div class="wide"><table>
+  <tr><th>Student</th><th>Vacancy</th><th>Programme</th><th>Match</th><th>Status</th><th>Applied</th><th></th></tr>
+  {% for a in applicants %}
+  <tr>
+    <td>{{ a.full_name }}<br><span class="muted">{{ a.matric_no or '-' }}</span></td>
+    <td><a href="{{ url_for('employer.applicants', vacancy_id=a.vacancy_id) }}">{{ a.title }}</a></td>
+    <td>{{ a.programme or '-' }}</td>
+    <td>
+      {% if a.total_score is not none %}<b>{{ '%.1f'|format(a.total_score) }}%</b>{% else %}<span class="muted">Pending</span>{% endif %}
+      {% if a.category %}<br><span class="match-pill {{ a.category.css }}">{{ a.category.label }}</span>{% endif %}
+    </td>
+    <td><span class="tag {{ a.status }}">{{ a.status }}</span></td>
+    <td class="muted">{{ a.applied_at.strftime('%d %b %Y') if a.applied_at else '-' }}</td>
+    <td><a class="btn small gray" href="{{ url_for('employer.application_detail', application_id=a.application_id) }}">Details</a></td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% endif %}
+{% endblock %}

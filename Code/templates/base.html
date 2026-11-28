@@ -10,7 +10,12 @@
 <body class="{% block body_class %}{% endblock %}">
   {% block header %}
   <header class="bar">
-    <span class="brand">LI-Match AI</span>
+    <a class="brand" href="{{ url_for('home') }}">
+      <img class="brand-mark"
+           src="{{ url_for('static', filename='img/LI-match AI Minimal Logo.png') }}"
+           alt="">
+      <span>LI-Match AI</span>
+    </a>
     {% block nav %}{% endblock %}
     <span class="company">{% block who %}{% endblock %}</span>
     <form method="post" action="{{ url_for('login.logout') }}">
