@@ -1,0 +1,342 @@
+{% extends "module3/layout.html" %}
+{% block title %}My profile{% endblock %}
+
+{% block body %}
+{% set active = 'profile' %}
+{% include "module1/_tabs.html" %}
+{% include "module3/_flash.html" %}
+
+{% if error %}<div class="error" style="margin-bottom:1rem">{{ error }}</div>{% endif %}
+
+{% set status_cls = {'incomplete': 'draft', 'pending_confirmation': 'interview', 'confirmed': 'published'} %}
+
+<section class="section">
+  <div class="row" style="align-items:flex-start; flex-wrap:wrap">
+    <div class="portfolio-head">
+      <span class="avatar-lg initial">{{ (s.row.full_name or 'S')[:1]|upper }}</span>
+      <div>
+        <p class="eyebrow">Student profile</p>
+        <h1>{{ s.row.full_name or 'Your name' }}</h1>
+        <p class="muted" style="margin:0">
+          {{ s.row.programme or 'Programme not set' }}
+          &middot; {{ s.row.matric_no or 'No matric number' }}
+          {% if s.row.cgpa is not none %}&middot; CGPA {{ '%.2f'|format(s.row.cgpa) }}{% endif %}
+          &middot;
+          <span class="tag {{ status_cls.get(s.row.profile_status, 'draft') }}">{{ status_labels.get(s.row.profile_status, s.row.profile_status) }}</span>
+        </p>
+      </div>
+    </div>
+    <div class="actions">
+      <a class="btn gray small" href="{{ url_for('profiles.profile') }}">Photo &amp; personal details</a>
+      <a class="btn gray small" href="{{ url_for('module1.cv') }}">CV intelligence</a>
+      <a class="btn small" href="{{ url_for('module1.portfolio') }}">View portfolio</a>
+    </div>
+  </div>
+</section>
+
+<form method="post" action="{{ url_for('module1.profile') }}" class="section" id="details">
+  <h2>Personal, academic and placement preferences</h2>
+
+  <div class="grid">
+    <label>Full name
+      <input type="text" name="full_name" value="{{ v.full_name }}" maxlength="100" required>
+    </label>
+
+    <label>Matric number
+      <input type="text" name="matric_no" value="{{ v.matric_no }}" maxlength="40" required>
+    </label>
+
+    <label>Programme
+      <select name="programme">
+        <option value="">Choose a programme</option>
+        {% for programme in programmes %}
+        <option value="{{ programme }}" {{ 'selected' if v.programme == programme }}>{{ programme }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <label>CGPA
+      <input type="text" name="cgpa" value="{{ v.cgpa }}" inputmode="decimal" placeholder="0.00 to 4.00">
+    </label>
+
+    <label>Phone number
+      <input type="text" name="phone" value="{{ v.phone }}" maxlength="30" placeholder="e.g. 012-3456789">
+    </label>
+
+    <label>Preferred location
+      <select name="pref_location">
+        <option value="">Anywhere</option>
+        {% for place in locations %}
+        <option value="{{ place }}" {{ 'selected' if v.pref_location == place }}>{{ place }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <label>Preferred industry
+      <select name="pref_industry">
+        <option value="">Any industry</option>
+        {% for industry in industries %}
+        <option value="{{ industry }}" {{ 'selected' if v.pref_industry == industry }}>{{ industry }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <label>Preferred duration (months)
+      <select name="pref_duration_months">
+        <option value="">No preference</option>
+        {% for months in durations %}
+        <option value="{{ months }}" {{ 'selected' if v.pref_duration_months|string == months|string }}>{{ months }} months</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <label>Minimum allowance (RM)
+      <input type="text" name="min_allowance" value="{{ v.min_allowance }}" inputmode="decimal" placeholder="e.g. 500.00">
+    </label>
+  </div>
+
+  <p class="hint">
+    These details are what the matching engine reads for you, so keep the
+    programme, CGPA and preferences current.
+  </p>
+
+  <button class="btn" type="submit">Save details</button>
+</form>
+
+<form method="post" action="{{ url_for('module1.profile_skills') }}" class="section" id="skills">
+  <div class="row">
+    <h2>Skills</h2>
+    <span class="hint">Choose a level for each skill you have. Leave the rest on “&mdash;”.</span>
+  </div>
+
+  {% for label, rows in taxonomy %}
+  <p class="cat">{{ label }}</p>
+  <div class="skills-grid">
+    {% for skill in rows %}
+    <div class="skill-row">
+      <span>{{ skill.skill_name }}</span>
+      <select name="skill_{{ skill.skill_id }}" aria-label="{{ skill.skill_name }}">
+        <option value="">&mdash;</option>
+        {% for code, level in levels.items() %}
+        <option value="{{ code }}" {{ 'selected' if chosen.get(skill.skill_id) == code }}>{{ level }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+
+  <button class="btn" type="submit" style="margin-top:1rem">Save skills</button>
+</form>
+
+<section class="section" id="education">
+  <div class="row">
+    <h2>Education</h2>
+    <span class="hint">{{ s.education|length }} saved</span>
+  </div>
+
+  {% for item in s.education %}
+  <div class="entry">
+    <div class="row">
+      <div>
+        <h3>{{ item.institution or item.qualification }}</h3>
+        <p class="muted" style="margin:0">
+          {{ item.qualification or 'Qualification not set' }}
+          {% if item.field_of_study %}&middot; {{ item.field_of_study }}{% endif %}
+          {% if item.start_date %}&middot; {{ item.start_date.strftime('%b %Y') }}{% endif %}
+          {% if item.end_date %}&ndash; {{ item.end_date.strftime('%b %Y') }}{% endif %}
+        </p>
+      </div>
+      <form method="post" action="{{ url_for('module1.delete_entry', kind='education', entry_id=item.education_id) }}">
+        <button class="link" type="submit">Remove</button>
+      </form>
+    </div>
+    {% if item.description %}<p class="muted">{{ item.description }}</p>{% endif %}
+  </div>
+  {% else %}
+  <p class="empty">No education added yet.</p>
+  {% endfor %}
+
+  <details>
+    <summary class="link">Add education</summary>
+    <form method="post" action="{{ url_for('module1.add_entry', kind='education') }}" style="margin-top:.9rem">
+      <div class="grid">
+        <label>Institution
+          <input type="text" name="institution" required maxlength="120">
+        </label>
+        <label>Qualification
+          <input type="text" name="qualification" maxlength="120" placeholder="e.g. Bachelor of Computer Science">
+        </label>
+        <label>Field of study
+          <input type="text" name="field_of_study" maxlength="120">
+        </label>
+        <label>Start date
+          <input type="date" name="start_date">
+        </label>
+        <label>End date
+          <input type="date" name="end_date">
+        </label>
+        <label class="full">Notes
+          <textarea name="description" rows="2"></textarea>
+        </label>
+      </div>
+      <button class="btn small" type="submit">Add education</button>
+    </form>
+  </details>
+</section>
+
+<section class="section" id="experience">
+  <div class="row">
+    <h2>Work experience</h2>
+    <span class="hint">{{ s.experience|length }} saved</span>
+  </div>
+
+  {% for item in s.experience %}
+  <div class="entry">
+    <div class="row">
+      <div>
+        <h3>{{ item.title }}</h3>
+        <p class="muted" style="margin:0">
+          {{ item.organisation or 'Organisation not set' }}
+          {% if item.start_date %}&middot; {{ item.start_date.strftime('%b %Y') }}{% endif %}
+          {% if item.end_date %}&ndash; {{ item.end_date.strftime('%b %Y') }}{% endif %}
+        </p>
+      </div>
+      <form method="post" action="{{ url_for('module1.delete_entry', kind='experience', entry_id=item.experience_id) }}">
+        <button class="link" type="submit">Remove</button>
+      </form>
+    </div>
+    {% if item.description %}<p class="muted">{{ item.description }}</p>{% endif %}
+  </div>
+  {% else %}
+  <p class="empty">No work experience added yet.</p>
+  {% endfor %}
+
+  <details>
+    <summary class="link">Add work experience</summary>
+    <form method="post" action="{{ url_for('module1.add_entry', kind='experience') }}" style="margin-top:.9rem">
+      <div class="grid">
+        <label>Job title
+          <input type="text" name="title" required maxlength="120">
+        </label>
+        <label>Organisation
+          <input type="text" name="organisation" maxlength="120">
+        </label>
+        <label>Start date
+          <input type="date" name="start_date">
+        </label>
+        <label>End date
+          <input type="date" name="end_date">
+        </label>
+        <label class="full">What you did
+          <textarea name="description" rows="2"></textarea>
+        </label>
+      </div>
+      <button class="btn small" type="submit">Add experience</button>
+    </form>
+  </details>
+</section>
+
+<section class="section" id="projects">
+  <div class="row">
+    <h2>Projects</h2>
+    <span class="hint">{{ s.projects|length }} saved</span>
+  </div>
+
+  {% for item in s.projects %}
+  <div class="entry">
+    <div class="row">
+      <div>
+        <h3>{{ item.project_name }}</h3>
+        <p class="muted" style="margin:0">
+          {{ item.role or 'Role not set' }}
+          {% if item.technologies %}&middot; {{ item.technologies }}{% endif %}
+        </p>
+      </div>
+      <form method="post" action="{{ url_for('module1.delete_entry', kind='projects', entry_id=item.project_id) }}">
+        <button class="link" type="submit">Remove</button>
+      </form>
+    </div>
+    {% if item.description %}<p class="muted">{{ item.description }}</p>{% endif %}
+    {% if item.project_url %}<p><a href="{{ item.project_url }}" target="_blank" rel="noopener">Project link</a></p>{% endif %}
+  </div>
+  {% else %}
+  <p class="empty">No projects added yet.</p>
+  {% endfor %}
+
+  <details>
+    <summary class="link">Add project</summary>
+    <form method="post" action="{{ url_for('module1.add_entry', kind='projects') }}" style="margin-top:.9rem">
+      <div class="grid">
+        <label>Project name
+          <input type="text" name="project_name" required maxlength="120">
+        </label>
+        <label>Your role
+          <input type="text" name="role" maxlength="120">
+        </label>
+        <label>Technologies
+          <input type="text" name="technologies" maxlength="200" placeholder="e.g. Python, Flask, PostgreSQL">
+        </label>
+        <label>Project link
+          <input type="url" name="project_url" maxlength="200">
+        </label>
+        <label class="full">Description
+          <textarea name="description" rows="2"></textarea>
+        </label>
+      </div>
+      <button class="btn small" type="submit">Add project</button>
+    </form>
+  </details>
+</section>
+
+<section class="section" id="certifications">
+  <div class="row">
+    <h2>Certifications</h2>
+    <span class="hint">{{ s.certifications|length }} saved</span>
+  </div>
+
+  {% for item in s.certifications %}
+  <div class="entry">
+    <div class="row">
+      <div>
+        <h3>{{ item.certification_name }}</h3>
+        <p class="muted" style="margin:0">
+          {{ item.issuing_organisation or 'Issuer not set' }}
+          {% if item.issue_date %}&middot; {{ item.issue_date.strftime('%b %Y') }}{% endif %}
+        </p>
+      </div>
+      <form method="post" action="{{ url_for('module1.delete_entry', kind='certifications', entry_id=item.certification_id) }}">
+        <button class="link" type="submit">Remove</button>
+      </form>
+    </div>
+    {% if item.description %}<p class="muted">{{ item.description }}</p>{% endif %}
+  </div>
+  {% else %}
+  <p class="empty">No certifications added yet.</p>
+  {% endfor %}
+
+  <details>
+    <summary class="link">Add certification</summary>
+    <form method="post" action="{{ url_for('module1.add_entry', kind='certifications') }}" style="margin-top:.9rem">
+      <div class="grid">
+        <label>Certification name
+          <input type="text" name="certification_name" required maxlength="120">
+        </label>
+        <label>Issued by
+          <input type="text" name="issuing_organisation" maxlength="120">
+        </label>
+        <label>Issue date
+          <input type="date" name="issue_date">
+        </label>
+        <label>Credential ID
+          <input type="text" name="credential_id" maxlength="120">
+        </label>
+        <label class="full">Credential link
+          <input type="url" name="credential_url" maxlength="200">
+        </label>
+      </div>
+      <button class="btn small" type="submit">Add certification</button>
+    </form>
+  </details>
+</section>
+{% endblock %}

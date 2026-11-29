@@ -9,11 +9,11 @@
 <a href="{{ url_for('module3.notifications') }}">
   Notifications{% if unread %} <span class="chat-unread">{{ unread }}</span>{% endif %}
 </a>
-<a href="{{ url_for('profiles.profile') }}">My profile</a>
+<a href="{{ url_for('module1.profile') }}">My profile</a>
 {% endblock %}
 
 {% block who %}
-<a class="who" href="{{ url_for('profiles.profile') }}">
+<a class="who" href="{{ url_for('module1.profile') }}">
   {{ student.full_name or 'Student' }}
 </a>
 {% endblock %}

@@ -6,400 +6,380 @@ Press CTRL+C to quit
  * Restarting with stat
  * Debugger is active!
  * Debugger PIN: 127-818-557
-127.0.0.1 - - [28/Nov/2026 23:35:56] "GET /login HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:39:20] "GET /login HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:41:59] "GET /employer/ HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:42:00] "GET /static/style.css HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:42:00] "GET /static/uploads/logos/company_1_1795618824.png HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:42:00] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:42:00] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:42:00] "GET /static/img/employer-banner.jpg HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:42:00] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:55:08] "GET /login HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:55:08] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:55:08] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:55:08] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:55:08] "GET /static/img/login-bg.jpg HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:55:54] "GET /login HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:55:55] "GET /static/style.css HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:55:55] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:55:55] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:55:55] "GET /static/img/login-bg.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:57:25] "GET /login HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:57:25] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:57:25] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:57:25] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:57:25] "GET /static/img/login-bg.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:57:31] "GET /login HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:57:31] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:57:31] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:57:31] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:57:31] "GET /static/img/login-bg.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:14] "POST /login HTTP/1.1" 302 -
-127.0.0.1 - - [28/Nov/2026 23:58:17] "GET /employer/ HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:58:17] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:17] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:17] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:17] "GET /static/uploads/logos/company_1_1795618824.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:17] "GET /static/img/employer-banner.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:19] "GET /employer/settings HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:58:19] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:19] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:19] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:19] "GET /static/uploads/logos/company_1_1795618824.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:22] "GET /employer/ HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:58:22] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:22] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:22] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:22] "GET /static/uploads/logos/company_1_1795618824.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:22] "GET /static/img/employer-banner.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:28] "GET /employer/applicants?status=applied HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:58:28] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:28] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:28] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:28] "GET /static/uploads/logos/company_1_1795618824.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:28] "GET /static/explain.css HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:58:32] "GET /employer/ HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:58:32] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:32] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:32] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:32] "GET /static/uploads/logos/company_1_1795618824.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:32] "GET /static/img/employer-banner.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:36] "GET /employer/applicants?status=shortlisted HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:58:36] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:36] "GET /static/explain.css HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:36] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:36] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:36] "GET /static/uploads/logos/company_1_1795618824.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:40] "GET /employer/ HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:58:40] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:40] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:40] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:40] "GET /static/uploads/logos/company_1_1795618824.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:40] "GET /static/img/employer-banner.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:50] "GET /employer/applicants?status=applied HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:58:50] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:50] "GET /static/explain.css HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:50] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:50] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:50] "GET /static/uploads/logos/company_1_1795618824.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:52] "GET /employer/applicants?status=all HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:58:52] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:52] "GET /static/explain.css HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:52] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:52] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:58:52] "GET /static/uploads/logos/company_1_1795618824.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:59:08] "GET /employer/ HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:59:08] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:59:08] "GET /static/uploads/logos/company_1_1795618824.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:59:08] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:59:08] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:59:08] "GET /static/img/employer-banner.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:59:16] "GET /employer/?q=&status=all HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:59:16] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:59:16] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:59:16] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:59:16] "GET /static/uploads/logos/company_1_1795618824.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:59:16] "GET /static/img/employer-banner.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:59:55] "GET /analytics/employer HTTP/1.1" 200 -
-127.0.0.1 - - [28/Nov/2026 23:59:55] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:59:55] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:59:55] "GET /static/uploads/logos/company_1_1795618824.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:59:55] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [28/Nov/2026 23:59:55] "GET /static/analytics.css HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:00:08] "GET /analytics/employer?view=applicants HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:00:10] "GET /analytics/employer?view=applicants HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:00:10] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:10] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:10] "GET /static/analytics.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:10] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:10] "GET /static/uploads/logos/company_1_1795618824.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:18] "GET /employer/ HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:00:18] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:18] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:18] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:18] "GET /static/uploads/logos/company_1_1795618824.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:18] "GET /static/img/employer-banner.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:31] "GET /employer/profile HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:00:31] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:31] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:31] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:31] "GET /static/uploads/logos/company_1_1795618824.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:39] "POST /employer/profile HTTP/1.1" 302 -
-127.0.0.1 - - [29/Nov/2026 00:00:39] "GET /employer/profile?saved=1 HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:00:39] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:39] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:39] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:40] "GET /static/uploads/logos/company_1_1795881639.jpg HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:00:46] "GET /employer/ HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:00:46] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:46] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:46] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:46] "GET /static/uploads/logos/company_1_1795881639.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:46] "GET /static/img/employer-banner.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:47] "POST /logout HTTP/1.1" 302 -
-127.0.0.1 - - [29/Nov/2026 00:00:47] "GET /login HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:00:47] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:47] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:47] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:48] "GET /static/img/login-bg.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:51] "POST /login HTTP/1.1" 302 -
-127.0.0.1 - - [29/Nov/2026 00:00:53] "GET /admin/ HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:00:53] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:53] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:53] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:53] "GET /static/img/admin-banner.jpg HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:00:57] "GET /admin/settings HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:00:57] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:57] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:57] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:00:59] "GET /admin/ HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:01:00] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:01:00] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:01:00] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:01:00] "GET /static/img/admin-banner.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:01:12] "GET /analytics/ HTTP/1.1" 302 -
-127.0.0.1 - - [29/Nov/2026 00:01:17] "GET /analytics/admin HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:01:17] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:01:17] "GET /static/analytics.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:01:17] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:01:17] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:01:22] "GET /admin/students HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:01:22] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:01:22] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:01:22] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:02:26] "GET /admin/committee HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:02:26] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:02:26] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:02:26] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights:   8%|▊         | 16/199 [00:00<00:01, 159.78it/s]
-Loading weights:   0%|          | 0/199 [00:00<?, ?it/s][ALoading weights:  20%|██        | 40/199 [00:00<00:00, 204.00it/s]
-Loading weights:  14%|█▎        | 27/199 [00:00<00:00, 267.18it/s][ALoading weights:  31%|███       | 61/199 [00:00<00:00, 179.62it/s]
-Loading weights:  27%|██▋       | 54/199 [00:00<00:00, 173.25it/s][A
-
-Loading weights:   0%|          | 0/199 [00:00<?, ?it/s][A[A
-
-
-Loading weights:   0%|          | 0/199 [00:00<?, ?it/s][A[A[ALoading weights:  40%|████      | 80/199 [00:00<00:00, 158.30it/s]
-
-Loading weights:  10%|▉         | 19/199 [00:00<00:01, 177.42it/s][A[A
-
-
-Loading weights:  14%|█▍        | 28/199 [00:00<00:00, 276.28it/s][A[A[A
-Loading weights:  37%|███▋      | 74/199 [00:00<00:00, 144.69it/s][ALoading weights:  51%|█████▏    | 102/199 [00:00<00:00, 161.65it/s]
-
-Loading weights:  19%|█▊        | 37/199 [00:00<00:00, 170.15it/s][A[A
-Loading weights:  45%|████▌     | 90/199 [00:00<00:00, 133.92it/s][ALoading weights:  60%|█████▉    | 119/199 [00:00<00:00, 150.92it/s]
-
-
-Loading weights:  28%|██▊       | 56/199 [00:00<00:00, 185.64it/s][A[A[A
-
-Loading weights:  29%|██▊       | 57/199 [00:00<00:00, 178.32it/s][A[A
-Loading weights:  88%|████████▊ | 175/199 [00:00<00:00, 324.81it/s][ALoading weights:  96%|█████████▋| 192/199 [00:00<00:00, 309.02it/s]Loading weights: 100%|██████████| 199/199 [00:00<00:00, 235.62it/s]
-Loading weights: 100%|██████████| 199/199 [00:00<00:00, 276.65it/s]
-Loading weights: 100%|██████████| 199/199 [00:00<00:00, 506.53it/s]
-
-
-
-Loading weights:  89%|████████▉ | 178/199 [00:00<00:00, 555.58it/s][A[A[ALoading weights: 100%|██████████| 199/199 [00:00<00:00, 510.63it/s]
+127.0.0.1 - - [29/Nov/2026 09:52:39] "GET /student/profile HTTP/1.1" 500 -
+Traceback (most recent call last):
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 1536, in __call__
+    return self.wsgi_app(environ, start_response)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 1514, in wsgi_app
+    response = self.handle_exception(e)
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\MODULE1.py", line 336, in wrapper
+    return view(*args, student=student, **kwargs)
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\MODULE1.py", line 484, in profile
+    return profile_page(
+    
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\MODULE1.py", line 378, in profile_page
+    return render_template(
+    
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\templating.py", line 151, in render_template
+    return _render(app, template, context)
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\templating.py", line 132, in _render
+    rv = template.render(context)
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\jinja2\environment.py", line 1295, in render
+    self.environment.handle_exception()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\jinja2\environment.py", line 942, in handle_exception
+    raise rewrite_traceback_stack(source=source)
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\templates\module1\profile.html", line 1, in top-level template code
+    {% extends "module3/layout.html" %}
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\templates\module3\layout.html", line 1, in top-level template code
+    {% extends "base.html" %}
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\templates\base.html", line 27, in top-level template code
+    {% block page_shell %}
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\templates\base.html", line 28, in block 'page_shell'
+    <main>{% block body %}{% endblock %}</main>
+    ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\templates\module1\profile.html", line 6, in block 'body'
+    {% include "module1/_tabs.html" %}
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\templates\module1\_tabs.html", line 3, in top-level template code
+    <a class="btn {{ 'gray' if active != 'cv' }}" href="{{ url_for('module1.cv') }}">CV intelligence</a>
+    ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 1121, in url_for
+    return self.handle_url_build_error(error, endpoint, values)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 1110, in url_for
+    rv = url_adapter.build(  # type: ignore[union-attr]
+    
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\werkzeug\routing\map.py", line 901, in build
+    raise BuildError(endpoint, values, method, self)
+werkzeug.routing.exceptions.BuildError: Could not build url for endpoint 'module1.cv'. Did you mean 'module1.cv_page' instead?
+127.0.0.1 - - [29/Nov/2026 09:52:42] "GET /student/cv HTTP/1.1" 500 -
+Traceback (most recent call last):
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 1536, in __call__
+    return self.wsgi_app(environ, start_response)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 1514, in wsgi_app
+    response = self.handle_exception(e)
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\MODULE1.py", line 336, in wrapper
+    return view(*args, student=student, **kwargs)
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\MODULE1.py", line 765, in cv_page
+    return render_template("module1/cv.html", s=student)
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\templating.py", line 151, in render_template
+    return _render(app, template, context)
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\templating.py", line 132, in _render
+    rv = template.render(context)
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\jinja2\environment.py", line 1295, in render
+    self.environment.handle_exception()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\jinja2\environment.py", line 942, in handle_exception
+    raise rewrite_traceback_stack(source=source)
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\templates\module1\cv.html", line 1, in top-level template code
+    {% extends "module3/layout.html" %}
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\templates\module3\layout.html", line 1, in top-level template code
+    {% extends "base.html" %}
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\templates\base.html", line 27, in top-level template code
+    {% block page_shell %}
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\templates\base.html", line 28, in block 'page_shell'
+    <main>{% block body %}{% endblock %}</main>
+    ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\templates\module1\cv.html", line 6, in block 'body'
+    {% include "module1/_tabs.html" %}
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\templates\module1\_tabs.html", line 3, in top-level template code
+    <a class="btn {{ 'gray' if active != 'cv' }}" href="{{ url_for('module1.cv') }}">CV intelligence</a>
+    ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 1121, in url_for
+    return self.handle_url_build_error(error, endpoint, values)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 1110, in url_for
+    rv = url_adapter.build(  # type: ignore[union-attr]
+    
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\werkzeug\routing\map.py", line 901, in build
+    raise BuildError(endpoint, values, method, self)
+werkzeug.routing.exceptions.BuildError: Could not build url for endpoint 'module1.cv'. Did you mean 'module1.cv_page' instead?
+127.0.0.1 - - [29/Nov/2026 09:52:48] "GET /student/portfolio HTTP/1.1" 500 -
+Traceback (most recent call last):
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 1536, in __call__
+    return self.wsgi_app(environ, start_response)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 1514, in wsgi_app
+    response = self.handle_exception(e)
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\MODULE1.py", line 336, in wrapper
+    return view(*args, student=student, **kwargs)
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\MODULE1.py", line 969, in portfolio
+    return render_template("module1/portfolio.html", s=student, p=data,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\templating.py", line 151, in render_template
+    return _render(app, template, context)
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\templating.py", line 132, in _render
+    rv = template.render(context)
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\jinja2\environment.py", line 1295, in render
+    self.environment.handle_exception()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\jinja2\environment.py", line 942, in handle_exception
+    raise rewrite_traceback_stack(source=source)
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\templates\module1\portfolio.html", line 1, in top-level template code
+    {% extends "module3/layout.html" %}
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\templates\module3\layout.html", line 1, in top-level template code
+    {% extends "base.html" %}
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\templates\base.html", line 27, in top-level template code
+    {% block page_shell %}
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\templates\base.html", line 28, in block 'page_shell'
+    <main>{% block body %}{% endblock %}</main>
+    ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\templates\module1\portfolio.html", line 6, in block 'body'
+    {% include "module1/_tabs.html" %}
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\OneDrive - Universiti Teknikal Malaysia Melaka\workshop2\Code\templates\module1\_tabs.html", line 3, in top-level template code
+    <a class="btn {{ 'gray' if active != 'cv' }}" href="{{ url_for('module1.cv') }}">CV intelligence</a>
+    ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 1121, in url_for
+    return self.handle_url_build_error(error, endpoint, values)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 1110, in url_for
+    rv = url_adapter.build(  # type: ignore[union-attr]
+    
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\werkzeug\routing\map.py", line 901, in build
+    raise BuildError(endpoint, values, method, self)
+werkzeug.routing.exceptions.BuildError: Could not build url for endpoint 'module1.cv'. Did you mean 'module1.cv_page' instead?
+127.0.0.1 - - [29/Nov/2026 09:52:48] "GET /module3/dashboard HTTP/1.1" 404 -
+127.0.0.1 - - [29/Nov/2026 09:52:51] "GET /portfolio/75 HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 09:52:51] "GET /student/profile HTTP/1.1" 302 -
+127.0.0.1 - - [29/Nov/2026 09:52:51] "GET /login HTTP/1.1" 200 -
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\MODULE1.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+127.0.0.1 - - [29/Nov/2026 09:53:14] "GET /student/profile HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 09:53:17] "GET /student/cv HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 09:53:22] "GET /student/portfolio HTTP/1.1" 200 -
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights:  45%|████▍     | 89/199 [00:00<00:00, 870.45it/s]Loading weights: 100%|██████████| 199/199 [00:00<00:00, 1341.52it/s]
 Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
-127.0.0.1 - - [29/Nov/2026 00:03:16] "GET /admin/students/74 HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:03:23] "GET /admin/students/74 HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:03:23] "GET /admin/students/74 HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:03:27] "GET /admin/students/83 HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:03:37] "GET /admin/students HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:03:37] "GET /admin/accounts HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:03:37] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:03:37] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:03:37] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:03:37] "GET /admin/students HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:03:46] "GET /admin/students HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:03:46] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:03:46] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:03:46] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:03:57] "GET /admin/students/74 HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:03:57] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:03:57] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:03:57] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:06:30] "GET /admin/students HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:06:30] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:06:30] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:06:30] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:06:45] "GET /admin/students/79 HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:06:49] "GET /admin/students/79 HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:06:49] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:06:49] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:06:49] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:08:13] "POST /admin/students/79/facts HTTP/1.1" 302 -
-127.0.0.1 - - [29/Nov/2026 00:08:20] "GET /admin/students/79 HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:08:20] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:08:20] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:08:20] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:10:06] "POST /logout HTTP/1.1" 302 -
-127.0.0.1 - - [29/Nov/2026 00:10:06] "GET /login HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:10:07] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:10:07] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:10:07] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:10:07] "GET /static/img/login-bg.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:14:59] "GET /employer/ HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:15:00] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:15:00] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:15:00] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:15:00] "GET /static/uploads/logos/company_1_1795881639.jpg HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:15:00] "GET /static/img/employer-banner.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:15:34] "GET /admin/ HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:15:34] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:15:34] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:15:34] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:15:34] "GET /static/img/admin-banner.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:15:49] "GET /analytics/admin HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:15:49] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:15:49] "GET /static/analytics.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:15:49] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:15:49] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:16:08] "GET /analytics/employer HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:16:09] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:16:09] "GET /static/analytics.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:16:09] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:16:09] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:16:09] "GET /static/uploads/logos/company_1_1795881639.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:16:17] "GET /employer/settings HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:16:18] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:16:18] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:16:18] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:16:18] "GET /static/uploads/logos/company_1_1795881639.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:16:32] "GET /employer/applicants HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:16:32] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:16:32] "GET /static/explain.css HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:16:32] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:16:32] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:16:32] "GET /static/uploads/logos/company_1_1795881639.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:16:46] "GET /employer/vacancies/new HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:16:46] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:16:46] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:16:46] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:16:46] "GET /static/uploads/logos/company_1_1795881639.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:17:12] "GET /admin/accounts HTTP/1.1" 403 -
-127.0.0.1 - - [29/Nov/2026 00:17:18] "GET /admin/accounts HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:17:18] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:17:18] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:17:18] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:17:25] "GET /admin/companies HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:17:25] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:17:25] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:17:25] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:17:33] "GET /admin/students HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:17:33] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:17:33] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:17:33] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:17:57] "GET /admin/students HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:17:57] "GET /static/style.css HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:17:57] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:17:57] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:02] "GET /admin/committee HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:18:03] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:03] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:03] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:07] "GET /admin/settings HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:18:07] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:07] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:07] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:16] "GET /committee/ HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:18:16] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:16] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:16] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:16] "GET /static/img/committee-banner.jpg HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:18:21] "GET /committee/settings HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:18:21] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:21] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:21] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:26] "GET /committee/ HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:18:26] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:26] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:26] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:33] "GET /committee/students/78 HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:18:33] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:33] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:33] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:42] "GET /employer/applicants HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:18:42] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:42] "GET /static/explain.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:42] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:42] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:42] "GET /static/uploads/logos/company_1_1795881639.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:54] "GET /employer/applications/140 HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:18:54] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:54] "GET /static/explain.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:54] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:54] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:18:54] "GET /static/uploads/logos/company_1_1795881639.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:19:23] "GET /employer/applications/140 HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:19:23] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:19:23] "GET /static/explain.css HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:19:23] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:19:23] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:19:23] "GET /static/uploads/logos/company_1_1795881639.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:19:33] "GET /employer/applications/140/cv HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:19:41] "GET /employer/applications/140/interview HTTP/1.1" 400 -
-127.0.0.1 - - [29/Nov/2026 00:19:54] "GET /employer/vacancies/2/applicants HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:19:54] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:19:54] "GET /static/explain.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:19:54] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:19:54] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:19:54] "GET /static/uploads/logos/company_1_1795881639.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:00] "GET /employer/applications/135/interview HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:20:00] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:00] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:00] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:00] "GET /static/uploads/logos/company_1_1795881639.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:04] "GET /employer/applications/135/offer HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:20:04] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:04] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:04] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:04] "GET /static/uploads/logos/company_1_1795881639.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:10] "GET /employer/profile HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:20:10] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:10] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:10] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:10] "GET /static/uploads/logos/company_1_1795881639.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:18] "GET /admin/accounts/new HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:20:18] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:18] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:18] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:24] "GET /admin/accounts/import HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:20:24] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:24] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:24] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:28] "GET /admin/profile HTTP/1.1" 302 -
-127.0.0.1 - - [29/Nov/2026 00:20:29] "GET /profile HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:20:29] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:29] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:29] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:40] "GET /analytics/committee HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:20:40] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:40] "GET /static/analytics.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:40] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:40] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:45] "GET /committee/settings/profile HTTP/1.1" 404 -
-127.0.0.1 - - [29/Nov/2026 00:20:56] "GET /employer/vacancies/2/edit HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:20:56] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:56] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:56] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:20:56] "GET /static/uploads/logos/company_1_1795881639.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:21:50] "GET /employer/ HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:21:50] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:21:50] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:21:50] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:21:50] "GET /static/uploads/logos/company_1_1795881639.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:21:50] "GET /static/img/employer-banner.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:23:05] "GET /employer/ HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:23:05] "GET /static/style.css HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:23:05] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:23:05] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:23:05] "GET /static/uploads/logos/company_1_1795881639.jpg HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:34:58] "POST /login HTTP/1.1" 302 -
-127.0.0.1 - - [29/Nov/2026 00:34:59] "GET /admin/ HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:34:59] "GET /static/style.css HTTP/1.1" 200 -
-127.0.0.1 - - [29/Nov/2026 00:34:59] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:34:59] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
-127.0.0.1 - - [29/Nov/2026 00:34:59] "GET /static/img/admin-banner.jpg HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 09:54:22] "GET /module3/ HTTP/1.1" 200 -
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\_tmp_module1_test.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\MODULE1.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\MODULE1.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+127.0.0.1 - - [29/Nov/2026 10:00:22] "GET /student/profile HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 10:00:24] "GET /student/cv HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 10:00:28] "GET /student/portfolio HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 10:00:30] "GET /portfolio/75 HTTP/1.1" 200 -
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights:  59%|█████▉    | 117/199 [00:00<00:00, 1135.68it/s]Loading weights: 100%|██████████| 199/199 [00:00<00:00, 1488.08it/s]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+127.0.0.1 - - [29/Nov/2026 10:00:53] "GET /module3/ HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 10:01:46] "GET /student/profile HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 10:01:49] "GET /student/profile HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 10:01:50] "GET /student/profile HTTP/1.1" 403 -
+127.0.0.1 - - [29/Nov/2026 10:01:52] "GET /portfolio/88 HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 10:01:52] "GET /portfolio/999999 HTTP/1.1" 404 -
+127.0.0.1 - - [29/Nov/2026 10:01:53] "GET /login HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 10:01:56] "GET /login HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 10:01:57] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 10:01:57] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 10:01:57] "GET /static/style.css HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 10:01:57] "GET /static/img/login-bg.jpg HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 10:03:09] "GET /student/profile HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 10:03:13] "GET /student/cv HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 10:03:17] "GET /student/portfolio HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 10:03:19] "GET /portfolio/88 HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 10:03:26] "GET /student/profile HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 10:03:26] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 10:03:26] "GET /static/style.css HTTP/1.1" 304 -
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\cvtext.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\MODULE2.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\admin.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\MODULE1.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\profiles.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\_tmp_flow.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\_tmp_flow.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\_tmp_flow.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\admin.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\admin.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\MODULE2.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\_tmp_flow.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\_tmp_consistency.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+127.0.0.1 - - [29/Nov/2026 11:24:18] "GET /login HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 11:24:19] "GET /student/profile HTTP/1.1" 302 -
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\_tmp_state.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+127.0.0.1 - - [29/Nov/2026 11:26:24] "GET /login HTTP/1.1" 200 -
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\_tmp_audit.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\_tmp_audit.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\MODULE2.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\admin.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\MODULE2.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\_tmp_withdraw.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\_tmp_final.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+127.0.0.1 - - [29/Nov/2026 14:44:05] "GET /login HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 14:44:05] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:44:05] "GET /static/style.css HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 14:44:05] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:44:05] "GET /static/img/login-bg.jpg HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:44:20] "GET /student/profile HTTP/1.1" 302 -
+127.0.0.1 - - [29/Nov/2026 14:44:20] "GET /login HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 14:44:20] "GET /static/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:44:20] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:44:20] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:44:20] "GET /static/img/login-bg.jpg HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:44:28] "GET /student/profile HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 14:44:28] "GET /static/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:44:28] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:45:17] "POST /login HTTP/1.1" 302 -
+127.0.0.1 - - [29/Nov/2026 14:45:18] "GET /admin/ HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 14:45:18] "GET /static/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:45:18] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:45:19] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:45:19] "GET /static/img/admin-banner.jpg HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:45:24] "GET /admin/accounts HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 14:45:24] "GET /static/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:45:24] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:45:24] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:45:27] "GET /admin/accounts/new HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 14:45:27] "GET /static/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:45:27] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:45:27] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:46:10] "POST /admin/accounts/new HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 14:46:11] "GET /static/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:46:11] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:46:11] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:46:14] "POST /logout HTTP/1.1" 302 -
+127.0.0.1 - - [29/Nov/2026 14:46:14] "GET /login HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 14:46:14] "GET /static/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:46:14] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:46:14] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:46:14] "GET /static/img/login-bg.jpg HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:46:35] "POST /login HTTP/1.1" 302 -
+127.0.0.1 - - [29/Nov/2026 14:46:35] "GET /change-password HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 14:46:35] "GET /static/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:46:35] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:47:03] "POST /change-password HTTP/1.1" 302 -
+127.0.0.1 - - [29/Nov/2026 14:47:27] "POST /change-password HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 14:47:27] "GET /static/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:47:27] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:47:32] "GET /change-password HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 14:47:34] "GET /login HTTP/1.1" 200 -
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights:  17%|█▋        | 34/199 [00:00<00:00, 339.42it/s]Loading weights: 100%|██████████| 199/199 [00:00<00:00, 1027.86it/s]
+127.0.0.1 - - [29/Nov/2026 14:47:38] "POST /login HTTP/1.1" 302 -
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+127.0.0.1 - - [29/Nov/2026 14:47:46] "GET /module3/ HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 14:47:47] "GET /module3/ HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 14:47:48] "GET /static/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:47:48] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:47:48] "GET /favicon.ico HTTP/1.1" 404 -
+127.0.0.1 - - [29/Nov/2026 14:47:59] "GET /module3/vacancies HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 14:47:59] "GET /static/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:47:59] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:48:13] "GET /module3/vacancies/4 HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 14:48:13] "GET /static/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 14:48:13] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\_tmp_debug.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\_tmp_crawl.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+127.0.0.1 - - [29/Nov/2026 14:53:12] "GET /login HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 14:55:26] "GET /login HTTP/1.1" 200 -

@@ -1,0 +1,114 @@
+<div class="portfolio-head">
+  <span class="avatar-lg initial">{{ (p.person.full_name or 'S')[:1]|upper }}</span>
+  <div>
+    <h1>{{ p.person.full_name }}</h1>
+    <p class="muted">
+      {{ p.person.programme or 'Programme not set' }}
+      {% if p.person.cgpa is not none %}&middot; CGPA {{ '%.2f'|format(p.person.cgpa) }}{% endif %}
+      {% if p.person.matric_no %}&middot; {{ p.person.matric_no }}{% endif %}
+    </p>
+    {% if p.person.headline %}<p style="margin:.2rem 0 0">{{ p.person.headline }}</p>{% endif %}
+  </div>
+</div>
+
+{% if p.person.bio %}<p>{{ p.person.bio }}</p>{% endif %}
+
+<p class="muted">
+  {% if p.person.location %}{{ p.person.location }}{% endif %}
+  {% if p.person.location and p.person.email %} &middot; {% endif %}
+  {% if p.person.email %}{{ p.person.email }}{% endif %}
+</p>
+
+<div class="panels">
+  <section class="panel">
+    <h2>Skills</h2>
+    {% if p.skills %}
+    <div class="chips">
+      {% for skill in p.skills %}
+      <span class="chip">{{ skill.skill_name }} &middot; {{ levels.get(skill.proficiency, skill.proficiency) }}</span>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty">No skills confirmed yet.</p>
+    {% endif %}
+
+    {% if p.person.pref_location or p.person.pref_industry or p.person.pref_duration_months or p.person.min_allowance %}
+    <h3>Looking for</h3>
+    <ul class="list">
+      {% if p.person.pref_location %}<li><span class="muted">Location</span><b>{{ p.person.pref_location }}</b></li>{% endif %}
+      {% if p.person.pref_industry %}<li><span class="muted">Industry</span><b>{{ p.person.pref_industry }}</b></li>{% endif %}
+      {% if p.person.pref_duration_months %}<li><span class="muted">Duration</span><b>{{ p.person.pref_duration_months }} months</b></li>{% endif %}
+      {% if p.person.min_allowance %}<li><span class="muted">Minimum allowance</span><b>RM {{ '%.2f'|format(p.person.min_allowance) }}</b></li>{% endif %}
+    </ul>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <h2>Education</h2>
+    {% for item in p.education %}
+    <div class="entry">
+      <h3>{{ item.institution or item.qualification }}</h3>
+      <p class="muted" style="margin:0">
+        {{ item.qualification or '' }}
+        {% if item.field_of_study %}{{ ' / ' if item.qualification }}{{ item.field_of_study }}{% endif %}
+        {% if item.start_date %}&middot; {{ item.start_date.strftime('%b %Y') }}{% endif %}
+        {% if item.end_date %}&ndash; {{ item.end_date.strftime('%b %Y') }}{% endif %}
+      </p>
+      {% if item.description %}<p class="muted">{{ item.description }}</p>{% endif %}
+    </div>
+    {% else %}
+    <p class="empty">No education confirmed yet.</p>
+    {% endfor %}
+  </section>
+</div>
+
+<section class="section">
+  <h2>Work experience</h2>
+  {% for item in p.experience %}
+  <div class="entry">
+    <h3>{{ item.title }}</h3>
+    <p class="muted" style="margin:0">
+      {{ item.organisation or '' }}
+      {% if item.start_date %}&middot; {{ item.start_date.strftime('%b %Y') }}{% endif %}
+      {% if item.end_date %}&ndash; {{ item.end_date.strftime('%b %Y') }}{% endif %}
+    </p>
+    {% if item.description %}<p class="muted">{{ item.description }}</p>{% endif %}
+  </div>
+  {% else %}
+  <p class="empty">No work experience confirmed yet.</p>
+  {% endfor %}
+</section>
+
+<div class="panels">
+  <section class="panel">
+    <h2>Projects</h2>
+    {% for item in p.projects %}
+    <div class="entry">
+      <h3>{{ item.project_name }}</h3>
+      <p class="muted" style="margin:0">
+        {{ item.role or '' }}
+        {% if item.technologies %}{% if item.role %}&middot; {% endif %}{{ item.technologies }}{% endif %}
+      </p>
+      {% if item.description %}<p class="muted">{{ item.description }}</p>{% endif %}
+      {% if item.project_url %}<p><a href="{{ item.project_url }}" target="_blank" rel="noopener">Project link</a></p>{% endif %}
+    </div>
+    {% else %}
+    <p class="empty">No projects confirmed yet.</p>
+    {% endfor %}
+  </section>
+
+  <section class="panel">
+    <h2>Certifications</h2>
+    {% for item in p.certifications %}
+    <div class="entry">
+      <h3>{{ item.certification_name }}</h3>
+      <p class="muted" style="margin:0">
+        {{ item.issuing_organisation or '' }}
+        {% if item.issue_date %}&middot; {{ item.issue_date.strftime('%b %Y') }}{% endif %}
+      </p>
+    </div>
+    {% else %}
+    <p class="empty">No certifications confirmed yet.</p>
+    {% endfor %}
+  </section>
+</div>

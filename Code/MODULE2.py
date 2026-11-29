@@ -1,7 +1,7 @@
 import calendar
 import os
 import time
-from datetime import date
+from datetime import date, datetime
 from functools import wraps
 
 from flask import (
@@ -742,6 +742,7 @@ def edit_vacancy(vacancy_id):
         FROM vacancy
         WHERE vacancy_id=%s
           AND company_id=%s
+          AND deleted_at IS NULL
         """,
         (vacancy_id, g.company["company_id"]),
         one=True
@@ -904,6 +905,7 @@ def vacancy_status(vacancy_id):
             END
         WHERE vacancy_id=%s
           AND company_id=%s
+          AND deleted_at IS NULL
         RETURNING vacancy_id
         """,
         (
@@ -959,6 +961,56 @@ def withdraw_vacancy(vacancy_id, user_id, message):
 
         if cur.rowcount == 0:
             return False
+
+        # Applicants still in the pipeline cannot progress any more: close the
+        # application, keep the history, and cancel interviews already booked.
+        cur.execute(
+            """
+            INSERT INTO application_status_log
+                (application_id, old_status, new_status, changed_by)
+            SELECT application_id, status::text, 'closed', %s
+            FROM application
+            WHERE vacancy_id=%s
+              AND status IN ('applied', 'shortlisted', 'interview', 'offered')
+            """,
+            (user_id, vacancy_id)
+        )
+
+        cur.execute(
+            """
+            UPDATE application
+            SET status='closed', updated_at=now()
+            WHERE vacancy_id=%s
+              AND status IN ('applied', 'shortlisted', 'interview', 'offered')
+            """,
+            (vacancy_id,)
+        )
+
+        cur.execute(
+            """
+            UPDATE interview
+            SET interview_status='cancelled'
+            WHERE interview_status='scheduled'
+              AND application_id IN (
+                  SELECT application_id FROM application WHERE vacancy_id=%s
+              )
+            """,
+            (vacancy_id,)
+        )
+
+        # A pending offer on a closed application can no longer be answered.
+        cur.execute(
+            """
+            UPDATE offer o
+            SET offer_status='expired', responded_at=now()
+            FROM application a
+            WHERE o.application_id = a.application_id
+              AND a.vacancy_id=%s
+              AND a.status='closed'
+              AND o.offer_status='pending'
+            """,
+            (vacancy_id,)
+        )
 
         notify_applicants_of_removal(cur, vacancy_id, message)
         return True
@@ -1462,6 +1514,22 @@ def schedule_interview(application_id):
                 error="Choose a date, a time and an interview mode.",
             ), 400
 
+        try:
+            when_dt = datetime.fromisoformat(scheduled_at)
+        except ValueError:
+            return page(
+                "interview_form.html",
+                a=a,
+                error="Enter a valid interview date and time.",
+            ), 400
+
+        if mode not in ("online", "onsite"):
+            return page(
+                "interview_form.html",
+                a=a,
+                error="Choose either an online or an on-site interview.",
+            ), 400
+
         when = scheduled_at.replace("T", " ")
 
         def save(cur):
@@ -1478,7 +1546,7 @@ def schedule_interview(application_id):
                 """,
                 (
                     application_id,
-                    scheduled_at,
+                    when_dt.strftime("%Y-%m-%d %H:%M"),
                     mode,
                     f.get("venue_or_link") or "",
                     f.get("notes") or None
@@ -1551,6 +1619,47 @@ def make_offer(application_id):
                 error="Fill in the start date, the end date and the expiry date.",
             ), 400
 
+        try:
+            start_date = date.fromisoformat(f["start_date"].strip())
+            end_date = date.fromisoformat(f["end_date"].strip())
+            expiry_date = date.fromisoformat(f["expiry_date"].strip())
+        except ValueError:
+            return page(
+                "offer_form.html",
+                a=a,
+                error="Enter valid dates for the start, end and expiry.",
+            ), 400
+
+        allowance_raw = (f.get("allowance") or "").strip().replace(",", "")
+        allowance = None
+
+        if allowance_raw:
+            try:
+                allowance = float(allowance_raw)
+            except ValueError:
+                allowance = None
+
+            if allowance is None or allowance < 0:
+                return page(
+                    "offer_form.html",
+                    a=a,
+                    error="The allowance must be a positive number, or left empty.",
+                ), 400
+
+        if end_date < start_date:
+            return page(
+                "offer_form.html",
+                a=a,
+                error="The end date cannot be before the start date.",
+            ), 400
+
+        if expiry_date < date.today():
+            return page(
+                "offer_form.html",
+                a=a,
+                error="The offer expiry date cannot be in the past.",
+            ), 400
+
         def save(cur):
             cur.execute(
                 """
@@ -1565,10 +1674,10 @@ def make_offer(application_id):
                 """,
                 (
                     application_id,
-                    f["start_date"],
-                    f["end_date"],
-                    f["allowance"] or None,
-                    f["expiry_date"]
+                    start_date,
+                    end_date,
+                    allowance,
+                    expiry_date
                 )
             )
 

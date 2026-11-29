@@ -3,7 +3,7 @@
 The employer's "why this applicant matches" page quotes the applicant's own
 resume, so the text of the file has to be stored. PDFs are read with
 ``pdftotext`` when it is installed, DOCX files are read with the standard
-library. When neither is possible the CV keeps ``parse_status='unavailable'``
+library. When neither is possible the CV keeps ``parse_status='failed'``
 and the page says so instead of inventing evidence.
 
 The extracted text is written to ``student_cv.parsed_text``, a column that
@@ -83,7 +83,7 @@ def extract(path):
 def parse_and_store(cv_id, path):
     """Extract one CV and save its text. Returns the text, or None."""
     text = extract(path)
-    status = "parsed" if text else "unavailable"
+    status = "parsed" if text else "failed"
     with connection() as conn, conn.cursor() as cur:
         cur.execute(
             "UPDATE student_cv SET parsed_text=%s, parse_status=%s WHERE cv_id=%s",

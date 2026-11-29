@@ -1,189 +1,1314 @@
-import streamlit as st
-from pathlib import Path
+"""Module 1 - Student Profile & CV Intelligence.
 
-st.set_page_config(
-    page_title="LI-Match AI | Student Portal",
-    page_icon="🎓",
-    layout="wide",
-    initial_sidebar_state="collapsed"
+The student half of LI-Match AI: the structured profile that the matching
+engine scores, the CV that fills it in, and the shareable portfolio built from
+it.
+
+Everything is stored in the shared database (student, student_skill,
+student_education, student_experience, student_project, student_certification,
+li_preference, student_cv, cv_extraction), so a profile entered on one computer
+is the same one an employer or coordinator sees. Sign-in is the site's single
+login page; these pages render inside the student workspace and use the same
+design tokens as the rest of the system.
+
+CV text is read with cvtext.py, which already handles PDF and DOCX without any
+extra packages. The extraction below turns that text into the same dictionary
+of fields the profile form edits, so nothing is invented: a field that cannot
+be found stays empty for the student to complete.
+"""
+
+import json
+import os
+import re
+from datetime import date, datetime
+from functools import wraps
+
+from flask import (Blueprint, abort, flash, g, redirect, render_template,
+                   request, send_file, session, url_for)
+from psycopg2 import IntegrityError
+from psycopg2.extras import Json
+
+import cvtext
+import options
+from db import connection, query
+from profiles import forget_person, person
+from uploads import cv_full_path, store_cv
+
+bp = Blueprint("module1", __name__)
+
+PROFICIENCIES = {"basic": "Basic", "inter": "Intermediate", "adv": "Advanced"}
+PROFILE_STATUS = {
+    "incomplete": "Incomplete",
+    "pending_confirmation": "Waiting for confirmation",
+    "confirmed": "Confirmed",
+}
+
+# Every editable list on the profile page, with the table behind it.
+ENTRY_SPECS = {
+    "education": {
+        "table": "student_education",
+        "key": "education_id",
+        "label": "Education",
+        "fields": ("institution", "qualification", "field_of_study",
+                   "start_date", "end_date", "description"),
+        "required": "institution",
+        "dates": ("start_date", "end_date"),
+        "prefix": "edu_",
+    },
+    "experience": {
+        "table": "student_experience",
+        "key": "experience_id",
+        "label": "Work experience",
+        "fields": ("title", "organisation", "start_date", "end_date",
+                   "description"),
+        "required": "title",
+        "dates": ("start_date", "end_date"),
+        "prefix": "exp_",
+    },
+    "projects": {
+        "table": "student_project",
+        "key": "project_id",
+        "label": "Project",
+        "fields": ("project_name", "role", "technologies", "project_url",
+                   "description"),
+        "required": "project_name",
+        "dates": (),
+        "prefix": "proj_",
+    },
+    "certifications": {
+        "table": "student_certification",
+        "key": "certification_id",
+        "label": "Certification",
+        "fields": ("certification_name", "issuing_organisation", "issue_date",
+                   "credential_id", "credential_url", "description"),
+        "required": "certification_name",
+        "dates": ("issue_date",),
+        "prefix": "cert_",
+    },
+}
+
+# A CV often says "Git" or "NLP" where the taxonomy says "Git & GitHub" or
+# "Natural Language Processing", so each of those skills also answers to the
+# short form. Tokens shorter than three letters are left out on purpose: they
+# match too much ordinary prose.
+SKILL_ALIASES = {
+    10: ("git", "github"),
+    24: ("html", "css", "html5", "css3"),
+    27: ("nodejs", "node.js"),
+    34: ("excel", "microsoft excel", "ms excel"),
+    36: ("statistics", "statistical analysis"),
+    41: ("nlp",),
+    70: ("microsoft office", "ms office", "powerpoint"),
+    76: ("html", "html5"),
+    77: ("css", "css3"),
+    84: ("nlp",),
+    87: ("github",),
+}
+
+# The seed skill list keeps a few near-duplicates ("HTML" next to "HTML &
+# CSS"); a CV that matches the pair should not also produce the single ones.
+SKIP_IF_FOUND = {76: (24,), 77: (24,), 87: (10,), 84: (41,)}
+
+PROGRAMME_HINTS = (
+    ("Artificial Intelligence", r"artificial intelligence"),
+    ("Data Science", r"data science|data analytics"),
+    ("Cyber Security", r"cyber\s?security|information security"),
+    ("Computer Networking", r"computer networking|networking"),
+    ("Multimedia / Interactive Media", r"multimedia|interactive media"),
+    ("Database Management", r"database management"),
+    ("Information Systems", r"information systems?"),
+    ("Software Engineering", r"software engineering"),
+    ("Computer Science", r"computer science|computer sciences"),
 )
 
-# ---------- Brand styling ----------
-GOLD = "#D5A34F"
-BLACK = "#171719"
-WHITE = "#FFFFFF"
-BG = "#F6F6F6"
+SECTION_HEADINGS = {
+    "education": {
+        "education", "educational background", "academic background",
+        "academic qualification", "qualifications", "education background",
+        "academic qualifications",
+    },
+    "experience": {
+        "experience", "work experience", "working experience", "internship",
+        "internships", "employment history", "professional experience",
+        "work history", "industrial training",
+    },
+    "projects": {
+        "projects", "project", "academic projects", "personal projects",
+        "university projects", "selected projects",
+    },
+    "certifications": {
+        "certifications", "certification", "certificates", "licenses",
+        "professional certifications", "courses and certifications",
+    },
+}
 
-st.markdown("""
-<style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+OTHER_STOPS = {
+    "skills", "technical skills", "soft skills", "languages", "references",
+    "interests", "achievements", "awards", "co-curricular", "activities",
+    "summary", "profile", "professional summary", "career objective",
+    "objective", "relevant knowledge", "publications", "volunteer",
+    "volunteering", "additional information", "personal details",
+    "personal information", "contact", "contact details",
+}
 
-    html, body, [class*="css"] {
-        font-family: 'Inter', sans-serif;
-    }
-    .stApp { background: #F6F6F6; color: #171719; }
-    [data-testid="stHeader"] { background: rgba(0,0,0,0); }
-    .block-container { padding-top: 1.5rem; padding-bottom: 3rem; max-width: 1200px; }
-    .brand-card {
-        background: #FFFFFF; border: 1px solid #EAEAEA; border-radius: 20px;
-        padding: 28px; box-shadow: 0 8px 28px rgba(0,0,0,.045);
-    }
-    .hero {
-        background: #171719; color: white; border-radius: 22px; padding: 34px;
-        position: relative; overflow: hidden;
-    }
-    .hero h1 { color: white; font-size: 2.15rem; line-height: 1.2; margin: 0 0 10px 0; }
-    .hero p { color: #E5E5E5; margin: 0; font-size: 1rem; }
-    .gold { color: #D5A34F; }
-    .eyebrow { color: #B7832F; font-weight: 800; letter-spacing: .12em; font-size: .75rem; }
-    .section-title { font-size: 1.35rem; font-weight: 800; color: #171719; margin-bottom: .25rem; }
-    .muted { color: #777777; font-size: .92rem; }
-    div.stButton > button {
-        background: #D5A34F; color: #171719; border: 0; border-radius: 10px;
-        font-weight: 800; min-height: 44px; padding: 0 22px;
-    }
-    div.stButton > button:hover { background: #C4913C; color: #171719; border: 0; }
-    .stTextInput input, .stSelectbox div[data-baseweb="select"], .stTextArea textarea {
-        border-radius: 10px !important;
-    }
-    .metric-card {
-        background: white; border: 1px solid #ECECEC; border-radius: 16px; padding: 18px;
-    }
-    .metric-label { color: #777; font-size: .85rem; }
-    .metric-value { font-size: 1.65rem; font-weight: 800; color: #171719; }
-    .tag {
-        display: inline-block; padding: 6px 10px; border-radius: 20px;
-        background: #F8EEDC; color: #8A5A12; font-size: .78rem; font-weight: 700; margin: 3px;
-    }
-    #MainMenu, footer { visibility: hidden; }
-</style>
-""", unsafe_allow_html=True)
+DATE_RE = re.compile(
+    r"(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*)?"
+    r"((?:19|20)\d{2})",
+    re.IGNORECASE,
+)
+MONTHS = {
+    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
+    "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
+}
 
-logo_file = Path(__file__).parent / "assets" / "li_match_ai_logo.jpeg"
+INSTITUTION_RE = re.compile(
+    r"universiti|university|college|polytechnic|institute|academy|sekolah",
+    re.IGNORECASE,
+)
+QUALIFICATION_RE = re.compile(
+    r"bachelor|degree|diploma|foundation|matriculation|\bspm\b|\bstpm\b|"
+    r"master|doctor|phd",
+    re.IGNORECASE,
+)
 
-def show_brand():
-    left, right = st.columns([1, 5], vertical_alignment="center")
-    with left:
-        if logo_file.exists():
-            st.image(str(logo_file), width=155)
+MAX_TEXT = 1200
+MAX_ROW = 200
+
+
+# ===================================================================
+#  Small helpers
+# ===================================================================
+def as_date(value):
+    """A form date (YYYY-MM-DD) as a date, or None."""
+    try:
+        return datetime.strptime((value or "").strip(), "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+
+def as_cgpa(value):
+    """A CGPA from the form, or None when it is empty or out of range."""
+    try:
+        number = float((value or "").strip())
+    except ValueError:
+        return None
+    return round(number, 2) if 0 <= number <= 4 else None
+
+
+def as_money(value):
+    try:
+        number = float((value or "").strip())
+    except ValueError:
+        return None
+    return round(number, 2) if number >= 0 else None
+
+
+def text(value, limit=MAX_ROW):
+    """Trimmed form text, cut to a sensible length."""
+    return (value or "").strip()[:limit]
+
+
+def profile_values(student, preference):
+    """The profile form filled from the database."""
+    row = student["row"]
+    pref = preference or {}
+
+    def number(value):
+        return "" if value is None else "%.2f" % float(value)
+
+    return {
+        "full_name": row["full_name"] or "",
+        "matric_no": row["matric_no"] or "",
+        "programme": row["programme"] or "",
+        "cgpa": number(row["cgpa"]),
+        "phone": row["phone"] or "",
+        "pref_location": pref.get("pref_location") or "",
+        "pref_industry": pref.get("pref_industry") or "",
+        "pref_duration_months": pref.get("pref_duration_months") or "",
+        "min_allowance": number(pref.get("min_allowance")),
+    }
+
+
+def skill_taxonomy():
+    """The skill dictionary grouped the way the forms show it."""
+    rows = query("SELECT skill_id, skill_name, category FROM skill "
+                 "ORDER BY skill_name")
+    groups = {}
+    for row in rows:
+        groups.setdefault(row["category"], []).append(row)
+
+    ordered = []
+    for code in options.SKILL_CATEGORIES:
+        if code in groups:
+            ordered.append((options.SKILL_CATEGORIES[code], groups.pop(code)))
+    for code in sorted(groups):
+        ordered.append((code, groups[code]))
+    return ordered
+
+
+def skill_maps():
+    """skill_id -> name, and lower-case name -> skill_id."""
+    rows = query("SELECT skill_id, skill_name FROM skill")
+    return {r["skill_id"]: r["skill_name"] for r in rows}, {
+        r["skill_name"].strip().lower(): r["skill_id"] for r in rows
+    }
+
+
+def load_student(student_id):
+    """One student and everything Module 1 edits about them."""
+    row = query("SELECT * FROM student WHERE student_id=%s",
+                (student_id,), one=True)
+    if not row:
+        return None
+
+    return {
+        "row": row,
+        "education": query(
+            "SELECT * FROM student_education WHERE student_id=%s "
+            "ORDER BY (start_date IS NULL), start_date DESC, education_id",
+            (student_id,),
+        ),
+        "experience": query(
+            "SELECT * FROM student_experience WHERE student_id=%s "
+            "ORDER BY (start_date IS NULL), start_date DESC, experience_id",
+            (student_id,),
+        ),
+        "projects": query(
+            "SELECT * FROM student_project WHERE student_id=%s "
+            "ORDER BY project_id",
+            (student_id,),
+        ),
+        "certifications": query(
+            "SELECT * FROM student_certification WHERE student_id=%s "
+            "ORDER BY (issue_date IS NULL), issue_date DESC, certification_id",
+            (student_id,),
+        ),
+        "skills": query(
+            "SELECT ss.skill_id, ss.proficiency, ss.is_confirmed, ss.source, "
+            "       sk.skill_name, sk.category "
+            "FROM student_skill ss JOIN skill sk USING (skill_id) "
+            "WHERE ss.student_id=%s ORDER BY sk.category, sk.skill_name",
+            (student_id,),
+        ),
+        "preference": query(
+            "SELECT * FROM li_preference WHERE student_id=%s",
+            (student_id,), one=True,
+        ),
+        "cvs": query(
+            """
+            SELECT c.cv_id, c.file_path, c.file_type, c.parse_status,
+                   c.is_active, c.uploaded_at, e.review_status
+            FROM student_cv c
+            LEFT JOIN LATERAL (
+                SELECT review_status FROM cv_extraction x
+                WHERE x.cv_id = c.cv_id
+                ORDER BY extraction_id DESC LIMIT 1
+            ) e ON TRUE
+            WHERE c.student_id=%s
+            ORDER BY c.uploaded_at DESC
+            """,
+            (student_id,),
+        ),
+    }
+
+
+def student_required(view):
+    """Signed in through login.py and holding a student record."""
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        me = person(session.get("user_id"))
+
+        if not me:
+            session.clear()
+            return redirect(url_for("login.login"))
+
+        if me["role"] != "student" or not me["student_id"]:
+            abort(403)
+
+        student = load_student(me["student_id"])
+
+        if not student:
+            abort(403)
+
+        g.me = me
+        g.student = student["row"]
+        g.unread = query(
+            "SELECT count(*) AS n FROM notification "
+            "WHERE user_id=%s AND NOT is_read",
+            (me["user_id"],), one=True,
+        )["n"]
+        return view(*args, student=student, **kwargs)
+
+    return wrapper
+
+
+@bp.context_processor
+def inject_student():
+    """The workspace layout shows the signed-in student and the unread badge."""
+    student = getattr(g, "student", None)
+    if not student:
+        return {}
+    return {"student": student, "unread": getattr(g, "unread", 0)}
+
+
+def own_cv(student_id, cv_id):
+    return query(
+        "SELECT * FROM student_cv WHERE cv_id=%s AND student_id=%s",
+        (cv_id, student_id), one=True,
+    )
+
+
+def form_rows(form, prefix, fields):
+    """Repeatable form rows: same name many times, read with getlist()."""
+    columns = {field: form.getlist(prefix + field) for field in fields}
+    count = max((len(values) for values in columns.values()), default=0)
+    rows = []
+
+    for index in range(count):
+        row = {
+            field: text(columns[field][index] if index < len(columns[field]) else "")
+            for field in fields
+        }
+        if any(row.values()):
+            rows.append(row)
+
+    return rows
+
+
+# ===================================================================
+#  Profile
+# ===================================================================
+def profile_page(student, values, error=None, saved=False):
+    return render_template(
+        "module1/profile.html",
+        s=student,
+        v=values,
+        error=error,
+        saved=saved,
+        taxonomy=skill_taxonomy(),
+        chosen={row["skill_id"]: row["proficiency"]
+                for row in student["skills"]},
+        levels=PROFICIENCIES,
+        programmes=options.PROGRAMMES,
+        locations=options.LOCATIONS,
+        industries=options.INDUSTRIES,
+        durations=options.DURATIONS,
+        status_labels=PROFILE_STATUS,
+    )
+
+
+@bp.route("/student/profile", methods=["GET", "POST"])
+@student_required
+def profile(student):
+    row = student["row"]
+    error = None
+
+    if request.method == "POST":
+        form = request.form
+        values = {
+            "full_name": text(form.get("full_name"), 100),
+            "matric_no": text(form.get("matric_no"), 40),
+            "programme": text(form.get("programme"), 80),
+            "cgpa": text(form.get("cgpa"), 10),
+            "phone": text(form.get("phone"), 30),
+            "pref_location": text(form.get("pref_location"), 80),
+            "pref_industry": text(form.get("pref_industry"), 80),
+            "pref_duration_months": text(form.get("pref_duration_months"), 4),
+            "min_allowance": text(form.get("min_allowance"), 12),
+        }
+        cgpa = as_cgpa(values["cgpa"])
+        allowance = as_money(values["min_allowance"])
+        duration = values["pref_duration_months"]
+        duration = int(duration) if duration.isdigit() and int(duration) in options.DURATIONS else None
+
+        if not values["full_name"]:
+            error = "Enter your full name."
+        elif not values["matric_no"]:
+            error = "Enter your matric number."
+        elif values["programme"] and values["programme"] not in options.PROGRAMMES:
+            error = "Choose one of the listed programmes."
+        elif values["cgpa"] and cgpa is None:
+            error = "The CGPA must be a number between 0.00 and 4.00."
+        elif values["min_allowance"] and allowance is None:
+            error = "The minimum allowance must be a number, or left empty."
+        elif values["pref_location"] and values["pref_location"] not in options.LOCATIONS:
+            error = "Choose one of the listed locations."
+        elif values["pref_industry"] and values["pref_industry"] not in options.INDUSTRIES:
+            error = "Choose one of the listed industries."
         else:
-            st.markdown("## LI-Match <span class='gold'>AI</span>", unsafe_allow_html=True)
-    with right:
-        st.markdown("<div style='text-align:right;color:#777;font-size:.85rem;'>STUDENT PORTAL</div>", unsafe_allow_html=True)
+            try:
+                with connection() as conn, conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        UPDATE student
+                        SET full_name=%s, matric_no=%s, programme=%s,
+                            cgpa=%s, phone=%s, portfolio_url=%s
+                        WHERE student_id=%s
+                        """,
+                        (values["full_name"], values["matric_no"],
+                         values["programme"] or None, cgpa,
+                         values["phone"] or None,
+                         url_for("module1.portfolio_public",
+                                 student_id=row["student_id"]),
+                         row["student_id"]),
+                    )
+                    cur.execute(
+                        """
+                        INSERT INTO li_preference
+                            (student_id, pref_location, pref_industry,
+                             pref_duration_months, min_allowance)
+                        VALUES (%s, %s, %s, %s, %s)
+                        ON CONFLICT (student_id) DO UPDATE SET
+                            pref_location=EXCLUDED.pref_location,
+                            pref_industry=EXCLUDED.pref_industry,
+                            pref_duration_months=EXCLUDED.pref_duration_months,
+                            min_allowance=EXCLUDED.min_allowance
+                        """,
+                        (row["student_id"], values["pref_location"] or None,
+                         values["pref_industry"] or None, duration, allowance),
+                    )
+                    # Keep the shared profile card's phone in step with the
+                    # one on the student record.
+                    cur.execute(
+                        """
+                        INSERT INTO user_profile (user_id, phone)
+                        VALUES (%s, %s)
+                        ON CONFLICT (user_id) DO UPDATE SET
+                            phone=EXCLUDED.phone, updated_at=now()
+                        """,
+                        (row["user_id"], values["phone"] or None),
+                    )
+                    # A student who fills in the profile is ready for the
+                    # coordinator to check it; an already confirmed profile is
+                    # left as it is.
+                    cur.execute(
+                        "UPDATE student SET profile_status='pending_confirmation' "
+                        "WHERE student_id=%s AND profile_status='incomplete'",
+                        (row["student_id"],),
+                    )
+            except IntegrityError:
+                error = ("That matric number is already used by another "
+                         "student. Check it and try again.")
+            else:
+                forget_person(g.me["user_id"])
+                flash("Your profile has been saved.", "success")
+                return redirect(url_for("module1.profile", saved=1))
+    else:
+        values = profile_values(student, student["preference"])
 
-def login_page():
-    show_brand()
-    st.write("")
-    left, right = st.columns([1.15, 1], gap="large", vertical_alignment="center")
+    return profile_page(
+        student, values, error=error, saved=request.args.get("saved") == "1"
+    )
 
-    with left:
-        st.markdown("""
-        <div class="hero">
-            <div class="eyebrow">YOUR INDUSTRIAL TRAINING JOURNEY</div>
-            <h1>Find the right place<br>to <span class="gold">grow your future.</span></h1>
-            <p>Manage your student profile, organise your experience and prepare your digital portfolio with LI-Match AI.</p>
-            <div style="margin-top:28px;color:#D5A34F;font-weight:700;">STUDENT PROFILE &amp; CV INTELLIGENCE</div>
-        </div>
-        """, unsafe_allow_html=True)
-        st.write("")
-        st.markdown("<p class='muted'>A smarter way to present your skills, education and potential.</p>", unsafe_allow_html=True)
 
-    with right:
-        st.markdown("<div class='brand-card'>", unsafe_allow_html=True)
-        st.markdown("<div class='eyebrow'>WELCOME BACK</div><div class='section-title'>Sign in to your account</div><div class='muted'>Enter your details to access your student workspace.</div>", unsafe_allow_html=True)
-        st.write("")
-        with st.form("login_form"):
-            email = st.text_input("Student email", placeholder="name@example.com")
-            password = st.text_input("Password", type="password", placeholder="Enter your password")
-            remember = st.checkbox("Remember me")
-            submitted = st.form_submit_button("Sign In", use_container_width=True)
-            if submitted:
-                if email and password:
-                    st.session_state["demo_logged_in"] = True
-                    st.session_state["student_email"] = email
-                    st.success("Demo sign-in successful. No account data is being saved.")
-                    st.rerun()
-                else:
-                    st.error("Please enter both your email and password.")
-        st.markdown("<div style='text-align:center;color:#888;font-size:.85rem;margin:12px 0;'>New to LI-Match AI?</div>", unsafe_allow_html=True)
-        if st.button("Create a student account", use_container_width=True):
-            st.session_state["page"] = "register"
-            st.rerun()
-        st.markdown("</div>", unsafe_allow_html=True)
+@bp.route("/student/profile/skills", methods=["POST"])
+@student_required
+def profile_skills(student):
+    """Replace the student's skill list with the levels just chosen."""
+    valid = {skill_id for _, rows in skill_taxonomy() for skill_id in
+             (r["skill_id"] for r in rows)}
+    chosen = {}
 
-def register_page():
-    show_brand()
-    st.write("")
-    _, center, _ = st.columns([1, 2, 1])
-    with center:
-        st.markdown("<div class='brand-card'>", unsafe_allow_html=True)
-        st.markdown("<div class='eyebrow'>GET STARTED</div><div class='section-title'>Create your student account</div><div class='muted'>Set up your account to begin building your LI profile.</div>", unsafe_allow_html=True)
-        st.write("")
-        with st.form("register_form"):
-            full_name = st.text_input("Full name", placeholder="Enter your full name")
-            student_id = st.text_input("Student ID", placeholder="Enter your student ID")
-            email = st.text_input("Student email", placeholder="name@example.com")
-            programme = st.text_input("Programme", placeholder="e.g. Bachelor of Computer Science")
-            password = st.text_input("Create password", type="password")
-            confirm = st.text_input("Confirm password", type="password")
-            submitted = st.form_submit_button("Create Account", use_container_width=True)
-            if submitted:
-                if not all([full_name, student_id, email, password, confirm]):
-                    st.error("Please complete all fields.")
-                elif password != confirm:
-                    st.error("The passwords do not match.")
-                else:
-                    st.success("Demo registration completed. This information is temporary and is not stored.")
-        if st.button("← Back to Login"):
-            st.session_state["page"] = "login"
-            st.rerun()
-        st.markdown("</div>", unsafe_allow_html=True)
+    for key, level in request.form.items():
+        if key.startswith("skill_") and key[6:].isdigit() and level in PROFICIENCIES:
+            skill_id = int(key[6:])
+            if skill_id in valid:
+                chosen[skill_id] = level
 
-def dashboard_page():
-    show_brand()
-    st.write("")
-    st.markdown("""
-    <div class="hero">
-        <div class="eyebrow">STUDENT WORKSPACE</div>
-        <h1>Welcome to <span class="gold">LI-Match AI</span></h1>
-        <p>Your student profile and CV intelligence workspace.</p>
-    </div>
-    """, unsafe_allow_html=True)
-    st.write("")
-    st.markdown("### Your overview")
-    c1, c2, c3 = st.columns(3)
-    for col, label, value, detail in [
-        (c1, "Profile completion", "25%", "Continue adding your details"),
-        (c2, "CV status", "Not uploaded", "Upload your latest CV"),
-        (c3, "Portfolio", "Not created", "Build your digital portfolio")
-    ]:
-        with col:
-            st.markdown(f"<div class='metric-card'><div class='metric-label'>{label}</div><div class='metric-value'>{value}</div><div class='muted'>{detail}</div></div>", unsafe_allow_html=True)
-    st.write("")
-    st.markdown("### Module 1 quick access")
-    a, b, c = st.columns(3)
-    with a:
-        st.markdown("<div class='brand-card'><b>👤 Student Profile</b><p class='muted'>Manage your education, skills and experience.</p></div>", unsafe_allow_html=True)
-        st.button("Open Profile", key="profile_btn", use_container_width=True)
-    with b:
-        st.markdown("<div class='brand-card'><b>📄 CV Upload</b><p class='muted'>Upload a PDF or DOCX resume.</p></div>", unsafe_allow_html=True)
-        st.button("Upload CV", key="cv_btn", use_container_width=True)
-    with c:
-        st.markdown("<div class='brand-card'><b>🌐 Digital Portfolio</b><p class='muted'>Preview your professional student profile.</p></div>", unsafe_allow_html=True)
-        st.button("View Portfolio", key="portfolio_btn", use_container_width=True)
-    st.caption("Prototype only: buttons and sample figures are UI demonstrations. No database or AI service is connected.")
-    if st.button("Sign out"):
-        st.session_state["demo_logged_in"] = False
-        st.session_state["page"] = "login"
-        st.rerun()
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute("DELETE FROM student_skill WHERE student_id=%s",
+                    (student["row"]["student_id"],))
+        for skill_id, level in chosen.items():
+            cur.execute(
+                """
+                INSERT INTO student_skill
+                    (student_id, skill_id, proficiency, source, is_confirmed)
+                VALUES (%s, %s, %s, 'manual', TRUE)
+                """,
+                (student["row"]["student_id"], skill_id, level),
+            )
 
-if "page" not in st.session_state:
-    st.session_state["page"] = "login"
+    flash("%d skill%s saved." % (len(chosen), "" if len(chosen) == 1 else "s"),
+          "success")
+    return redirect(url_for("module1.profile") + "#skills")
 
-if st.session_state.get("demo_logged_in"):
-    dashboard_page()
-elif st.session_state["page"] == "register":
-    register_page()
-else:
-    login_page()
-#test
+
+@bp.route("/student/profile/<kind>/add", methods=["POST"])
+@student_required
+def add_entry(student, kind):
+    spec = ENTRY_SPECS.get(kind)
+
+    if not spec:
+        abort(404)
+
+    values = {field: text(request.form.get(field)) for field in spec["fields"]}
+    values["description"] = text(request.form.get("description"), MAX_TEXT)
+
+    if not values[spec["required"]]:
+        flash("Add the %s first." % spec["required"].replace("_", " "), "error")
+        return redirect(url_for("module1.profile") + "#" + kind)
+
+    columns = list(spec["fields"])
+    params = [student["row"]["student_id"]]
+
+    for field in columns:
+        params.append(as_date(values[field]) if field in spec["dates"] else
+                      (values[field] or None))
+
+    placeholders = ", ".join(["%s"] * len(columns))
+    names = ", ".join(columns)
+
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO %s (student_id, %s, source, is_confirmed) "
+            "VALUES (%%s, %s, 'manual', TRUE)" % (spec["table"], names, placeholders),
+            params,
+        )
+
+    flash("%s added." % spec["label"], "success")
+    return redirect(url_for("module1.profile") + "#" + kind)
+
+
+@bp.route("/student/profile/<kind>/<int:entry_id>/delete", methods=["POST"])
+@student_required
+def delete_entry(student, kind, entry_id):
+    spec = ENTRY_SPECS.get(kind)
+
+    if not spec:
+        abort(404)
+
+    query(
+        "DELETE FROM %s WHERE %s=%%s AND student_id=%%s"
+        % (spec["table"], spec["key"]),
+        (entry_id, student["row"]["student_id"]),
+    )
+    flash("%s removed." % spec["label"], "success")
+    return redirect(url_for("module1.profile") + "#" + kind)
+
+
+# ===================================================================
+#  CV upload and review
+# ===================================================================
+def json_safe(value):
+    """Dates cannot go straight into a JSONB column; send them as ISO text."""
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {key: json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [json_safe(item) for item in value]
+    return value
+
+
+def store_extraction(cv_id, data):
+    """Save one extraction, so the review page can be reopened later."""
+    query("DELETE FROM cv_extraction WHERE cv_id=%s", (cv_id,))
+    query(
+        """
+        INSERT INTO cv_extraction
+            (cv_id, extracted_name, extracted_cgpa, extracted_skills,
+             extracted_experience, review_status)
+        VALUES (%s, %s, %s, %s, %s, 'pending_review')
+        """,
+        (
+            cv_id,
+            data.get("name") or None,
+            as_cgpa(data.get("cgpa")) if data.get("cgpa") else None,
+            Json(json_safe(data.get("skills") or [])),
+            Json(json_safe({
+                "matric_no": data.get("matric_no") or "",
+                "email": data.get("email") or "",
+                "phone": data.get("phone") or "",
+                "location": data.get("location") or "",
+                "programme": data.get("programme") or "",
+                "education": data.get("education") or [],
+                "experience": data.get("experience") or [],
+                "projects": data.get("projects") or [],
+                "certifications": data.get("certifications") or [],
+            })),
+        ),
+    )
+
+
+def extraction_data(extraction, student, me):
+    """The review form filled from a stored extraction."""
+    blob = extraction["extracted_experience"] or {}
+
+    if isinstance(blob, str):
+        try:
+            blob = json.loads(blob)
+        except ValueError:
+            blob = {}
+
+    # Older rows stored {"items": [...]} for experience only.
+    if blob.get("items") is not None and not blob.get("experience"):
+        blob = {"experience": [{"title": item, "organisation": "",
+                                "start_date": None, "end_date": None,
+                                "description": ""}
+                               for item in blob.get("items") or []]}
+
+    names, ids = skill_maps()
+    skills = []
+    seen = set()
+
+    for item in extraction["extracted_skills"] or []:
+        if isinstance(item, dict):
+            skill_id = item.get("skill_id")
+            name = item.get("name") or ""
+        else:
+            name = str(item)
+            skill_id = ids.get(name.strip().lower())
+        if skill_id and skill_id not in seen:
+            seen.add(skill_id)
+            skills.append({"skill_id": skill_id,
+                           "name": names.get(skill_id, name),
+                           "checked": True})
+
+    def rows(key, fields):
+        return [{field: row.get(field) or "" for field in fields}
+                for row in (blob.get(key) or [])]
+
+    return {
+        "name": extraction["extracted_name"] or student["row"]["full_name"],
+        "matric_no": blob.get("matric_no") or student["row"]["matric_no"] or "",
+        "programme": blob.get("programme") or student["row"]["programme"] or "",
+        "cgpa": ("%.2f" % float(extraction["extracted_cgpa"])
+                 if extraction["extracted_cgpa"] is not None else
+                 ("" if student["row"]["cgpa"] is None
+                  else "%.2f" % float(student["row"]["cgpa"]))),
+        "phone": blob.get("phone") or student["row"]["phone"] or "",
+        "location": blob.get("location") or (me.get("location") or ""),
+        "skills": skills,
+        "education": rows("education", ("institution", "qualification",
+                                        "field_of_study", "start_date",
+                                        "end_date", "description")),
+        "experience": rows("experience", ("title", "organisation",
+                                          "start_date", "end_date",
+                                          "description")),
+        "projects": rows("projects", ("project_name", "role", "technologies",
+                                      "project_url", "description")),
+        "certifications": rows("certifications", ("certification_name",
+                                                  "issuing_organisation",
+                                                  "issue_date", "description")),
+    }
+
+
+def empty_review_data(student, me):
+    """What the review page shows for a CV whose text could not be read."""
+    return {
+        "name": student["row"]["full_name"] or "",
+        "matric_no": student["row"]["matric_no"] or "",
+        "programme": student["row"]["programme"] or "",
+        "cgpa": "" if student["row"]["cgpa"] is None else "%.2f" % float(student["row"]["cgpa"]),
+        "phone": student["row"]["phone"] or "",
+        "location": me.get("location") or "",
+        "skills": [{"skill_id": s["skill_id"], "name": s["skill_name"],
+                    "checked": True} for s in student["skills"]],
+        "education": [], "experience": [], "projects": [], "certifications": [],
+    }
+
+
+def review_from_form(form, student, me):
+    """Read the review form back, so a validation error keeps the edits."""
+    names, ids = skill_maps()
+    chosen = []
+
+    for raw in form.getlist("skills"):
+        if raw.isdigit() and int(raw) in names:
+            chosen.append(int(raw))
+
+    for item in (form.get("extra_skills") or "").split(","):
+        skill_id = ids.get(item.strip().lower())
+        if skill_id and skill_id not in chosen:
+            chosen.append(skill_id)
+
+    data = {
+        "name": text(form.get("name"), 100),
+        "matric_no": text(form.get("matric_no"), 40),
+        "programme": text(form.get("programme"), 80),
+        "cgpa": text(form.get("cgpa"), 10),
+        "phone": text(form.get("phone"), 30),
+        "location": text(form.get("location"), 120),
+        "skills": [{"skill_id": skill_id, "name": names[skill_id],
+                    "checked": True} for skill_id in chosen],
+        "education": form_rows(form, "edu_", ("institution", "qualification",
+                                             "field_of_study", "start_date",
+                                             "end_date", "description")),
+        "experience": form_rows(form, "exp_", ("title", "organisation",
+                                               "start_date", "end_date",
+                                               "description")),
+        "projects": form_rows(form, "proj_", ("project_name", "role",
+                                              "technologies", "project_url",
+                                              "description")),
+        "certifications": form_rows(form, "cert_", ("certification_name",
+                                                    "issuing_organisation",
+                                                    "issue_date",
+                                                    "description")),
+    }
+    return data
+
+
+@bp.route("/student/cv", methods=["GET", "POST"], endpoint="cv")
+@student_required
+def cv_page(student):
+    if request.method == "POST":
+        student_id = student["row"]["student_id"]
+        path, error = store_cv(student_id, request.files.get("cv"))
+
+        if error:
+            flash(error, "error")
+            return redirect(url_for("module1.cv"))
+
+        full = cv_full_path(path)
+        parsed = cvtext.extract(full) if full else None
+
+        with connection() as conn, conn.cursor() as cur:
+            cur.execute("UPDATE student_cv SET is_active=FALSE WHERE student_id=%s",
+                        (student_id,))
+            cur.execute(
+                """
+                INSERT INTO student_cv
+                    (student_id, file_path, file_type, parsed_text,
+                     parse_status, is_active, uploaded_at)
+                VALUES (%s, %s, %s, %s, %s, TRUE, now())
+                RETURNING cv_id
+                """,
+                (student_id, path,
+                 "DOCX" if path.endswith(".docx") else "PDF",
+                 parsed, "parsed" if parsed else "failed"),
+            )
+            cv_id = cur.fetchone()["cv_id"]
+
+        if parsed:
+            store_extraction(cv_id, extract_cv(parsed))
+            flash("CV uploaded and read. Check the details below.", "success")
+        else:
+            flash("CV uploaded, but no readable text was found in it. "
+                  "You can still fill in the details by hand.", "notice")
+
+        return redirect(url_for("module1.cv_review", cv_id=cv_id))
+
+    return render_template("module1/cv.html", s=student)
+
+
+@bp.route("/student/cv/<int:cv_id>")
+@student_required
+def cv_file(student, cv_id):
+    row = own_cv(student["row"]["student_id"], cv_id)
+    full = cv_full_path(row["file_path"]) if row else None
+
+    if not full:
+        flash("That CV file is no longer stored on the server.", "error")
+        return redirect(url_for("module1.cv"))
+
+    return send_file(full, download_name=os.path.basename(row["file_path"]))
+
+
+@bp.route("/student/cv/<int:cv_id>/review", methods=["GET", "POST"])
+@student_required
+def cv_review(student, cv_id):
+    cv = own_cv(student["row"]["student_id"], cv_id)
+
+    if not cv:
+        abort(404)
+
+    error = None
+
+    if request.method == "POST":
+        data = review_from_form(request.form, student, g.me)
+        cgpa = as_cgpa(data["cgpa"])
+
+        if not data["name"]:
+            error = "Enter your full name."
+        elif not data["matric_no"]:
+            error = "Enter your matric number."
+        elif data["programme"] and data["programme"] not in options.PROGRAMMES:
+            error = "Choose one of the listed programmes."
+        elif data["cgpa"] and cgpa is None:
+            error = "The CGPA must be a number between 0.00 and 4.00."
+        else:
+            save_review(student, cv, data, cgpa)
+            forget_person(g.me["user_id"])
+            flash("CV details confirmed and saved to your profile.", "success")
+            return redirect(url_for("module1.profile", saved=1))
+
+    else:
+        extraction = query(
+            "SELECT * FROM cv_extraction WHERE cv_id=%s "
+            "ORDER BY extraction_id DESC LIMIT 1",
+            (cv_id,), one=True,
+        )
+
+        if not extraction and cv["parsed_text"]:
+            store_extraction(cv_id, extract_cv(cv["parsed_text"]))
+            extraction = query(
+                "SELECT * FROM cv_extraction WHERE cv_id=%s "
+                "ORDER BY extraction_id DESC LIMIT 1",
+                (cv_id,), one=True,
+            )
+
+        data = (extraction_data(extraction, student, g.me) if extraction
+                else empty_review_data(student, g.me))
+
+    return render_template(
+        "module1/cv_review.html",
+        s=student,
+        cv=cv,
+        data=data,
+        error=error,
+        taxonomy=skill_taxonomy(),
+        programmes=options.PROGRAMMES,
+        locations=options.LOCATIONS,
+    )
+
+
+def save_review(student, cv, data, cgpa):
+    """Copy the reviewed fields into the structured profile."""
+    student_id = student["row"]["student_id"]
+    user_id = student["row"]["user_id"]
+
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE student
+            SET full_name=%s, matric_no=%s, programme=%s, cgpa=%s, phone=%s,
+                portfolio_url=%s
+            WHERE student_id=%s
+            """,
+            (data["name"], data["matric_no"], data["programme"] or None,
+             cgpa, data["phone"] or None,
+             url_for("module1.portfolio_public", student_id=student_id),
+             student_id),
+        )
+        cur.execute(
+            """
+            INSERT INTO user_profile (user_id, location, phone)
+            VALUES (%s, %s, %s)
+            ON CONFLICT (user_id) DO UPDATE SET
+                location=EXCLUDED.location, phone=EXCLUDED.phone,
+                updated_at=now()
+            """,
+            (user_id, data["location"] or None, data["phone"] or None),
+        )
+
+        # CV-sourced skills are replaced; skills added by hand keep their level.
+        cur.execute("DELETE FROM student_skill "
+                    "WHERE student_id=%s AND source='cv'", (student_id,))
+        for skill in data["skills"]:
+            cur.execute(
+                """
+                INSERT INTO student_skill
+                    (student_id, skill_id, proficiency, source, is_confirmed)
+                VALUES (%s, %s, 'inter', 'cv', TRUE)
+                ON CONFLICT (student_id, skill_id) DO NOTHING
+                """,
+                (student_id, skill["skill_id"]),
+            )
+
+        for kind, spec in ENTRY_SPECS.items():
+            cur.execute("DELETE FROM %s WHERE student_id=%%s AND source='cv'"
+                        % spec["table"], (student_id,))
+            for row in data[kind]:
+                columns = list(spec["fields"])
+                params = [student_id]
+                for field in columns:
+                    value = (row.get(field) or "").strip()
+                    params.append(as_date(value) if field in spec["dates"]
+                                  else (value or None))
+                if not params[1 + columns.index(spec["required"])]:
+                    continue
+                cur.execute(
+                    "INSERT INTO %s (student_id, %s, source, is_confirmed) "
+                    "VALUES (%%s, %s, 'cv', TRUE)"
+                    % (spec["table"], ", ".join(columns),
+                       ", ".join(["%s"] * len(columns))),
+                    params,
+                )
+
+        cur.execute(
+            "UPDATE cv_extraction SET review_status='confirmed', "
+            "confirmed_at=now() WHERE cv_id=%s",
+            (cv["cv_id"],),
+        )
+        cur.execute(
+            "UPDATE student SET profile_status='pending_confirmation' "
+            "WHERE student_id=%s AND profile_status='incomplete'",
+            (student_id,),
+        )
+
+
+# ===================================================================
+#  Digital portfolio
+# ===================================================================
+PORTFOLIO_SQL = """
+    SELECT s.student_id, s.user_id, s.full_name, s.matric_no, s.programme,
+           s.cgpa, s.phone, s.portfolio_url, s.profile_status,
+           u.email, p.headline, p.bio, p.location,
+           (p.avatar_data IS NOT NULL) AS has_photo,
+           pref.pref_location, pref.pref_industry,
+           pref.pref_duration_months, pref.min_allowance
+    FROM student s
+    JOIN users u ON u.user_id = s.user_id
+    LEFT JOIN user_profile p ON p.user_id = s.user_id
+    LEFT JOIN li_preference pref ON pref.student_id = s.student_id
+"""
+
+
+def portfolio_data(student_id):
+    person_row = query(PORTFOLIO_SQL + " WHERE s.student_id=%s",
+                       (student_id,), one=True)
+
+    if not person_row:
+        return None
+
+    def rows(table, order):
+        return query(
+            "SELECT * FROM %s WHERE student_id=%%s AND is_confirmed "
+            "ORDER BY %s" % (table, order),
+            (student_id,),
+        )
+
+    return {
+        "person": person_row,
+        "education": rows("student_education",
+                          "(start_date IS NULL), start_date DESC, education_id"),
+        "experience": rows("student_experience",
+                           "(start_date IS NULL), start_date DESC, experience_id"),
+        "projects": rows("student_project", "project_id"),
+        "certifications": rows("student_certification",
+                               "(issue_date IS NULL), issue_date DESC, certification_id"),
+        "skills": query(
+            "SELECT sk.skill_name, sk.category, ss.proficiency "
+            "FROM student_skill ss JOIN skill sk USING (skill_id) "
+            "WHERE ss.student_id=%s AND ss.is_confirmed "
+            "ORDER BY sk.category, sk.skill_name",
+            (student_id,),
+        ),
+    }
+
+
+@bp.route("/student/portfolio")
+@student_required
+def portfolio(student):
+    data = portfolio_data(student["row"]["student_id"])
+    share_url = url_for("module1.portfolio_public",
+                        student_id=student["row"]["student_id"], _external=True)
+    return render_template("module1/portfolio.html", s=student, p=data,
+                           share_url=share_url, levels=PROFICIENCIES,
+                           status_labels=PROFILE_STATUS)
+
+
+@bp.route("/portfolio/<int:student_id>")
+def portfolio_public(student_id):
+    data = portfolio_data(student_id)
+
+    if not data:
+        abort(404)
+
+    return render_template("module1/portfolio_public.html", p=data,
+                           levels=PROFICIENCIES)
+
+
+# ===================================================================
+#  CV extraction (NLP)
+#
+#  The rules below are deliberately conservative: a value is only filled in
+#  when the CV actually shows it. The student reviews every field afterwards,
+#  so a missed value costs one typing step, while an invented value would be
+#  worse than an empty one.
+# ===================================================================
+def normalise(line):
+    return re.sub(r"[^a-z0-9 ]", "", line.lower()).strip()
+
+
+def is_heading(line, headings):
+    clean = normalise(line)
+    return any(clean == heading or clean.startswith(heading + " ")
+               for heading in headings)
+
+
+def section_blocks(text, kind):
+    """The lines under a CV heading, split into blank-line separated blocks."""
+    headings = SECTION_HEADINGS[kind]
+    stops = OTHER_STOPS | {h for kind_heads in SECTION_HEADINGS.values()
+                           for h in kind_heads if h not in headings}
+    blocks, current, collecting = [], [], False
+
+    for raw in (text or "").splitlines():
+        line = " ".join(raw.split())
+
+        if not line:
+            if collecting and current:
+                blocks.append(current)
+                current = []
+            continue
+
+        if is_heading(line, headings):
+            if collecting and current:
+                blocks.append(current)
+                current = []
+            collecting = True
+            continue
+
+        if collecting and is_heading(line, stops):
+            break
+
+        if collecting:
+            current.append(line.strip("•●▪◦-–— \t"))
+
+    if collecting and current:
+        blocks.append(current)
+
+    return blocks
+
+
+def parse_dates(line):
+    """The first two dates written in a line, with the month when shown."""
+    found = []
+
+    for match in DATE_RE.finditer(line):
+        month = MONTHS.get((match.group(1) or "")[:3].lower(), 1)
+        found.append(date(int(match.group(2)), month, 1))
+        if len(found) == 2:
+            break
+
+    return found
+
+
+def before_date(line):
+    match = DATE_RE.search(line)
+    return line[:match.start()].strip(" |,–—-") if match else line.strip()
+
+
+def extract_name(text):
+    blocked = {"resume", "curriculum vitae", "cv", "email", "phone", "mobile",
+               "address", "linkedin", "portfolio", "summary", "profile",
+               "professional summary", "objective", "skills", "experience",
+               "education", "references"}
+
+    for raw in (text or "").splitlines()[:12]:
+        line = " ".join(raw.split())
+
+        if not line or len(line) > 60:
+            continue
+        if any(word in line.lower() for word in blocked):
+            continue
+        if "@" in line or re.search(r"\d{4,}", line):
+            continue
+        if len(line.split()) > 5:
+            continue
+        if not re.fullmatch(r"[A-Za-z][A-Za-z .'\-]*", line):
+            continue
+
+        return line.title() if line.isupper() else line
+
+    return ""
+
+
+def extract_email(text):
+    match = re.search(
+        r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b", text or ""
+    )
+    return match.group(0) if match else ""
+
+
+def extract_phone(text):
+    match = re.search(
+        r"(?:\+?60|0)\s?\d{1,2}[- ]?\d{3,4}[- ]?\d{4}", text or ""
+    )
+    return match.group(0) if match else ""
+
+
+def extract_cgpa(text):
+    match = re.search(
+        r"\b(?:CGPA|PNGK|CUMULATIVE\s+GPA)\b\s*[:\-]?\s*([0-4](?:\.\d{1,2})?)",
+        text or "", re.IGNORECASE,
+    )
+
+    if not match:
+        return ""
+
+    value = float(match.group(1))
+    return "%.2f" % value if 0 <= value <= 4 else ""
+
+
+def extract_matric(text):
+    match = re.search(r"\b[B-D]\d{7,10}\b", text or "")
+    return match.group(0) if match else ""
+
+
+def extract_location(text):
+    for line in (text or "").splitlines():
+        clean = " ".join(line.split())
+        match = re.match(
+            r"^(?:Current\s+)?(?:Location|Address|Based\s+in|City)\s*[:\-]\s*(.+)$",
+            clean, re.IGNORECASE,
+        )
+        if match:
+            return match.group(1).strip()[:80]
+
+    low = (text or "").lower()
+    for place in options.LOCATIONS:
+        if re.search(r"\b" + re.escape(place.lower()) + r"\b", low):
+            return place
+
+    return ""
+
+
+def extract_programme(text):
+    low = (text or "").lower()
+
+    for programme, pattern in PROGRAMME_HINTS:
+        if re.search(pattern, low):
+            return programme
+
+    return ""
+
+
+def extract_skills(text, skills):
+    low = (text or "").lower()
+    found = []
+
+    for row in skills:
+        tokens = [row["skill_name"], *SKILL_ALIASES.get(row["skill_id"], ())]
+
+        for token in tokens:
+            pattern = (r"(?<![a-z0-9+#])" + re.escape(token.lower())
+                       + r"(?![a-z0-9+#])")
+            if re.search(pattern, low):
+                found.append({"skill_id": row["skill_id"],
+                              "name": row["skill_name"]})
+                break
+
+    found_ids = {item["skill_id"] for item in found}
+    return [item for item in found
+            if not any(other in found_ids
+                       for other in SKIP_IF_FOUND.get(item["skill_id"], ()))]
+
+
+def education_entries(blocks):
+    entries = []
+
+    for block in blocks:
+        entry = {"institution": "", "qualification": "", "field_of_study": "",
+                 "start_date": None, "end_date": None, "description": ""}
+        rest = []
+
+        for line in block:
+            dates = parse_dates(line)
+            if dates and not entry["start_date"]:
+                entry["start_date"] = dates[0]
+                entry["end_date"] = dates[1] if len(dates) > 1 else None
+            if INSTITUTION_RE.search(line) and not entry["institution"]:
+                entry["institution"] = before_date(line)[:120]
+            elif QUALIFICATION_RE.search(line) and not entry["qualification"]:
+                entry["qualification"] = before_date(line)[:120]
+            else:
+                rest.append(line)
+
+        if not entry["institution"] and block:
+            entry["institution"] = before_date(block[0])[:120]
+
+        entry["description"] = "\n".join(rest)[:MAX_TEXT]
+        entries.append(entry)
+
+    return entries
+
+
+def experience_entries(blocks):
+    entries = []
+
+    for block in blocks:
+        entry = {"title": "", "organisation": "", "start_date": None,
+                 "end_date": None, "description": ""}
+        date_line = next((line for line in block if parse_dates(line)), None)
+        rest = [line for line in block if line is not date_line]
+
+        if date_line:
+            dates = parse_dates(date_line)
+            entry["start_date"] = dates[0]
+            entry["end_date"] = dates[1] if len(dates) > 1 else None
+            entry["organisation"] = before_date(date_line)[:120]
+
+        entry["title"] = (rest[0] if rest else entry["organisation"] or
+                          "Experience")[:120]
+
+        if not entry["organisation"] and len(rest) > 1 and len(rest[1]) <= 80:
+            entry["organisation"] = rest[1]
+
+        body = rest[1:]
+        if entry["organisation"] and rest[1:2] == [entry["organisation"]]:
+            body = rest[2:]
+        entry["description"] = "\n".join(body)[:MAX_TEXT]
+        entries.append(entry)
+
+    return entries
+
+
+def project_entries(blocks):
+    entries = []
+
+    for block in blocks:
+        entry = {"project_name": "", "role": "", "technologies": "",
+                 "project_url": "", "description": ""}
+        entry["project_name"] = re.sub(r"^\d+[.)]\s*", "", block[0])[:120]
+        rest = []
+
+        for line in block[1:]:
+            match = re.match(
+                r"^(role|technologies|tech stack|tools|link)\s*[:\-]\s*(.+)$",
+                line, re.IGNORECASE,
+            )
+            if match and match.group(1).lower() == "role" and not entry["role"]:
+                entry["role"] = match.group(2)[:120]
+            elif match and match.group(1).lower() == "link":
+                entry["project_url"] = match.group(2)[:200]
+            elif match and not entry["technologies"]:
+                entry["technologies"] = match.group(2)[:200]
+            else:
+                rest.append(line)
+
+        entry["description"] = "\n".join(rest)[:MAX_TEXT]
+        entries.append(entry)
+
+    return entries
+
+
+def certification_entries(blocks):
+    entries = []
+
+    for block in blocks:
+        for line in block:
+            parts = re.split(r"\s+[|–—]\s+|\s+-\s+", line)
+            dates = parse_dates(line)
+            entries.append({
+                "certification_name": parts[0].strip()[:120],
+                "issuing_organisation": (parts[1].strip()[:120]
+                                         if len(parts) > 1 else ""),
+                "issue_date": dates[0] if dates else None,
+                "description": "",
+            })
+
+    return entries[:20]
+
+
+def extract_cv(text):
+    """Turn CV text into the fields the review page shows."""
+    skills = query("SELECT skill_id, skill_name FROM skill")
+
+    return {
+        "name": extract_name(text),
+        "email": extract_email(text),
+        "phone": extract_phone(text),
+        "location": extract_location(text),
+        "cgpa": extract_cgpa(text),
+        "matric_no": extract_matric(text),
+        "programme": extract_programme(text),
+        "skills": extract_skills(text, skills),
+        "education": education_entries(section_blocks(text, "education")),
+        "experience": experience_entries(section_blocks(text, "experience")),
+        "projects": project_entries(section_blocks(text, "projects")),
+        "certifications": certification_entries(
+            section_blocks(text, "certifications")
+        ),
+    }

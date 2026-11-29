@@ -786,7 +786,15 @@ def read_import(upload, role):
         return None, "Save the CSV file as UTF-8 and try again."
 
     reader = csv.DictReader(io.StringIO(text))
-    headers = {(name or "").strip().lower() for name in (reader.fieldnames or [])}
+
+    # The downloadable template has human labels ("Full name"), while a hand
+    # written file may use the database keys ("full_name"). Accept both.
+    aliases = {key: key for key, _, _ in IMPORT_COLUMNS[role]}
+    aliases.update({label.strip().lower(): key
+                    for key, label, _ in IMPORT_COLUMNS[role]})
+
+    headers = {aliases.get((name or "").strip().lower())
+               for name in (reader.fieldnames or [])}
     missing = [label for key, label, required in IMPORT_COLUMNS[role]
                if required and key not in headers]
 
@@ -795,8 +803,12 @@ def read_import(upload, role):
 
     rows = []
     for raw in reader:
-        rows.append({(key or "").strip().lower(): (value or "").strip()
-                     for key, value in raw.items() if key})
+        row = {}
+        for key, value in raw.items():
+            field = aliases.get((key or "").strip().lower())
+            if field:
+                row[field] = (value or "").strip()
+        rows.append(row)
 
     if not rows:
         return None, "The CSV has a header row but no accounts to add."
@@ -1025,6 +1037,21 @@ def assign_committee():
 
     if not row:
         abort(404)
+
+    # A placement is supervised by the student's committee member, so a
+    # reassignment must move the placements with the student.
+    query(
+        """
+        UPDATE placement p
+        SET committee_id=%s
+        FROM offer o
+        JOIN application a ON a.application_id = o.application_id
+        WHERE p.offer_id = o.offer_id
+          AND a.student_id=%s
+          AND p.committee_id IS DISTINCT FROM %s
+        """,
+        (committee_id, student_id, committee_id),
+    )
 
     if committee_id is None:
         message = "You no longer have a committee member assigned. Contact the administrator."

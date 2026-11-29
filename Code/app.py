@@ -13,9 +13,10 @@ app.secret_key = os.environ.get(
 )
 app.config["MAX_CONTENT_LENGTH"] = 3 * 1024 * 1024  # uploads up to 3 MB
 
-import login, MODULE2, MODULE3, MODULE4, admin, committee, profiles, analytics
+import login, MODULE1, MODULE2, MODULE3, MODULE4, admin, committee, profiles, analytics
 
 app.register_blueprint(login.bp)
+app.register_blueprint(MODULE1.bp)
 app.register_blueprint(MODULE2.bp)
 app.register_blueprint(MODULE3.bp)
 app.register_blueprint(MODULE4.bp)

@@ -29,7 +29,8 @@ RELATED_GROUPS = [
 
 EVENT_TITLE = {"applied": "Application submitted", "shortlisted": "Shortlisted by the employer",
                "interview": "Moved to the interview stage", "offered": "Offer issued",
-               "accepted": "You accepted the offer", "rejected": "Application was not successful"}
+               "accepted": "You accepted the offer", "rejected": "Application was not successful",
+               "closed": "Vacancy closed"}
 
 
 # ---------- small helpers ----------
@@ -332,11 +333,16 @@ def view_app(a, v, m, interviews, offer, student):
     match = compute_match(student, v)
     match["computed_at"] = m["computed_at"] if m else None
     label = cls = a["status"]
-    if a["status"] == "offered" and offer:
+    if a["status"] == "closed":
+        label, cls = "vacancy closed", "closed"
+    elif a["status"] == "offered" and offer:
         if offer["offer_status"] == "declined":
             label, cls = "offer declined", "rejected"
         elif offer["offer_status"] == "expired":
             label, cls = "offer expired", "closed"
+    elif v.get("deleted_at") and a["status"] in ("applied", "shortlisted", "interview", "offered"):
+        # An older row whose vacancy was removed before the status was closed.
+        label, cls = "vacancy closed", "closed"
     upcoming = [i for i in interviews if i["interview_status"] == "scheduled" and future(i["scheduled_at"])]
     return {**a, "vacancy": v, "match": match, "label": label, "cls": cls, "offer": offer,
             "interviews": interviews, "next_interview": upcoming[0] if upcoming else None}

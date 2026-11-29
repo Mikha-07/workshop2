@@ -1,0 +1,93 @@
+{% extends "module3/layout.html" %}
+{% block title %}CV intelligence{% endblock %}
+
+{% block body %}
+{% set active = 'cv' %}
+{% include "module1/_tabs.html" %}
+{% include "module3/_flash.html" %}
+
+<section class="hero">
+  <div>
+    <p class="eyebrow">CV intelligence</p>
+    <h1>Turn your CV into a profile</h1>
+    <p>
+      Upload a PDF or DOCX. LI-Match AI reads the text and proposes your
+      details, skills and experience; you check and correct every field
+      before it is saved.
+    </p>
+  </div>
+  <div class="actions">
+    <a class="btn gray" href="{{ url_for('module1.profile') }}">Back to profile</a>
+  </div>
+</section>
+
+<div class="panels">
+  <section class="panel">
+    <h2>Upload a CV</h2>
+    <form method="post" enctype="multipart/form-data">
+      <label>CV file
+        <input type="file" name="cv" accept=".pdf,.docx" required>
+      </label>
+      <p class="hint">PDF or DOCX, up to 2 MB. A scanned image cannot be read.</p>
+      <button class="btn" type="submit">Upload and read</button>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>What happens next</h2>
+    <ol class="muted" style="margin:0; padding-left:1.1rem; line-height:1.9">
+      <li>The text of the file is read on the server.</li>
+      <li>Skills are matched against the LI-Match AI skill list.</li>
+      <li>Education, projects and experience are grouped into entries.</li>
+      <li>You review everything, then confirm it into your profile.</li>
+    </ol>
+  </section>
+</div>
+
+<section class="section">
+  <h2>Your CVs</h2>
+
+  {% if s.cvs %}
+  <div class="wide">
+    <table>
+      <tr>
+        <th>File</th>
+        <th>Uploaded</th>
+        <th>Text</th>
+        <th>Review</th>
+        <th></th>
+      </tr>
+      {% for cv in s.cvs %}
+      <tr>
+        <td>
+          {{ cv.file_path.split('/')[-1] }}
+          {% if cv.is_active %}<span class="tag shortlisted">in use</span>{% endif %}
+        </td>
+        <td>{{ cv.uploaded_at.strftime('%d %b %Y, %I:%M %p') }}</td>
+        <td>
+          <span class="tag {{ 'published' if cv.parse_status == 'parsed' else 'rejected' }}">
+            {{ 'read' if cv.parse_status == 'parsed' else 'not readable' }}
+          </span>
+        </td>
+        <td>
+          {% if cv.review_status == 'confirmed' %}
+          <span class="tag published">confirmed</span>
+          {% elif cv.review_status %}
+          <span class="tag interview">waiting for review</span>
+          {% else %}
+          <span class="muted">&mdash;</span>
+          {% endif %}
+        </td>
+        <td class="actions">
+          <a class="btn small" href="{{ url_for('module1.cv_review', cv_id=cv.cv_id) }}">Review</a>
+          <a class="btn gray small" href="{{ url_for('module1.cv_file', cv_id=cv.cv_id) }}">Open</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">No CV uploaded yet. Add one above to fill your profile faster.</p>
+  {% endif %}
+</section>
+{% endblock %}
