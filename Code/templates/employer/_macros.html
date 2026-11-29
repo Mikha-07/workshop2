@@ -9,6 +9,6 @@
 
 {# Uploaded logo, or the company's first letter on a blue tile when there is none #}
 {% macro logo(company, cls='avatar') %}
-{% if company.logo_path %}<img class="{{ cls }}" src="{{ url_for('static', filename=company.logo_path) }}" alt="">
+{% if company.logo_path %}<img class="{{ cls }}" src="{{ url_for('employer.company_logo') }}" alt="">
 {% else %}<span class="{{ cls }} initial" aria-hidden="true">{{ (company.company_name or '?')[:1]|upper }}</span>{% endif %}
 {% endmacro %}

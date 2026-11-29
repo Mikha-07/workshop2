@@ -102,6 +102,7 @@
       <div class="actions">
         <a class="btn small gray" href="{{ url_for('employer.edit_vacancy', vacancy_id=v.vacancy_id) }}">Edit</a>
         <form method="post" action="{{ url_for('employer.vacancy_status', vacancy_id=v.vacancy_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           {% if v.status == 'published' %}
             <button class="btn small gray" name="status" value="closed">Close</button>
           {% else %}
@@ -111,6 +112,7 @@
         {% if v.status == 'closed' %}
         <form method="post" action="{{ url_for('employer.delete_vacancy', vacancy_id=v.vacancy_id) }}"
               onsubmit="return confirm('Delete this vacancy? Every applicant is notified. It and its applications are kept for {{ history_days }} days, then deleted for good.');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button class="btn small gray">Delete</button>
         </form>
         {% endif %}

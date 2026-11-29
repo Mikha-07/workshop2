@@ -64,6 +64,7 @@
       {% else %}
       <form class="actions" method="post"
             action="{{ url_for('admin.account_action', user_id=u.user_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         {% if u.account_status == 'active' %}
           <button class="btn small gray" name="action" value="lock">Lock</button>
           <button class="btn small gray" name="action" value="disable">Disable</button>

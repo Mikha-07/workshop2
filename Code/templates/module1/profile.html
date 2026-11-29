@@ -35,6 +35,7 @@
 </section>
 
 <form method="post" action="{{ url_for('module1.profile') }}" class="section" id="details">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <h2>Personal, academic and placement preferences</h2>
 
   <div class="grid">
@@ -104,6 +105,7 @@
 </form>
 
 <form method="post" action="{{ url_for('module1.profile_skills') }}" class="section" id="skills">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div class="row">
     <h2>Skills</h2>
     <span class="hint">Choose a level for each skill you have. Leave the rest on “&mdash;”.</span>
@@ -148,6 +150,7 @@
         </p>
       </div>
       <form method="post" action="{{ url_for('module1.delete_entry', kind='education', entry_id=item.education_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="link" type="submit">Remove</button>
       </form>
     </div>
@@ -160,6 +163,7 @@
   <details>
     <summary class="link">Add education</summary>
     <form method="post" action="{{ url_for('module1.add_entry', kind='education') }}" style="margin-top:.9rem">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="grid">
         <label>Institution
           <input type="text" name="institution" required maxlength="120">
@@ -203,6 +207,7 @@
         </p>
       </div>
       <form method="post" action="{{ url_for('module1.delete_entry', kind='experience', entry_id=item.experience_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="link" type="submit">Remove</button>
       </form>
     </div>
@@ -215,6 +220,7 @@
   <details>
     <summary class="link">Add work experience</summary>
     <form method="post" action="{{ url_for('module1.add_entry', kind='experience') }}" style="margin-top:.9rem">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="grid">
         <label>Job title
           <input type="text" name="title" required maxlength="120">
@@ -254,6 +260,7 @@
         </p>
       </div>
       <form method="post" action="{{ url_for('module1.delete_entry', kind='projects', entry_id=item.project_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="link" type="submit">Remove</button>
       </form>
     </div>
@@ -267,6 +274,7 @@
   <details>
     <summary class="link">Add project</summary>
     <form method="post" action="{{ url_for('module1.add_entry', kind='projects') }}" style="margin-top:.9rem">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="grid">
         <label>Project name
           <input type="text" name="project_name" required maxlength="120">
@@ -306,6 +314,7 @@
         </p>
       </div>
       <form method="post" action="{{ url_for('module1.delete_entry', kind='certifications', entry_id=item.certification_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="link" type="submit">Remove</button>
       </form>
     </div>
@@ -318,6 +327,7 @@
   <details>
     <summary class="link">Add certification</summary>
     <form method="post" action="{{ url_for('module1.add_entry', kind='certifications') }}" style="margin-top:.9rem">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="grid">
         <label>Certification name
           <input type="text" name="certification_name" required maxlength="120">

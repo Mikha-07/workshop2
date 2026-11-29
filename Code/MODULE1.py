@@ -7,7 +7,7 @@ it.
 Everything is stored in the shared database (student, student_skill,
 student_education, student_experience, student_project, student_certification,
 li_preference, student_cv, cv_extraction), so a profile entered on one computer
-is the same one an employer or coordinator sees. Sign-in is the site's single
+is the same one an employer or committee member sees. Sign-in is the single
 login page; these pages render inside the student workspace and use the same
 design tokens as the rest of the system.
 
@@ -31,8 +31,69 @@ from psycopg2.extras import Json
 import cvtext
 import options
 from db import connection, query
+from uploads import (store_cv as module1_store_cv, cv_full_path as module1_cv_full_path,
+                     send_private, discard_cv)
+
+# spaCy is an optional enhancement. The CV extractor works without it (regex +
+# rules), so a missing model or an unsupported Python never breaks uploads.
+_SPACY_NLP = None
+_SPACY_CHECKED = False
+
+
+def spacy_nlp():
+    """Load the English model once. Returns None when spaCy or the model is missing."""
+    global _SPACY_NLP, _SPACY_CHECKED
+
+    if _SPACY_CHECKED:
+        return _SPACY_NLP
+
+    _SPACY_CHECKED = True
+
+    try:
+        import spacy
+    except Exception:
+        return None
+
+    for name in ("en_core_web_sm", "en_core_web_md", "en_core_web_lg"):
+        try:
+            _SPACY_NLP = spacy.load(name)
+            return _SPACY_NLP
+        except Exception:
+            continue
+
+    return None
+
+
+def spacy_entities(text):
+    """Return (label, text) pairs from spaCy, or an empty list when unavailable."""
+    nlp = spacy_nlp()
+    if not nlp or not text:
+        return []
+
+    try:
+        doc = nlp(text[:20000])
+    except Exception:
+        return []
+
+    return [(ent.label_, ent.text.strip()) for ent in doc.ents if ent.text.strip()]
+
+
+def spacy_person(text):
+    for label, value in spacy_entities(text):
+        if label == "PERSON" and 1 <= len(value.split()) <= 5 and len(value) <= 60:
+            return value.title() if value.isupper() else value
+    return ""
+
+
+def spacy_orgs(text):
+    return [value for label, value in spacy_entities(text) if label == "ORG"]
+
+
+def spacy_places(text):
+    return [value for label, value in spacy_entities(text)
+            if label in ("GPE", "LOC")]
+
 from profiles import forget_person, person
-from uploads import cv_full_path, store_cv
 
 bp = Blueprint("module1", __name__)
 
@@ -378,6 +439,83 @@ def form_rows(form, prefix, fields):
 # ===================================================================
 #  Profile
 # ===================================================================
+# ===================================================================
+#  Overview dashboard
+# ===================================================================
+def completion(student):
+    """Profile completion, counted from what is actually in the database."""
+    row = student["row"]
+    pref = student["preference"] or {}
+    items = [
+        ("Full name", bool(row["full_name"])),
+        ("Matric number", bool(row["matric_no"])),
+        ("Programme", bool(row["programme"])),
+        ("CGPA", row["cgpa"] is not None),
+        ("Phone number", bool(row["phone"])),
+        ("Skills", bool(student["skills"])),
+        ("Education", bool(student["education"])),
+        ("Work experience", bool(student["experience"])),
+        ("Projects", bool(student["projects"])),
+        ("Preferred location", bool(pref.get("pref_location"))),
+        ("Preferred industry", bool(pref.get("pref_industry"))),
+        ("Minimum allowance", pref.get("min_allowance") is not None),
+    ]
+    done = sum(1 for _, filled in items if filled)
+    return {
+        "checklist": items,
+        "done": done,
+        "total": len(items),
+        "percent": round(done * 100 / len(items)) if items else 0,
+    }
+
+
+def latest_cv(student):
+    """The CV the profile currently uses, or the most recent upload."""
+    cvs = student["cvs"] or []
+    active = [cv for cv in cvs if cv["is_active"]]
+    return (active or cvs or [None])[0]
+
+
+@bp.route("/student/")
+@student_required
+def dashboard(student):
+    """Everything Module 1 knows about this student, from the database only."""
+    skills = student["skills"] or []
+    cvs = student["cvs"] or []
+    latest = latest_cv(student)
+
+    categories = sorted({row["category"] for row in skills})
+
+    return render_template(
+        "module1/dashboard.html",
+        s=student,
+        active_tab="overview",
+        completion=completion(student),
+        latest_cv=latest,
+        cv_count=len(cvs),
+        parsed_count=sum(1 for cv in cvs if cv["parse_status"] == "parsed"),
+        confirmed_count=sum(1 for cv in cvs if cv["review_status"] == "confirmed"),
+        pending_review=sum(
+            1 for cv in cvs
+            if cv["review_status"] and cv["review_status"] != "confirmed"
+        ),
+        skill_count=len(skills),
+        skill_categories=[
+            (options.SKILL_CATEGORIES.get(code, code),
+             sum(1 for row in skills if row["category"] == code))
+            for code in categories
+        ],
+        education_count=len(student["education"] or []),
+        experience_count=len(student["experience"] or []),
+        project_count=len(student["projects"] or []),
+        certification_count=len(student["certifications"] or []),
+        status_labels=PROFILE_STATUS,
+        extraction_engine="spaCy + rules" if spacy_nlp() else "rules only",
+        spacy_available=bool(spacy_nlp()),
+        levels=PROFICIENCIES,
+    )
+
+
 def profile_page(student, values, error=None, saved=False):
     return render_template(
         "module1/profile.html",
@@ -479,7 +617,7 @@ def profile(student):
                         (row["user_id"], values["phone"] or None),
                     )
                     # A student who fills in the profile is ready for the
-                    # coordinator to check it; an already confirmed profile is
+                    # committee member to check it; a confirmed profile is
                     # left as it is.
                     cur.execute(
                         "UPDATE student SET profile_status='pending_confirmation' "
@@ -690,6 +828,15 @@ def extraction_data(extraction, student, me):
         "certifications": rows("certifications", ("certification_name",
                                                   "issuing_organisation",
                                                   "issue_date", "description")),
+        # Where each personal field came from, so the review page can say so.
+        "sources": {
+            "name": "cv" if extraction["extracted_name"] else "profile",
+            "matric_no": "cv" if blob.get("matric_no") else "profile",
+            "programme": "cv" if blob.get("programme") else "profile",
+            "cgpa": "cv" if extraction["extracted_cgpa"] is not None else "profile",
+            "phone": "cv" if blob.get("phone") else "profile",
+            "location": "cv" if blob.get("location") else "profile",
+        },
     }
 
 
@@ -705,6 +852,9 @@ def empty_review_data(student, me):
         "skills": [{"skill_id": s["skill_id"], "name": s["skill_name"],
                     "checked": True} for s in student["skills"]],
         "education": [], "experience": [], "projects": [], "certifications": [],
+        "sources": {"name": "profile", "matric_no": "profile",
+                    "programme": "profile", "cgpa": "profile",
+                    "phone": "profile", "location": "profile"},
     }
 
 
@@ -744,6 +894,8 @@ def review_from_form(form, student, me):
                                                     "issuing_organisation",
                                                     "issue_date",
                                                     "description")),
+        "sources": {field: "cv" for field in
+                    ("name", "matric_no", "programme", "cgpa", "phone", "location")},
     }
     return data
 
@@ -753,13 +905,13 @@ def review_from_form(form, student, me):
 def cv_page(student):
     if request.method == "POST":
         student_id = student["row"]["student_id"]
-        path, error = store_cv(student_id, request.files.get("cv"))
+        path, error = module1_store_cv(student_id, request.files.get("cv"))
 
         if error:
             flash(error, "error")
             return redirect(url_for("module1.cv"))
 
-        full = cv_full_path(path)
+        full = module1_cv_full_path(path)
         parsed = cvtext.extract(full) if full else None
 
         with connection() as conn, conn.cursor() as cur:
@@ -788,15 +940,28 @@ def cv_page(student):
 
         return redirect(url_for("module1.cv_review", cv_id=cv_id))
 
-    return render_template("module1/cv.html", s=student)
+    return render_template(
+        "module1/cv.html",
+        s=student,
+        active_tab="cv",
+        extraction_engine="spaCy + rules" if spacy_nlp() else "rules only",
+        spacy_available=bool(spacy_nlp()),
+    )
 
 
 @bp.route("/student/cv/<int:cv_id>")
 @student_required
 def cv_file(student, cv_id):
-    row = own_cv(student["row"]["student_id"], cv_id)
-    full = cv_full_path(row["file_path"]) if row else None
+    from db import query
 
+    row = own_cv(student["row"]["student_id"], cv_id)
+    if not row:
+        abort(404)
+
+    if row["student_id"] != student["row"]["student_id"]:
+        abort(403)
+
+    full = module1_cv_full_path(row["file_path"])
     if not full:
         flash("That CV file is no longer stored on the server.", "error")
         return redirect(url_for("module1.cv"))
@@ -813,6 +978,7 @@ def cv_review(student, cv_id):
         abort(404)
 
     error = None
+    extraction = None
 
     if request.method == "POST":
         data = review_from_form(request.form, student, g.me)
@@ -859,6 +1025,16 @@ def cv_review(student, cv_id):
         taxonomy=skill_taxonomy(),
         programmes=options.PROGRAMMES,
         locations=options.LOCATIONS,
+        extraction_engine="spaCy + rules" if spacy_nlp() else "rules only",
+        spacy_available=bool(spacy_nlp()),
+        review_status=(extraction["review_status"] if extraction else None),
+        found={
+            "skills": len(data["skills"]),
+            "education": len(data["education"]),
+            "experience": len(data["experience"]),
+            "projects": len(data["projects"]),
+            "certifications": len(data["certifications"]),
+        },
     )
 
 
@@ -998,6 +1174,33 @@ def portfolio(student):
                            status_labels=PROFILE_STATUS)
 
 
+@bp.route("/cvs/<int:cv_id>")
+@student_required
+def serve_student_cv(student, cv_id):
+    """Open one of the signed-in student's own CVs through a private route.
+
+    The student id comes from the session, never from the record, so a student
+    cannot open somebody else's CV by guessing a cv_id.
+    """
+    from db import query
+
+    student_id = student["row"]["student_id"]
+
+    row = query(
+        "SELECT file_path FROM student_cv WHERE cv_id=%s AND student_id=%s",
+        (cv_id, student_id),
+        one=True,
+    )
+    if not row:
+        abort(404)
+
+    full = module1_cv_full_path(row["file_path"])
+    if not full:
+        abort(404)
+
+    return send_private(full, os.path.basename(row["file_path"]))
+
+
 @bp.route("/portfolio/<int:student_id>")
 def portfolio_public(student_id):
     data = portfolio_data(student_id)
@@ -1086,6 +1289,7 @@ def extract_name(text):
                "professional summary", "objective", "skills", "experience",
                "education", "references"}
 
+    # Regex/rule pass first (reliable on CV headers).
     for raw in (text or "").splitlines()[:12]:
         line = " ".join(raw.split())
 
@@ -1101,6 +1305,13 @@ def extract_name(text):
             continue
 
         return line.title() if line.isupper() else line
+
+    # Fall back to spaCy's PERSON entity when the rules found nothing.
+    candidate = spacy_person(text or "")
+    if candidate:
+        low = candidate.lower()
+        if not any(word in low for word in blocked):
+            return candidate
 
     return ""
 
@@ -1152,11 +1363,40 @@ def extract_location(text):
         if re.search(r"\b" + re.escape(place.lower()) + r"\b", low):
             return place
 
+    # Fall back to spaCy's GPE/LOC entities, matched against known locations.
+    for place in spacy_places(text or ""):
+        for known in options.LOCATIONS:
+            if place.lower() == known.lower() or place.lower() in known.lower():
+                return known
+
     return ""
 
 
+def header_text(text):
+    """The top of a CV, before the first section heading.
+
+    Programme names are stated in the header; searching the whole document
+    would pick up a skill line such as "Networking" and claim a programme the
+    student never wrote.
+    """
+    headings = {h for heads in SECTION_HEADINGS.values() for h in heads} | OTHER_STOPS
+    kept = []
+
+    for raw in (text or "").splitlines():
+        line = " ".join(raw.split())
+        if not line:
+            continue
+        if is_heading(line, headings):
+            break
+        kept.append(line)
+        if len(kept) >= 15:
+            break
+
+    return "\n".join(kept)
+
+
 def extract_programme(text):
-    low = (text or "").lower()
+    low = header_text(text).lower()
 
     for programme, pattern in PROGRAMME_HINTS:
         if re.search(pattern, low):
@@ -1209,6 +1449,12 @@ def education_entries(blocks):
         if not entry["institution"] and block:
             entry["institution"] = before_date(block[0])[:120]
 
+        # spaCy fallback: an organisation/institution entity in the block.
+        if not entry["institution"]:
+            orgs = spacy_orgs("\n".join(block))
+            if orgs:
+                entry["institution"] = orgs[0][:120]
+
         entry["description"] = "\n".join(rest)[:MAX_TEXT]
         entries.append(entry)
 
@@ -1233,8 +1479,17 @@ def experience_entries(blocks):
         entry["title"] = (rest[0] if rest else entry["organisation"] or
                           "Experience")[:120]
 
+        # "Intern at Telekom Malaysia" holds both fields on one line.
+        split = re.match(r"^(.+?)\s+(?:at|@)\s+(.+)$", entry["title"], re.IGNORECASE)
+        if split and not entry["organisation"]:
+            entry["title"] = split.group(1)[:120]
+            entry["organisation"] = split.group(2)[:120]
+
         if not entry["organisation"] and len(rest) > 1 and len(rest[1]) <= 80:
             entry["organisation"] = rest[1]
+
+        # spaCy is intentionally NOT used for the employer name: it frequently
+        # mislabels skill names as organisations, which would invent data.
 
         body = rest[1:]
         if entry["organisation"] and rest[1:2] == [entry["organisation"]]:
@@ -1248,13 +1503,27 @@ def experience_entries(blocks):
 def project_entries(blocks):
     entries = []
 
+    label_re = re.compile(
+        r"^(role|technologies|tech stack|tools|link)\s*[:\-]\s*(.+)$",
+        re.IGNORECASE,
+    )
+
     for block in blocks:
         entry = {"project_name": "", "role": "", "technologies": "",
                  "project_url": "", "description": ""}
-        entry["project_name"] = re.sub(r"^\d+[.)]\s*", "", block[0])[:120]
+
+        # The name is the first line that is not a "Role:"/"Tech:" label.
+        labelled = [line for line in block if label_re.match(line)]
+        named = [line for line in block if not label_re.match(line)]
+        source = named or block
+        entry["project_name"] = re.sub(
+            r"^\d+[.)]\s*", "", source[0]
+        )[:120]
         rest = []
 
-        for line in block[1:]:
+        for line in block:
+            if line is source[0] and source[0] not in labelled:
+                continue
             match = re.match(
                 r"^(role|technologies|tech stack|tools|link)\s*[:\-]\s*(.+)$",
                 line, re.IGNORECASE,
@@ -1267,6 +1536,14 @@ def project_entries(blocks):
                 entry["technologies"] = match.group(2)[:200]
             else:
                 rest.append(line)
+
+        # spaCy fallback for the language/stack, only when the rules missed it.
+        if not entry["technologies"]:
+            found = extract_skills("\n".join(block), skill_rows())
+            if found:
+                entry["technologies"] = ", ".join(
+                    item["name"] for item in found
+                )[:200]
 
         entry["description"] = "\n".join(rest)[:MAX_TEXT]
         entries.append(entry)
@@ -1292,9 +1569,14 @@ def certification_entries(blocks):
     return entries[:20]
 
 
+def skill_rows():
+    """The skill taxonomy, as the rows the matcher expects."""
+    return query("SELECT skill_id, skill_name FROM skill")
+
+
 def extract_cv(text):
     """Turn CV text into the fields the review page shows."""
-    skills = query("SELECT skill_id, skill_name FROM skill")
+    skills = skill_rows()
 
     return {
         "name": extract_name(text),

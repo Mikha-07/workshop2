@@ -7,6 +7,7 @@
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 
 <form method="post" enctype="multipart/form-data" class="section">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div class="logo-row">
     {{ logo(company, "avatar-lg") }}
     <label style="margin:0">Company logo

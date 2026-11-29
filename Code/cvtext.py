@@ -59,13 +59,15 @@ def docx_text(path):
 
 
 def absolute(file_path):
-    """The file on this computer behind a student_cv.file_path."""
-    if not file_path:
-        return None
-    if os.path.isabs(file_path):
-        return file_path if os.path.isfile(file_path) else None
-    full = os.path.join(BASE, "static", file_path)
-    return full if os.path.isfile(full) else None
+    """The file on this computer behind a stored student_cv.file_path.
+
+    The stored path now points inside static/private/, which is never served
+    statically. Read it through the authenticated private routes instead, so
+    a student cannot open a CV that belongs to another.
+    """
+    from uploads import _resolve_private
+
+    return _resolve_private(file_path)
 
 
 def extract(path):

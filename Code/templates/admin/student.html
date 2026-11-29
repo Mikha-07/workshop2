@@ -44,6 +44,7 @@
   </p>
 
   <form method="post" action="{{ url_for('admin.student_facts', student_id=s.student_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="grid">
       <label>Full name
         <input name="full_name" required maxlength="100" value="{{ s.full_name or '' }}">
@@ -147,6 +148,7 @@
 
   {% if skills %}
   <form method="post" action="{{ url_for('admin.student_skills', student_id=s.student_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="wide"><table>
       <tr><th>Skill</th><th>Level</th><th>Confirmed</th><th>Remove</th></tr>
       {% for sk in skills %}
@@ -171,6 +173,7 @@
   {% endif %}
 
   <form method="post" action="{{ url_for('admin.add_student_skill', student_id=s.student_id) }}" class="actions">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <select name="skill_id" required>
       <option value="">Add a skill…</option>
       {% for sk in catalogue %}
@@ -195,6 +198,7 @@
 
   {% if experience %}
   <form method="post" action="{{ url_for('admin.student_experience', student_id=s.student_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="wide"><table>
       <tr><th>Experience</th><th>Start</th><th>End</th><th>Confirmed</th><th>Remove</th></tr>
       {% for e in experience %}
@@ -214,6 +218,7 @@
   {% endif %}
 
   <form method="post" action="{{ url_for('admin.add_student_experience', student_id=s.student_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="grid">
       <label>What was it
         <input name="title" required maxlength="150" placeholder="e.g. Data analyst internship">

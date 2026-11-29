@@ -7,6 +7,7 @@
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 
 <form method="post" class="card">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <label>Start date <input type="date" name="start_date" value="{{ a.start_date or '' }}" required></label>
   <label>End date <input type="date" name="end_date" value="{{ a.end_date or '' }}" required></label>
   <label>Allowance (RM) <input type="number" name="allowance" step="0.01" min="0" value="{{ a.allowance or '' }}"></label>

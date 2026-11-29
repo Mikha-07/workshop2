@@ -27,7 +27,8 @@ from werkzeug.security import generate_password_hash
 import matching
 import options
 from db import connection, query
-from uploads import cv_full_path, discard_ssm_document, store_ssm_document
+from uploads import (cv_full_path, discard_ssm_document, ssm_full_path,
+                     store_ssm_document)
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -964,17 +965,14 @@ def company_ssm(company_id):
         one=True,
     )
 
-    path = (row or {}).get("ssm_doc_path") if row else None
+    path = row["ssm_doc_path"] if row else None
 
-    if not path or not path.startswith("uploads/ssm/"):
+    full = ssm_full_path(path) if path else None
+
+    if not full:
         abort(404)
 
-    full = os.path.join(current_app.static_folder, path)
-
-    if not os.path.isfile(full):
-        abort(404)
-
-    return send_file(full)
+    return send_file(full, download_name=os.path.basename(path))
 
 
 # ---------- committee assignment ----------

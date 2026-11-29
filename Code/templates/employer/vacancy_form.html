@@ -25,6 +25,7 @@
 {% endif %}
 
 <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"> 
 
   <!-- 1. VACANCY DETAILS -->
   <section class="section">
@@ -64,6 +65,12 @@
         Start date
         <input type="date" name="start_date"
                value="{{ form.get('start_date', '') }}">
+      </label>
+
+      <label>
+        End date
+        <input type="date" name="end_date"
+               value="{{ form.get('end_date', '') }}">
       </label>
 
       <label>

@@ -1,4 +1,6 @@
+import os
 import re
+from datetime import datetime, timezone
 
 from flask import Blueprint, render_template, request, session, redirect, url_for
 from psycopg2 import IntegrityError
@@ -20,6 +22,24 @@ HOME = {
 
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
+# ---- failed sign-in lockout -------------------------------------------
+#
+# An account is locked for a while after this many wrong passwords in a row.
+# Both numbers can be changed by an environment variable without touching the
+# code. The lock is stored on the user row (failed_attempts, locked_until), so
+# it survives a restart and applies however many processes serve the site.
+MAX_FAILED_ATTEMPTS = max(1, int(os.environ.get("LOGIN_MAX_ATTEMPTS", "5")))
+LOCK_MINUTES = max(1, int(os.environ.get("LOGIN_LOCK_MINUTES", "15")))
+
+# One generic sentence for every failed sign-in, whether the address exists or
+# not: a different message would tell an attacker which emails are registered.
+SIGN_IN_FAILED = "Email or password is incorrect."
+
+# Checked against when the email is unknown, so a missing account costs the
+# same password-hash work as an existing one and the response time does not
+# give the answer away either.
+_DUMMY_HASH = generate_password_hash("li-match-not-a-real-password")
+
 
 def valid_email(email):
     return bool(EMAIL_PATTERN.match(email or ""))
@@ -37,6 +57,48 @@ def sign_in(user_id):
     session["user_id"] = user_id
 
 
+def is_locked(user, now):
+    """True when the account's lock is still running."""
+    locked_until = user.get("locked_until")
+    return bool(locked_until and locked_until > now)
+
+
+def clear_expired_lock(user, now):
+    """Release a lock whose time has passed, and zero the counter with it."""
+    locked_until = user.get("locked_until")
+
+    if locked_until and locked_until <= now:
+        query(
+            "UPDATE users SET failed_attempts=0, locked_until=NULL WHERE user_id=%s",
+            (user["user_id"],),
+        )
+        user["failed_attempts"] = 0
+        user["locked_until"] = None
+
+
+def record_failure(user):
+    """Count one wrong password and lock the account at the threshold."""
+    attempts = (user.get("failed_attempts") or 0) + 1
+
+    if attempts >= MAX_FAILED_ATTEMPTS:
+        query(
+            """
+            UPDATE users
+            SET failed_attempts=%s,
+                locked_until = now() + make_interval(mins => %s)
+            WHERE user_id=%s
+            """,
+            (attempts, LOCK_MINUTES, user["user_id"]),
+        )
+    else:
+        query(
+            "UPDATE users SET failed_attempts=%s WHERE user_id=%s",
+            (attempts, user["user_id"]),
+        )
+
+    user["failed_attempts"] = attempts
+
+
 @bp.route("/login", methods=["GET", "POST"])
 def login():
     error = None
@@ -46,26 +108,53 @@ def login():
         user = None
         if email and password:
             user = query("SELECT * FROM users WHERE email=%s", (email,), one=True)
+
         password_hash = user.get("password_hash") if user else None
         try:
-            password_matches = isinstance(password_hash, str) and check_password_hash(password_hash, password)
+            password_matches = check_password_hash(
+                password_hash if isinstance(password_hash, str) else _DUMMY_HASH,
+                password or "",
+            )
         except ValueError:
             password_matches = False
 
-        if not password_matches:
-            error = "Email or password is incorrect."
-        elif user["account_status"] in ("disabled", "locked"):
-            error = "This account is not active. Contact the administrator."
-        elif user["role"] not in HOME:
-            error = "This account type is not available yet."
+        now = datetime.now(timezone.utc)
+
+        if user:
+            clear_expired_lock(user, now)
+
+        if password_matches:
+            # A correct password still cannot sign in while a lock is running.
+            # The wording stays generic so it does not confirm the address.
+            if is_locked(user, now):
+                error = SIGN_IN_FAILED
+            elif user["account_status"] in ("disabled", "locked"):
+                error = "This account is not active. Contact the administrator."
+            elif user["role"] not in HOME:
+                error = "This account type is not available yet."
+            else:
+                query(
+                    """
+                    UPDATE users
+                    SET last_login=now(), failed_attempts=0, locked_until=NULL
+                    WHERE user_id=%s
+                    """,
+                    (user["user_id"],),
+                )
+                sign_in(user["user_id"])
+
+                if user.get("must_change_password"):
+                    return redirect(url_for("login.change_password"))
+
+                return redirect(url_for(HOME[user["role"]]))
         else:
-            query("UPDATE users SET last_login=now() WHERE user_id=%s", (user["user_id"],))
-            sign_in(user["user_id"])
+            # One wrong password for an existing account; nothing at all for an
+            # address that is not registered, so both cases look the same.
+            if user and not is_locked(user, now):
+                record_failure(user)
 
-            if user.get("must_change_password"):
-                return redirect(url_for("login.change_password"))
+            error = SIGN_IN_FAILED
 
-            return redirect(url_for(HOME[user["role"]]))
     return render_template("login.html", error=error)
 
 

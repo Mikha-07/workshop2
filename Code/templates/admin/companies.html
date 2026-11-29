@@ -58,6 +58,7 @@
     <td>
       <form class="admin-inline admin-verify" method="post"
             action="{{ url_for('admin.verify_company', company_id=c.company_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="text" name="rejection_reason" value="{{ c.rejection_reason or '' }}"
                placeholder="Reason (required to reject)">
         <div class="actions">

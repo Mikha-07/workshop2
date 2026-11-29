@@ -31,9 +31,11 @@
   </p>
   <div class="actions">
     <form method="post" action="{{ url_for('module3.respond_offer', application_id=a.application_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button class="btn" name="response" value="accept">Accept offer</button>
     </form>
     <form method="post" action="{{ url_for('module3.respond_offer', application_id=a.application_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button class="btn gray" name="response" value="decline">Decline offer</button>
     </form>
   </div>

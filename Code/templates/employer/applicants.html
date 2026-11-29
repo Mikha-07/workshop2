@@ -8,6 +8,7 @@
 
 {% macro reject_form(a) %}
 <form method="post" action="{{ url_for('employer.set_status', application_id=a.application_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <button class="btn small gray" name="status" value="rejected">Reject</button>
 </form>
 {% endmacro %}
@@ -60,6 +61,7 @@
       <a class="btn small gray" href="{{ url_for('employer.application_detail', application_id=a.application_id) }}">Details</a>
       {% if a.status == 'applied' %}
         <form method="post" action="{{ url_for('employer.set_status', application_id=a.application_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button class="btn small" name="status" value="shortlisted">Shortlist</button>
         </form>
         {{ reject_form(a) }}

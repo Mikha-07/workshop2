@@ -1,0 +1,163 @@
+{% extends "module3/layout.html" %}
+{% block title %}Profile overview{% endblock %}
+
+{% block body %}
+{% set active = 'overview' %}
+{% include "module1/_tabs.html" %}
+{% include "module3/_flash.html" %}
+
+<section class="hero">
+  <div>
+    <p class="eyebrow">Module 1 &middot; Profile &amp; CV intelligence</p>
+    <h1>{{ s.row.full_name or 'Your profile' }}</h1>
+    <p class="muted">
+      {{ s.row.programme or 'Programme not set' }}
+      &middot; {{ s.row.matric_no or 'No matric number' }}
+      {% if s.row.cgpa is not none %}&middot; CGPA {{ '%.2f'|format(s.row.cgpa) }}{% endif %}
+      &middot;
+      <span class="tag {{ {'incomplete': 'draft', 'pending_confirmation': 'interview', 'confirmed': 'published'}.get(s.row.profile_status, 'draft') }}">{{ status_labels.get(s.row.profile_status, s.row.profile_status) }}</span>
+    </p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('module1.cv') }}">Upload a CV</a>
+    <a class="btn gray" href="{{ url_for('module1.profile') }}">Edit profile</a>
+  </div>
+</section>
+
+<div class="stats">
+  <a class="stat" href="{{ url_for('module1.profile') }}#skills">
+    <span>Skills</span><b>{{ skill_count }}</b>
+  </a>
+  <a class="stat" href="{{ url_for('module1.cv') }}">
+    <span>CVs uploaded</span><b>{{ cv_count }}</b>
+  </a>
+  <a class="stat" href="{{ url_for('module1.cv') }}">
+    <span>Waiting for review</span><b>{{ pending_review }}</b>
+  </a>
+  <a class="stat" href="{{ url_for('module1.profile') }}#experience">
+    <span>Experience entries</span><b>{{ experience_count }}</b>
+  </a>
+  <a class="stat" href="{{ url_for('module1.profile') }}">
+    <span>Profile complete</span><b>{{ completion.percent }}%</b>
+  </a>
+</div>
+
+<div class="panels">
+  <section class="panel">
+    <div class="row">
+      <h2>Profile completion</h2>
+      <span class="muted">{{ completion.done }} of {{ completion.total }} details</span>
+    </div>
+
+    <div class="m1-progress" role="img" aria-label="Profile {{ completion.percent }}% complete">
+      <span style="width: {{ completion.percent }}%"></span>
+    </div>
+
+    <ul class="m1-checklist">
+      {% for label, filled in completion.checklist %}
+      <li class="{{ 'ok' if filled else 'miss' }}">
+        <span aria-hidden="true">{{ '✓' if filled else '•' }}</span>{{ label }}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <section class="panel">
+    <h2>CV status</h2>
+
+    {% if latest_cv %}
+    <ul class="list">
+      <li>
+        <div>
+          <b>{{ latest_cv.file_path.split('/')[-1] }}</b>
+          <div class="muted">Uploaded {{ latest_cv.uploaded_at.strftime('%d %b %Y, %I:%M %p') }}</div>
+        </div>
+        {% if latest_cv.is_active %}<span class="tag shortlisted">in use</span>{% endif %}
+      </li>
+      <li>
+        <span>Text extracted</span>
+        <span class="tag {{ 'published' if latest_cv.parse_status == 'parsed' else 'rejected' }}">{{ 'read' if latest_cv.parse_status == 'parsed' else 'not readable' }}</span>
+      </li>
+      <li>
+        <span>Review</span>
+        {% if latest_cv.review_status == 'confirmed' %}
+        <span class="tag published">confirmed</span>
+        {% elif latest_cv.review_status %}
+        <span class="tag interview">waiting for review</span>
+        {% else %}
+        <span class="muted">&mdash;</span>
+        {% endif %}
+      </li>
+      <li>
+        <span>Extraction engine</span>
+        <span class="tag {{ 'shortlisted' if spacy_available else 'draft' }}">{{ extraction_engine }}</span>
+      </li>
+    </ul>
+
+    <div class="actions" style="margin-top:.9rem">
+      <a class="btn small" href="{{ url_for('module1.cv_review', cv_id=latest_cv.cv_id) }}">Review extracted details</a>
+      <a class="btn gray small" href="{{ url_for('module1.cv') }}">All CVs</a>
+    </div>
+    {% else %}
+    <p class="empty">No CV uploaded yet. A CV fills in your skills, education and experience automatically.</p>
+    <a class="btn" href="{{ url_for('module1.cv') }}">Upload your first CV</a>
+    {% endif %}
+  </section>
+</div>
+
+<div class="panels">
+  <section class="panel">
+    <div class="row">
+      <h2>Skills identified</h2>
+      <a class="link" href="{{ url_for('module1.profile') }}#skills">Edit skills</a>
+    </div>
+
+    {% if skill_categories %}
+    <ul class="list">
+      {% for label, count in skill_categories %}
+      <li>
+        <span>{{ label }}</span>
+        <span class="tag applied">{{ count }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">No skills saved yet. Upload a CV or pick them by hand.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <div class="row">
+      <h2>Background</h2>
+      <a class="link" href="{{ url_for('module1.profile') }}">Edit</a>
+    </div>
+
+    <ul class="list">
+      <li><span>Education</span><b>{{ education_count }}</b></li>
+      <li><span>Work experience</span><b>{{ experience_count }}</b></li>
+      <li><span>Projects</span><b>{{ project_count }}</b></li>
+      <li><span>Certifications</span><b>{{ certification_count }}</b></li>
+      <li><span>CVs read successfully</span><b>{{ parsed_count }} of {{ cv_count }}</b></li>
+      <li><span>CVs confirmed into profile</span><b>{{ confirmed_count }}</b></li>
+    </ul>
+  </section>
+</div>
+
+<section class="section">
+  <h2>Quick actions</h2>
+  <div class="m1-actions">
+    <a class="m1-action" href="{{ url_for('module1.cv') }}">
+      <b>Upload a CV</b>
+      <span>PDF or DOCX, read on the server and proposed as profile fields.</span>
+    </a>
+    <a class="m1-action" href="{{ url_for('module1.profile') }}">
+      <b>Edit my profile</b>
+      <span>Personal details, preferences, skills and background entries.</span>
+    </a>
+    <a class="m1-action" href="{{ url_for('module1.portfolio') }}">
+      <b>View my portfolio</b>
+      <span>The shareable page employers and committee members can open.</span>
+    </a>
+  </div>
+</section>
+{% endblock %}

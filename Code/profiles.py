@@ -243,7 +243,7 @@ def save_profile(user_id, values, photo=None, mime=None, remove_photo=False):
              values["location"] or None, values["phone"] or None, user_id),
         )
         # A student's phone lives on the student record (it is shown to
-        # employers and coordinators there), so keep both copies equal.
+        # employers and committee members there), so keep both copies equal.
         cur.execute(
             "UPDATE student SET phone=%s WHERE user_id=%s",
             (values["phone"] or None, user_id),

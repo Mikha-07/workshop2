@@ -45,6 +45,7 @@
       {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 
       <form method="post" enctype="multipart/form-data" class="login-form register-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
         <p class="register-step">1. Your account</p>
         <div class="register-grid">

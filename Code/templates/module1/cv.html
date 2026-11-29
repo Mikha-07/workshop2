@@ -10,10 +10,10 @@
   <div>
     <p class="eyebrow">CV intelligence</p>
     <h1>Turn your CV into a profile</h1>
-    <p>
-      Upload a PDF or DOCX. LI-Match AI reads the text and proposes your
-      details, skills and experience; you check and correct every field
-      before it is saved.
+    <p class="muted">
+      Upload a PDF or DOCX. LI-Match AI reads the text, matches your skills
+      against the LI-Match AI skill list and proposes your education and
+      experience; you check and correct every field before it is saved.
     </p>
   </div>
   <div class="actions">
@@ -25,27 +25,46 @@
   <section class="panel">
     <h2>Upload a CV</h2>
     <form method="post" enctype="multipart/form-data">
-      <label>CV file
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="m1-drop">
         <input type="file" name="cv" accept=".pdf,.docx" required>
+        <b>Choose a PDF or DOCX file</b>
+        <span class="hint">Text is read on the server. A scanned image cannot be read.</span>
       </label>
-      <p class="hint">PDF or DOCX, up to 2 MB. A scanned image cannot be read.</p>
+      <p class="hint" style="margin:.6rem 0 1rem">
+        Supported formats: PDF and DOCX &middot; up to 2 MB.
+        Every upload is kept, and the newest one becomes the CV in use.
+      </p>
       <button class="btn" type="submit">Upload and read</button>
     </form>
   </section>
 
   <section class="panel">
-    <h2>What happens next</h2>
-    <ol class="muted" style="margin:0; padding-left:1.1rem; line-height:1.9">
+    <div class="row">
+      <h2>What happens next</h2>
+      <span class="tag {{ 'shortlisted' if spacy_available else 'draft' }}">{{ extraction_engine }}</span>
+    </div>
+    <ol class="m1-steps">
       <li>The text of the file is read on the server.</li>
-      <li>Skills are matched against the LI-Match AI skill list.</li>
+      <li>Rules and spaCy recognise names, organisations, dates and headings.</li>
+      <li>Skills are matched against the LI-Match AI skill taxonomy.</li>
       <li>Education, projects and experience are grouped into entries.</li>
       <li>You review everything, then confirm it into your profile.</li>
     </ol>
+    {% if not spacy_available %}
+    <p class="notice" style="margin:.9rem 0 0">
+      The spaCy model is not installed, so the rule-based extractor is used on
+      its own. Uploads work exactly the same; see the README to add the model.
+    </p>
+    {% endif %}
   </section>
 </div>
 
 <section class="section">
-  <h2>Your CVs</h2>
+  <div class="row">
+    <h2>Your CVs</h2>
+    <span class="hint">{{ s.cvs|length }} uploaded</span>
+  </div>
 
   {% if s.cvs %}
   <div class="wide">

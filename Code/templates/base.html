@@ -19,6 +19,7 @@
     {% block nav %}{% endblock %}
     <span class="company">{% block who %}{% endblock %}</span>
     <form method="post" action="{{ url_for('login.logout') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button class="link">Sign out</button>
     </form>
   </header>

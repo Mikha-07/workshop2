@@ -1,29 +1,60 @@
 import os
+import secrets
 import threading
 import time
 
-from flask import Flask, redirect, render_template, url_for
+from flask import (Flask, jsonify, redirect, render_template, request,
+                   session, url_for)
 from dotenv import load_dotenv
 
 load_dotenv()
 app = Flask(__name__)
+
+
+def generate_csrf_token():
+    """A per-session CSRF token reused for every form on the page.
+
+    One secure random value with a generous length beats a new one for every
+    form button, because a portal user submits several at once and each is
+    checked against the same token.
+    """
+    if "csrf_token" not in session:
+        session["csrf_token"] = secrets.token_urlsafe(32)
+    return session["csrf_token"]
+
+
+app.jinja_env.globals["csrf_token"] = generate_csrf_token
+
+app.config['SESSION_COOKIE_SECURE'] = os.environ.get('SESSION_COOKIE_SECURE', '1') == '1'
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['REMEMBER_COOKIE_SECURE'] = os.environ.get('REMEMBER_COOKIE_SECURE', '1') == '1'
+
 app.secret_key = os.environ.get(
     "SECRET_KEY",
-    "li-match-ai-development-key-2026"
+    ""
 )
+if not app.secret_key:
+    raise RuntimeError(
+        "SECRET_KEY is not set. Provide it via the environment (or a local "
+        ".env file) before starting the server."
+    )
 app.config["MAX_CONTENT_LENGTH"] = 3 * 1024 * 1024  # uploads up to 3 MB
 
-import login, MODULE1, MODULE2, MODULE3, MODULE4, admin, committee, profiles, analytics
+import login, MODULE1, MODULE2, MODULE3, admin, committee, profiles, analytics
 
 app.register_blueprint(login.bp)
 app.register_blueprint(MODULE1.bp)
 app.register_blueprint(MODULE2.bp)
 app.register_blueprint(MODULE3.bp)
-app.register_blueprint(MODULE4.bp)
 app.register_blueprint(admin.bp)
 app.register_blueprint(committee.bp)
 app.register_blueprint(profiles.bp)
 app.register_blueprint(analytics.bp)
+
+# The old coordinator prototype (MODULE4) is retired: it holds hard-coded
+# sample students, companies and supervisors, and its URLs belong to no role in
+# this portal. It is not imported or registered, so none of its routes resolve.
 
 
 # One friendly page for every error a person can actually reach, instead of the
@@ -87,6 +118,151 @@ def server_error(e):
     return error_page(500)
 
 
+# ---- Role enforcement -------------------------------------------------
+
+# Pages that must work before anybody has signed in.
+OPEN_ENDPOINTS = {
+    "login.login",
+    "login.register",
+    "login.register_employer",
+    "login.reset_password",
+    "login.confirm",
+    "static",
+    "favicon.ico",
+}
+
+# The blueprint a URL belongs to decides which role may open it. This is the
+# outer gate: the decorators in each module still do their own checks, but a new
+# route cannot escape the role check by forgetting one.
+ROLE_FOR_BLUEPRINT = {
+    "module1": "student",
+    "module3": "student",
+    "employer": "employer",
+    "committee": "committee",
+    "admin": "admin",
+    # analytics and profiles check the role themselves, because their pages are
+    # shared by more than one account type.
+    "analytics": None,
+    "profiles": None,
+}
+
+
+def handle_no_access():
+    """A plain 403 for a signed-in caller who may not open this URL."""
+    return "You do not have access to this page", 403
+
+
+def load_session_user():
+    """The signed-in user's row, or None."""
+    from db import query
+
+    return query(
+        "SELECT user_id, email, account_status, role, last_login, failed_attempts,"
+        " locked_until, must_change_password, created_at"
+        " FROM users WHERE user_id=%s",
+        (session["user_id"],),
+        one=True,
+    )
+
+
+@app.before_request
+def enforce_global_role():
+    """Every request passes through this once.
+
+    Nobody signed in: only the open pages above are reachable. Signed in: the
+    session user is loaded, a forced password change is honoured, and the
+    blueprint's role is checked before the view runs.
+    """
+    from flask import g
+
+    endpoint = request.endpoint
+
+    if not session.get("user_id"):
+        if endpoint in OPEN_ENDPOINTS:
+            return None
+        return handle_no_access()
+
+    user = load_session_user()
+
+    if user is None:
+        session.clear()
+        return redirect(url_for("login.login"))
+
+    g.user = user
+    g.user_id = user["user_id"]
+    g.role = user["role"]
+    g.failed_attempts = user["failed_attempts"] or 0
+    g.locked_until = user["locked_until"]
+
+    if user["role"] not in ("student", "employer", "committee", "admin"):
+        session.clear()
+        return handle_no_access()
+
+    # A first sign-in (or an administrator's reset) must choose a new password
+    # before anything else. The check is here, on the server, so typing another
+    # URL does not skip it.
+    if user["must_change_password"]:
+        allowed = {"login.change_password", "login.logout", "static"}
+        if endpoint not in allowed:
+            return redirect(url_for("login.change_password"))
+
+    expected = ROLE_FOR_BLUEPRINT.get(request.blueprint)
+
+    if expected and user["role"] != expected:
+        return handle_no_access()
+
+    return None
+
+
+# ---- CSRF protection -------------------------------------------------
+#
+# Every state-changing request carries a token the template rendered the page
+# with. The token lives in the session and matches what the request carried, so
+# a page the user did not load cannot be posted to from an attacker's site.
+#
+# The token is read from the form field every HTML form submits, or from an
+# X-CSRF-Token header, so a JavaScript request can send it without changing the
+# body (or while sending JSON, which has no form fields at all).
+
+CSRF_EXEMPT = {"static", "favicon.ico"}
+
+CSRF_FAILED = (
+    "This form expired or was submitted twice. "
+    "Please go back and try again."
+)
+
+
+def request_csrf_token():
+    token = request.form.get("csrf_token")
+
+    if not token:
+        token = request.headers.get("X-CSRF-Token") or request.headers.get("X-CSRFToken")
+
+    return (token or "").strip()
+
+
+@app.before_request
+def validate_csrf():
+    """Reject state-changing requests that carry no or the wrong token."""
+    if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
+        return None
+
+    if request.endpoint in CSRF_EXEMPT:
+        return None
+
+    token = request_csrf_token()
+    expected = session.get("csrf_token")
+
+    if not token or not expected or not secrets.compare_digest(token, expected):
+        # A script gets a script-readable answer; a form gets a sentence.
+        if request.is_json or request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return jsonify(error="csrf_failed", message=CSRF_FAILED), 400
+
+        return CSRF_FAILED, 400
+
+    return None
+
+
 # Vacancy housekeeping: close vacancies whose end date has passed and remove
 # vacancies deleted more than 30 days ago. It runs at most once an hour, in the
 # request that notices the hour has passed, so no extra process is needed.
@@ -114,7 +290,6 @@ def home():
 def keep_database_awake():
     """Ping an idle database every few minutes.
 
-
     Neon suspends its compute after about five idle minutes, and waking it
     again costs several seconds, which the next page load then pays for.
     The ping keeps the pooled connections and the compute warm.
@@ -136,4 +311,7 @@ if __name__ == "__main__":
             target=keep_database_awake, name="db-keep-alive", daemon=True
         ).start()
 
-    app.run(debug=True)
+    # Debug mode must never be on in production: it exposes the interactive
+    # debugger and lets anyone evaluate arbitrary Python on the server.
+    debug = os.environ.get('FLASK_DEBUG') == '1'
+    app.run(debug=debug)

@@ -96,6 +96,7 @@
   {% else %}
   {% if cvs %}
   <form method="post" action="{{ url_for('module3.apply', vacancy_id=v.vacancy_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label>
       CV to send
       <select name="cv_id" required>
@@ -111,6 +112,7 @@
   {% endif %}
 
   <form method="post" action="{{ url_for('module3.upload_cv') }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="next" value="{{ request.path }}">
     <label>
       {{ 'Add another CV' if cvs else 'Upload your CV' }}

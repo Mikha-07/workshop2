@@ -23,6 +23,7 @@
 </section>
 
 <form method="post" class="section">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <h2>Your details</h2>
   <p class="muted">This is the name committee members and employers see when you approve a company, assign a student or send a notification.</p>
 

@@ -383,3 +383,160 @@ Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF
  * Debugger PIN: 127-818-557
 127.0.0.1 - - [29/Nov/2026 14:53:12] "GET /login HTTP/1.1" 200 -
 127.0.0.1 - - [29/Nov/2026 14:55:26] "GET /login HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 19:56:35] "GET /login HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 19:56:36] "GET /static/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 19:56:36] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 19:56:36] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 19:56:36] "GET /static/img/login-bg.jpg HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 20:06:22] "POST /login HTTP/1.1" 302 -
+127.0.0.1 - - [29/Nov/2026 20:07:00] "POST /login HTTP/1.1" 302 -
+127.0.0.1 - - [29/Nov/2026 20:07:49] "GET /login HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 20:07:49] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 20:07:49] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 20:07:49] "GET /static/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 20:07:50] "GET /static/img/login-bg.jpg HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 20:07:50] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 20:07:53] "POST /login HTTP/1.1" 302 -
+127.0.0.1 - - [29/Nov/2026 20:07:54] "GET /admin/ HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 20:07:54] "GET /static/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 20:07:54] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 20:07:54] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 20:07:54] "GET /static/img/admin-banner.jpg HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 20:07:59] "POST /login HTTP/1.1" 302 -
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights:  27%|██▋       | 54/199 [00:00<00:00, 526.66it/s]Loading weights:  54%|█████▍    | 107/199 [00:00<00:00, 366.12it/s]
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s][ALoading weights:  74%|███████▍  | 147/199 [00:00<00:00, 274.37it/s]
+Loading weights:  16%|█▌        | 32/199 [00:00<00:00, 275.52it/s][ALoading weights: 100%|██████████| 199/199 [00:00<00:00, 359.54it/s]
+
+Loading weights:  30%|███       | 60/199 [00:00<00:00, 211.80it/s][ALoading weights: 100%|██████████| 199/199 [00:00<00:00, 668.71it/s]
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights:  14%|█▎        | 27/199 [00:00<00:00, 269.78it/s]Loading weights:  49%|████▊     | 97/199 [00:00<00:00, 456.72it/s]Loading weights: 100%|██████████| 199/199 [00:00<00:00, 680.37it/s]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+127.0.0.1 - - [29/Nov/2026 20:08:20] "GET /module3/ HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 20:08:20] "GET /module3/ HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 20:08:20] "GET /module3/ HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 20:08:20] "GET /static/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 20:08:20] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 20:08:45] "GET /student/profile HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 20:08:45] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 20:08:45] "GET /static/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 20:08:53] "GET /student/cv HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 20:08:53] "GET /static/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 20:08:53] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 20:09:50] "POST /student/cv HTTP/1.1" 302 -
+127.0.0.1 - - [29/Nov/2026 20:09:55] "GET /student/cv/75/review HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 20:09:55] "GET /static/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 20:09:55] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 21:37:02] "GET /student/cv/75/review HTTP/1.1" 200 -
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\MODULE1.py', reloading
+Exception in thread Thread-1 (serve_forever):
+Traceback (most recent call last):
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\threading.py", line 1218, in _bootstrap_inner
+    self._context.run(self.run)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\threading.py", line 1160, in run
+    self._target(*self._args, **self._kwargs)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\werkzeug\serving.py", line 823, in serve_forever
+    super().serve_forever(poll_interval=poll_interval)
+    ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\socketserver.py", line 232, in serve_forever
+    ready = selector.select(poll_interval)
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\selectors.py", line 314, in select
+    r, w, _ = self._select(self._readers, self._writers, [], timeout)
+              ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\selectors.py", line 305, in _select
+    r, w, x = select.select(r, w, w, timeout)
+              ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+OSError: [WinError 10038] An operation was attempted on something that is not a socket
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\MODULE1.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\MODULE1.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+127.0.0.1 - - [29/Nov/2026 22:21:07] "GET /login HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 22:21:07] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 22:21:07] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 22:21:07] "GET /static/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 22:21:08] "GET /static/img/login-bg.jpg HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 22:24:13] "GET / HTTP/1.1" 302 -
+127.0.0.1 - - [29/Nov/2026 22:24:13] "GET /login HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 22:24:13] "GET /static/img/LI-match%20AI%20Minimal%20Logo.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 22:24:13] "GET /static/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 22:24:13] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 22:24:13] "GET /static/img/login-bg.jpg HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 22:24:22] "POST /login HTTP/1.1" 302 -
+127.0.0.1 - - [29/Nov/2026 22:24:25] "GET /admin/ HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 22:24:25] "GET /static/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 22:24:25] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 22:24:25] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 22:24:26] "GET /static/img/admin-banner.jpg HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 22:24:39] "POST /login HTTP/1.1" 302 -
+127.0.0.1 - - [29/Nov/2026 22:24:40] "GET /committee/ HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 22:24:40] "GET /static/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 22:24:40] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 22:24:41] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 22:24:41] "GET /static/img/committee-banner.jpg HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 22:25:46] "GET /analytics/ HTTP/1.1" 302 -
+127.0.0.1 - - [29/Nov/2026 22:25:52] "GET /analytics/committee HTTP/1.1" 200 -
+127.0.0.1 - - [29/Nov/2026 22:25:52] "GET /static/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 22:25:52] "GET /static/analytics.css HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 22:25:52] "GET /static/img/Li-match%20AI%20logo%20big.png HTTP/1.1" 304 -
+127.0.0.1 - - [29/Nov/2026 22:25:52] "GET /static/img/Li-match%20AI%20logo%20dark.png HTTP/1.1" 304 -
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\MODULE1.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\MODULE1.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\MODULE1.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\MODULE1.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\MODULE1.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\MODULE1.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\MODULE1.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\MODULE1.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\MODULE1.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\MODULE1.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\MODULE1.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\_m1flow.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+ * Detected change in 'C:\\Users\\Lenovo\\OneDrive - Universiti Teknikal Malaysia Melaka\\workshop2\\Code\\MODULE1.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 127-818-557
+127.0.0.1 - - [29/Nov/2026 23:13:17] "GET /login HTTP/1.1" 200 -

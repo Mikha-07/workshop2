@@ -53,6 +53,7 @@
   </span>
 
   <form method="post" action="{{ url_for('login.logout') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button class="employer-signout" type="submit">Sign out</button>
   </form>
 

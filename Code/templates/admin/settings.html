@@ -104,6 +104,7 @@
     </p>
 
     <form method="post" action="{{ url_for('login.logout') }}" class="settings-actions">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button class="btn gray" type="submit">Sign out of this browser</button>
     </form>
 

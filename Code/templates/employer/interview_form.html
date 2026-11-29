@@ -7,6 +7,7 @@
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 
 <form method="post" class="card">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <label>Date and time <input type="datetime-local" name="scheduled_at" required></label>
   <label>Mode
     <select name="mode">

@@ -2838,3 +2838,46 @@ html.employer-dark img.brand-logo-dark { display: block; }
 @media (max-width: 800px) {
   .share-box input { min-width: 0; }
 }
+
+/* Section tabs: same card shape and blue accent as the workspace navigation */
+.m1-tabs { display: flex; flex-wrap: wrap; gap: .3rem; padding: .3rem; margin-bottom: 1.1rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-sm); }
+.m1-tab { padding: .5rem .95rem; border-radius: 9px; color: var(--muted); font-weight: 600; text-decoration: none; transition: background .15s ease, color .15s ease; }
+.m1-tab:hover { background: var(--primary-soft); color: var(--link); }
+.m1-tab.active { background: var(--primary); color: #fff; box-shadow: 0 1px 2px rgba(37,99,235,.24); }
+
+/* Overview dashboard */
+.m1-progress { height: 8px; margin: .3rem 0 1rem; border-radius: 99px; overflow: hidden; background: #E2E8F0; }
+.m1-progress span { display: block; height: 100%; border-radius: 99px; background: var(--primary); }
+.m1-checklist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: .2rem 1.2rem; }
+.m1-checklist li { display: flex; align-items: center; gap: .5rem; padding: .3rem 0; font-size: .9rem; }
+.m1-checklist li span { width: 1.1rem; text-align: center; font-weight: 800; }
+.m1-checklist li.ok { color: var(--ink); }
+.m1-checklist li.ok span { color: var(--good); }
+.m1-checklist li.miss { color: var(--muted); }
+.m1-checklist li.miss span { color: var(--muted); }
+.m1-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
+.m1-action { display: block; padding: 1rem 1.1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); text-decoration: none; transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease; }
+.m1-action:hover { border-color: #BFDBFE; box-shadow: var(--shadow-card); transform: translateY(-2px); }
+.m1-action b { display: block; margin-bottom: .2rem; color: var(--link); }
+.m1-action span { color: var(--muted); font-size: .87rem; }
+
+/* Review page: what the extraction found */
+.m1-found { display: flex; flex-wrap: wrap; gap: .45rem; margin: 1rem 0 0; padding: 0; list-style: none; }
+.m1-found li { display: flex; align-items: baseline; gap: .4rem; padding: .45rem .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.m1-found b { font-size: 1.15rem; color: var(--ink); }
+.m1-found span { color: var(--muted); font-size: .82rem; }
+
+/* CV upload drop area and workflow list */
+.m1-drop { display: block; padding: 1.6rem 1.2rem; text-align: center; border: 1px dashed #BFDBFE; border-radius: 12px; background: var(--primary-soft); cursor: pointer; transition: border-color .15s ease, background .15s ease; }
+.m1-drop:hover { border-color: var(--primary); background: #E6F0FF; }
+.m1-drop b { display: block; margin-bottom: .25rem; color: var(--link); }
+.m1-drop input[type="file"] { margin: .8rem auto 0; width: auto; max-width: 100%; background: var(--card); }
+.m1-steps { margin: 0; padding-left: 1.1rem; line-height: 1.9; color: var(--muted); }
+.m1-steps li::marker { color: var(--primary); font-weight: 700; }
+
+@media (max-width: 800px) {
+  .m1-tabs { gap: .2rem; }
+  .m1-tab { flex: 1 1 auto; padding: .45rem .6rem; font-size: .87rem; text-align: center; }
+  .m1-checklist, .m1-actions { grid-template-columns: 1fr; }
+  .m1-drop { padding: 1.2rem .8rem; }
+}

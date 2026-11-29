@@ -13,7 +13,7 @@ import matching
 import explain
 import options
 from db import query, connection
-from uploads import cv_full_path
+from uploads import (cv_full_path, discard_logo, logo_full_path, store_logo)
 
 bp = Blueprint("employer", __name__, url_prefix="/employer")
 
@@ -312,56 +312,17 @@ def settings(section):
 
 # ---------- profile ----------
 def save_logo(file):
-    """Validate and store an uploaded logo. Returns (path, error)."""
+    """Validate and store an uploaded logo. Returns (path, error).
 
-    ext = os.path.splitext(file.filename)[1].lower()
-
-    if ext not in (".png", ".jpg", ".jpeg", ".webp"):
-        return None, "The logo must be a PNG, JPG or WEBP image."
-
-    data = file.read()
-
-    if len(data) > 2 * 1024 * 1024:
-        return None, "The logo must be smaller than 2 MB."
-
-    valid = (
-        data[:4] == b"RIFF" and data[8:12] == b"WEBP"
-    ) if ext == ".webp" else (
-        data.startswith(b"\x89PNG\r\n\x1a\n")
-        if ext == ".png"
-        else data.startswith(b"\xff\xd8\xff")
-    )
-
-    if not valid:
-        return None, "That file is not a valid image."
-
-    folder = os.path.join(
-        current_app.static_folder,
-        "uploads",
-        "logos"
-    )
-
-    os.makedirs(folder, exist_ok=True)
-
-    name = (
-        f"company_{g.company['company_id']}_"
-        f"{int(time.time())}{ext}"
-    )
-
-    with open(os.path.join(folder, name), "wb") as out:
-        out.write(data)
-
-    return "uploads/logos/" + name, None
+    The file goes to the private folder through uploads.py; the only way to
+    read it back is the authenticated /employer/company-logo route.
+    """
+    return store_logo(file)
 
 
 def remove_logo(path):
-    if path and path.startswith("uploads/logos/"):
-        try:
-            os.remove(
-                os.path.join(current_app.static_folder, path)
-            )
-        except OSError:
-            pass
+    """Remove the logo file that is being replaced."""
+    discard_logo(path)
 
 
 @bp.route("/profile", methods=["GET", "POST"])
@@ -434,13 +395,33 @@ def load_skills():
 
 
 def vacancy_data(form, current_weights=None):
-    """Read and validate the vacancy form. Returns (data, error)."""
+    """Read and validate the vacancy form. Returns (data, error).
+
+    Both dates are mandatory and are checked here, on the server: the browser's
+    ``required`` attribute is a convenience, not a guarantee, and the form can
+    be posted without it.
+    """
     start_raw = (form.get("start_date") or "").strip()
+    end_raw = (form.get("end_date") or "").strip()
+
+    if not start_raw:
+        return None, "Choose the start date of the internship."
+
+    if not end_raw:
+        return None, "Choose the end date of the internship."
 
     try:
-        start = date.fromisoformat(start_raw) if start_raw else None
+        start = date.fromisoformat(start_raw)
     except ValueError:
         return None, "The start date is not a valid date."
+
+    try:
+        end = date.fromisoformat(end_raw)
+    except ValueError:
+        return None, "The end date is not a valid date."
+
+    if end <= start:
+        return None, "The end date must be later than the start date."
 
     months = (
         int(form["duration_months"])
@@ -504,7 +485,7 @@ def vacancy_data(form, current_weights=None):
         ),
         "months": months,
         "start": start,
-        "end": add_months(start, months) if start and months else None,
+        "end": end,
         "allowance": form.get("allowance") or None,
         "quota": form.get("quota") or None,
         "weights": weights,
@@ -846,6 +827,9 @@ def edit_vacancy(vacancy_id):
 
     if vacancy["start_date"]:
         form["start_date"] = vacancy["start_date"].isoformat()
+
+    if vacancy["end_date"]:
+        form["end_date"] = vacancy["end_date"].isoformat()
 
     rows = query(
         """
@@ -1429,6 +1413,19 @@ def application_detail(application_id):
         required=required,
         proficiency={"basic": "Basic", "inter": "Intermediate", "adv": "Advanced"},
     )
+
+
+@bp.route("/company/logo")
+@employer_only
+def company_logo():
+    """The signed-in employer's own company logo, from the private folder."""
+    path = g.company.get("logo_path")
+    full = logo_full_path(path) if path else None
+
+    if not full:
+        abort(404)
+
+    return send_file(full, download_name=os.path.basename(path))
 
 
 @bp.route("/applications/<int:application_id>/cv")

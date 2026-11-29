@@ -419,8 +419,9 @@ def seed_resumes():
     applicant words to quote. The content uses each student's own confirmed
     skills, experience and programme.
     """
-    folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static",
-                          "uploads", "cvs")
+    # CVs live outside static/, next to everything else the portal keeps private.
+    folder = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "private_uploads", "cvs")
     os.makedirs(folder, exist_ok=True)
     students = query(
         """
@@ -504,7 +505,7 @@ def seed_resumes():
             "Participated in a 36-hour hackathon and delivered a working prototype.",
         ]
 
-        relative = "uploads/cvs/cv_%s.pdf" % (
+        relative = "private_uploads/cvs/cv_%s.pdf" % (
             student["matric_no"] or student["student_id"])
         write_text_pdf(os.path.join(folder, os.path.basename(relative)),
                        [" ".join(line.split()) for line in lines])

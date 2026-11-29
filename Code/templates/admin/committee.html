@@ -51,6 +51,7 @@
     </td>
     <td>
       <form class="admin-inline" method="post" action="{{ url_for('admin.assign_committee') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="student_id" value="{{ s.student_id }}">
         <select name="committee_id">
           <option value="">Unassigned</option>

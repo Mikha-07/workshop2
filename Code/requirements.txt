@@ -1,0 +1,9 @@
+# LI-Match AI - Python dependencies
+Flask>=3.0
+psycopg2-binary>=2.9
+python-dotenv>=1.0
+
+# Module 1 CV intelligence. Optional: without it the rule-based extractor is
+# used on its own, so the app keeps working. The English model is a separate
+# download - see the README ("spaCy and the English model").
+spacy>=3.7

@@ -1,5 +1,6 @@
-<div class="subnav">
-  <a class="btn {{ 'gray' if active != 'profile' }}" href="{{ url_for('module1.profile') }}">My profile</a>
-  <a class="btn {{ 'gray' if active != 'cv' }}" href="{{ url_for('module1.cv') }}">CV intelligence</a>
-  <a class="btn {{ 'gray' if active != 'portfolio' }}" href="{{ url_for('module1.portfolio') }}">Digital portfolio</a>
-</div>
+<nav class="m1-tabs" aria-label="Profile sections">
+  <a class="m1-tab {{ 'active' if active == 'overview' }}" href="{{ url_for('module1.dashboard') }}">Overview</a>
+  <a class="m1-tab {{ 'active' if active == 'profile' }}" href="{{ url_for('module1.profile') }}">My profile</a>
+  <a class="m1-tab {{ 'active' if active == 'cv' }}" href="{{ url_for('module1.cv') }}">CV intelligence</a>
+  <a class="m1-tab {{ 'active' if active == 'portfolio' }}" href="{{ url_for('module1.portfolio') }}">Digital portfolio</a>
+</nav>
