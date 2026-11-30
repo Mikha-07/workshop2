@@ -1150,14 +1150,8 @@ APPLICANT_FILTERS = (
     ("applied", "Applied"),
     ("shortlisted", "Shortlisted"),
     ("interview", "Interview"),
-    ("offered", "Offers"),
-    ("accepted", "Accepted"),
-    ("rejected", "Rejected"),
+    ("offered", "Offers sent"),
 )
-
-
-@bp.route("/applicants")
-@employer_only
 def all_applicants():
     """Every applicant across this company's vacancies, by status.
 
@@ -1619,6 +1613,43 @@ def schedule_interview(application_id):
 
 
 # ---------- offers ----------
+APPLICATION_STATUS_LABELS = {
+    "applied": "Applied",
+    "shortlisted": "Shortlisted",
+    "interview": "Interview",
+    "offered": "Offer Pending",
+    "offer_pending": "Offer Pending",
+    "offer_accepted": "Offer Accepted",
+    "offer_rejected": "Offer Rejected",
+    "accepted": "Accepted",
+    "rejected": "Rejected",
+    "closed": "Vacancy Closed",
+}
+
+
+def list_offers():
+    """Every offer this company can see, with its application and student."""
+    cid = g.company["company_id"]
+    rows = query(
+        """
+        SELECT o.offer_id, o.application_id, o.start_date, o.end_date,
+               o.allowance, o.expiry_date, o.offer_status, o.responded_at,
+               a.student_id, a.vacancy_id, a.status AS application_status
+        FROM offer o
+        JOIN application a ON a.application_id = o.application_id
+        WHERE a.vacancy_id IN (
+            SELECT vacancy_id FROM vacancy WHERE company_id=%s
+        )
+        ORDER BY o.offer_id DESC
+        """, (cid,)
+    )
+    for row in rows:
+        row["application_status_label"] = APPLICATION_STATUS_LABELS.get(
+            row["application_status"], row["application_status"].replace("_", " ").title()
+        )
+    return rows
+
+
 @bp.route(
     "/applications/<int:application_id>/offer",
     methods=["GET", "POST"]
@@ -1627,7 +1658,16 @@ def schedule_interview(application_id):
 def make_offer(application_id):
     a = get_application(application_id)
 
-    if a["status"] != "interview":
+    # A single offer per application: an offered applicant (Path A) and an
+    # interviewed applicant who has already been offered (Path B) cannot be
+    # offered again. The unique index on offer.application_id enforces this,
+    # and we check it here so the action fails cleanly instead of raising.
+    if a["status"] == "offered" and query(
+        "SELECT 1 FROM offer WHERE application_id=%s", (application_id,), one=True
+    ):
+        abort(400)
+
+    if a["status"] not in ("shortlisted", "interview", "offered"):
         abort(400)
 
     if request.method == "POST":
@@ -1703,6 +1743,9 @@ def make_offer(application_id):
                 )
             )
 
+            # A shortlisted applicant now moves to offered so a single offer
+            # path works for both recruitment paths. The interview stage is
+            # optional and is only a label on the application record.
             change_status(
                 cur,
                 a,
@@ -1723,3 +1766,14 @@ def make_offer(application_id):
         )
 
     return page("offer_form.html", a=a)
+
+
+@bp.route("/offers")
+@employer_only
+def offers():
+    """Every offer this company has issued, past and present."""
+    return page(
+        "offers.html",
+        offers=list_offers(),
+        offer_title_title=offer_title_title if 'offer_title_title' in locals() else '',
+    )

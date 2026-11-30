@@ -1,0 +1,27 @@
+{% extends "employer/layout.html" %}
+
+{% block title %}Offers sent{% endblock %}
+
+{% block body %}
+<p><a href="{{ url_for('employer.dashboard') }}">&larr; Back to dashboard</a></p>
+<h1>Offers sent</h1>
+<p>Offers issued to shortlisted (or interviewed) applicants. One pending offer per application.</p>
+<table class="wide">
+  <thead><tr><th>Student</th><th>Vacancy</th><th>Start</th><th>End</th><th>Allowance</th><th>Expires</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for o in offers %}
+    <tr>
+      <td>{{ o.student_full_name or '—' }}</td>
+      <td>{{ o.vacancy_title or '—' }}</td>
+      <td>{{ o.start_date or '—' }}</td>
+      <td>{{ o.end_date or '—' }}</td>
+      <td>{{ 'RM %.0f'|format(o.allowance or 0) if o.allowance else '—' }}</td>
+      <td>{{ o.expiry_date or '—' }}</td>
+      <td><span class="tag {{ o.offer_status }}">{{ o.offer_status.replace('_', ' ') | title }}</span></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="7" class="muted">No offers issued.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

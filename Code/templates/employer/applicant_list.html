@@ -51,6 +51,9 @@
     <td><span class="tag {{ a.status }}">{{ a.status }}</span></td>
     <td class="muted">{{ a.applied_at.strftime('%d %b %Y') if a.applied_at else '-' }}</td>
     <td><a class="btn small gray" href="{{ url_for('employer.application_detail', application_id=a.application_id) }}">Details</a></td>
+    {% if a.offer %}
+    <td><span class="muted">Offer: <span class="tag {{ a.offer.offer_status }}">{{ a.offer.offer_status.replace('_', ' ') | title }}</span></span></td>
+    {% endif %}
   </tr>
   {% endfor %}
 </table></div>

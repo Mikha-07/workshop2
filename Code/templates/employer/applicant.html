@@ -101,6 +101,11 @@
   {% elif a.status == 'interview' %}
   <a class="btn small" href="{{ url_for('employer.make_offer', application_id=a.application_id) }}">Make offer</a>
   <a class="btn small gray" href="{{ url_for('employer.schedule_interview', application_id=a.application_id) }}">Add interview</a>
+  {% elif a.status == 'offered' and a.offer %}
+  <a class="btn small" href="{{ url_for('employer.application_detail', application_id=a.application_id) }}">Make another offer</a>
+  <span class="muted">Offer: <span class="tag {{ a.offer.offer_status }}">{{ a.offer.offer_status.replace('_', ' ') | title }}</span></span>
+  {% elif a.status == 'offered' %}
+  <span class="muted">Offer sent &middot; pending response</span>
   {% endif %}
 
   {% if a.status in ('applied', 'shortlisted', 'interview') %}

@@ -9,6 +9,9 @@ Flask>=3.0
 psycopg2-binary>=2.9
 python-dotenv>=1.0
 
+# --- Production server -----------------------------------------------------
+gunicorn>=22.0
+
 # --- Module 1: reading CVs -------------------------------------------------
 # spaCy is optional. Without it (or without its English model) the rule-based
 # extractor in MODULE1.py is used on its own and CV uploads still work; the CV

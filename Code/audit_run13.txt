@@ -1,0 +1,69 @@
+
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]
+Loading weights:  31%|███       | 61/199 [00:00<00:00, 600.91it/s]
+Loading weights: 100%|██████████| 199/199 [00:00<00:00, 1400.04it/s]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[2026-11-30 21:08:53,641] ERROR in app: Exception on /employer/ [GET]
+Traceback (most recent call last):
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\workshop2\Code\MODULE2.py", line 42, in wrapper
+    return f(*args, **kwargs)
+  File "C:\Users\Lenovo\workshop2\Code\MODULE2.py", line 270, in dashboard
+    return page(
+        "dashboard.html",
+    ...<7 lines>...
+        history_days=HISTORY_DAYS,
+    )
+  File "C:\Users\Lenovo\workshop2\Code\MODULE2.py", line 49, in page
+    return render_template(
+        "employer/" + template,
+        company=g.company,
+        **ctx
+    )
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\templating.py", line 151, in render_template
+    return _render(app, template, context)
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\templating.py", line 132, in _render
+    rv = template.render(context)
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\jinja2\environment.py", line 1295, in render
+    self.environment.handle_exception()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\jinja2\environment.py", line 942, in handle_exception
+    raise rewrite_traceback_stack(source=source)
+  File "C:\Users\Lenovo\workshop2\Code\templates\employer\dashboard.html", line 1, in top-level template code
+    {% extends "employer/layout.html" %}
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\workshop2\Code\templates\employer\layout.html", line 2, in top-level template code
+    {% from "employer/_macros.html" import logo %}
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\workshop2\Code\templates\base.html", line 28, in top-level template code
+    {% block page_shell %}
+  File "C:\Users\Lenovo\workshop2\Code\templates\employer\layout.html", line 161, in block 'page_shell'
+    {% block body %}{% endblock %}
+    ^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\workshop2\Code\templates\employer\dashboard.html", line 25, in block 'body'
+    <a class="stat" href="{{ url_for('employer.all_applicants', status='applied') }}"><b>{{ stats.new_applicants }}</b><span>New applicants</span></a>
+    ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 1121, in url_for
+    return self.handle_url_build_error(error, endpoint, values)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\flask\app.py", line 1110, in url_for
+    rv = url_adapter.build(  # type: ignore[union-attr]
+        endpoint,
+    ...<3 lines>...
+        force_external=_external,
+    )
+  File "C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\werkzeug\routing\map.py", line 901, in build
+    raise BuildError(endpoint, values, method, self)
+werkzeug.routing.exceptions.BuildError: Could not build url for endpoint 'employer.all_applicants' with values ['status']. Did you mean 'employer.applicants' instead?
+Rendered 236 page(s).
+
+FAILURES:
+  employer   employer.dashboard                            HTTP 500
