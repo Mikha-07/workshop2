@@ -7,12 +7,24 @@
 <h1>Offers sent</h1>
 <p>Offers issued to shortlisted (or interviewed) applicants. One pending offer per application.</p>
 <table class="wide">
-  <thead><tr><th>Student</th><th>Vacancy</th><th>Start</th><th>End</th><th>Allowance</th><th>Expires</th><th>Status</th></tr></thead>
+  <thead>
+    <tr>
+      <th>Offer</th>
+      <th>Student</th>
+      <th>Vacancy</th>
+      <th>Start</th>
+      <th>End</th>
+      <th>Allowance</th>
+      <th>Expires</th>
+      <th>Status</th>
+    </tr>
+  </thead>
   <tbody>
   {% for o in offers %}
     <tr>
-      <td>{{ o.student_full_name or '—' }}</td>
-      <td>{{ o.vacancy_title or '—' }}</td>
+      <td><a href="{{ url_for('employer.application_detail', application_id=o.application_id) }}">#{{ o.offer_id }}</a></td>
+      <td>{{ o.student_name or '—' }}{% if o.student_matric %}<br><span class="muted">{{ o.student_matric }}</span>{% endif %}</td>
+      <td><a href="{{ url_for('employer.applicants', vacancy_id=o.vacancy_id) }}">{{ o.vacancy_title or '—' }}</a></td>
       <td>{{ o.start_date or '—' }}</td>
       <td>{{ o.end_date or '—' }}</td>
       <td>{{ 'RM %.0f'|format(o.allowance or 0) if o.allowance else '—' }}</td>
@@ -20,7 +32,7 @@
       <td><span class="tag {{ o.offer_status }}">{{ o.offer_status.replace('_', ' ') | title }}</span></td>
     </tr>
   {% else %}
-    <tr><td colspan="7" class="muted">No offers issued.</td></tr>
+    <tr><td colspan="8" class="muted">No offers issued.</td></tr>
   {% endfor %}
   </tbody>
 </table>

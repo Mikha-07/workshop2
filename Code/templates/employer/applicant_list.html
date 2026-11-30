@@ -17,7 +17,7 @@
 <p class="actions">
   {% for key, label in filters %}
   <a class="btn small {{ '' if wanted == key else 'gray' }}"
-     href="{{ url_for('employer.all_applicants', status=key) }}">
+     href="{{ url_for('employer.applicants', vacancy_id=a.vacancy_id, status=key) if a.vacancy_id else url_for('employer.dashboard') }}">
     {{ label }} ({{ counts.get(key, 0) }})
   </a>
   {% endfor %}

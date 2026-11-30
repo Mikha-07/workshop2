@@ -1634,9 +1634,13 @@ def list_offers():
         """
         SELECT o.offer_id, o.application_id, o.start_date, o.end_date,
                o.allowance, o.expiry_date, o.offer_status, o.responded_at,
-               a.student_id, a.vacancy_id, a.status AS application_status
+               a.student_id, a.vacancy_id, a.status AS application_status,
+               s.full_name AS student_name, s.matric_no AS student_matric,
+               v.title AS vacancy_title
         FROM offer o
         JOIN application a ON a.application_id = o.application_id
+        JOIN student s ON s.student_id = a.student_id
+        JOIN vacancy v ON v.vacancy_id = a.vacancy_id
         WHERE a.vacancy_id IN (
             SELECT vacancy_id FROM vacancy WHERE company_id=%s
         )
@@ -1775,5 +1779,4 @@ def offers():
     return page(
         "offers.html",
         offers=list_offers(),
-        offer_title_title=offer_title_title if 'offer_title_title' in locals() else '',
     )
