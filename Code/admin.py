@@ -705,7 +705,7 @@ def new_account():
         error=error,
         members=members,
         industries=options.pairs(options.INDUSTRIES),
-        programmes=options.pairs(options.PROGRAMMES),
+        programmes=options.pairs(options.ALL_PROGRAMMES),
     )
 
 
@@ -737,7 +737,7 @@ def import_accounts():
         role=role,
         import_roles=IMPORT_ROLES,
         columns=IMPORT_COLUMNS[role],
-        programmes=options.PROGRAMMES,
+        programmes=options.ALL_PROGRAMMES,
         error=error,
         results=results,
         created=created,
@@ -860,7 +860,7 @@ def import_rows(role, rows):
                 error = "Matric number is missing."
             elif details["matric_no"] in matric:
                 error = "That matric number is already registered."
-            elif details["programme"] and details["programme"] not in options.PROGRAMMES:
+            elif details["programme"] and not options.is_programme(details["programme"]):
                 error = "Unknown programme: %s." % details["programme"]
             elif staff_no and staff_no not in by_staff:
                 error = "No committee member has staff number %s." % staff_no
@@ -1091,7 +1091,7 @@ def students():
         sql += " AND (s.full_name ILIKE %s OR s.matric_no ILIKE %s OR s.programme ILIKE %s)"
         params.extend(["%" + term + "%"] * 3)
 
-    if programme in options.PROGRAMMES:
+    if options.is_programme(programme):
         sql += " AND s.programme=%s"
         params.append(programme)
 
@@ -1112,7 +1112,7 @@ def students():
         programme=programme,
         assigned=assigned,
         members=members,
-        programmes=options.PROGRAMMES,
+        programmes=options.ALL_PROGRAMMES,
         profile_statuses=PROFILE_STATUSES,
     )
 
@@ -1235,7 +1235,7 @@ def student_detail(student_id):
         calculations=calculations,
         catalogue=catalogue,
         members=members,
-        programmes=options.PROGRAMMES,
+        programmes=options.ALL_PROGRAMMES,
         profile_statuses=PROFILE_STATUSES,
         proficiencies=PROFICIENCIES,
         has_profile=profile is not None,
@@ -1253,7 +1253,7 @@ def student_facts(student_id):
     form = request.form
     full_name = (form.get("full_name") or "").strip()
     matric = (form.get("matric_no") or "").strip().upper()
-    programme = form.get("programme") if form.get("programme") in options.PROGRAMMES else None
+    programme = form.get("programme") if options.is_programme(form.get("programme")) else None
     status = form.get("profile_status")
     committee_id = form.get("committee_id", type=int)
     cgpa_raw = (form.get("cgpa") or "").strip()

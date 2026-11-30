@@ -37,12 +37,13 @@
 </p>
 {% else %}
 <div class="wide"><table>
-  <tr><th>Student</th><th>Vacancy</th><th>Programme</th><th>Match</th><th>Status</th><th>Applied</th><th></th></tr>
+  <tr><th>Student</th><th>Vacancy</th><th>Programme</th><th>Level</th><th>Match</th><th>Status</th><th>Applied</th><th></th></tr>
   {% for a in applicants %}
   <tr>
     <td>{{ a.full_name }}<br><span class="muted">{{ a.matric_no or '-' }}</span></td>
     <td><a href="{{ url_for('employer.applicants', vacancy_id=a.vacancy_id) }}">{{ a.title }}</a></td>
     <td>{{ a.programme or '-' }}</td>
+    <td><span class="tag applied">{{ a.qualification }}</span></td>
     <td>
       {% if a.total_score is not none %}<b>{{ '%.1f'|format(a.total_score) }}%</b>{% else %}<span class="muted">Pending</span>{% endif %}
       {% if a.category %}<br><span class="match-pill {{ a.category.css }}">{{ a.category.label }}</span>{% endif %}

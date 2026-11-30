@@ -9,8 +9,12 @@ from flask import (Blueprint, abort, flash, g, redirect, render_template,
 from psycopg2.extras import Json
 
 import options
+import qualification
 import skillmatch
 import cvtext
+# The dashboard shows the same profile completion percentage as the Module 1
+# overview page, from the same code, so the two never disagree.
+import MODULE1
 from db import query, connection
 from uploads import cv_full_path, store_cv
 
@@ -89,6 +93,10 @@ def load_student(user_id):
     return {
         "student_id": sid, "user_id": user_id, "full_name": s["full_name"] or "Student",
         "matric_no": s["matric_no"], "programme": s["programme"], "cgpa": num(s["cgpa"]),
+        "phone": s["phone"],
+        # num() turns a missing CGPA into 0.0 for the score; the dashboard
+        # shows the real value (or nothing) from this one.
+        "cgpa_value": s["cgpa"],
         "profile_status": s.get("profile_status"),
         "skills": {r["skill_id"]: r["proficiency"] or "basic" for r in skills},
         "experience": experience,
@@ -106,11 +114,17 @@ def priority_label(weights):
     return "Custom"
 
 
-def load_vacancies(vacancy_ids=None, published_only=False, include_deleted=False):
-    """Vacancies with company, required skills and the employer's match weights."""
+def load_vacancies(vacancy_ids=None, published_only=False, include_deleted=False,
+                   qualification_level=None):
+    """Vacancies with company, required skills and the employer's match weights.
+
+    ``qualification_level`` ('diploma' or 'degree') filters in SQL, so an
+    ineligible vacancy never reaches the page or the matching engine. A
+    vacancy marked 'both' matches either level.
+    """
     sql = """SELECT v.vacancy_id, v.title, v.description, v.programme, v.min_cgpa, v.location, v.duration_months,
                     v.start_date, v.end_date, v.allowance, v.quota, v.status, v.published_at,
-                    v.deleted_at,
+                    v.deleted_at, v.eligible_qualification::text AS eligible_qualification,
                     c.company_name, c.industry, c.user_id AS company_user
              FROM vacancy v JOIN company c ON c.company_id = v.company_id WHERE TRUE"""
     params = []
@@ -118,6 +132,9 @@ def load_vacancies(vacancy_ids=None, published_only=False, include_deleted=False
         sql += " AND v.deleted_at IS NULL"
     if published_only:
         sql += " AND v.status='published'"
+    if qualification_level:
+        sql += " AND (v.eligible_qualification::text = 'both' OR v.eligible_qualification::text = %s)"
+        params.append(qualification_level)
     if vacancy_ids is not None:
         sql += " AND v.vacancy_id = ANY(%s)"
         params.append(list(vacancy_ids))
@@ -143,6 +160,8 @@ def load_vacancies(vacancy_ids=None, published_only=False, include_deleted=False
             "programme": r["programme"], "min_cgpa": num(r["min_cgpa"]), "location": r["location"] or "-",
             "duration_months": r["duration_months"], "start_date": r["start_date"], "end_date": r["end_date"],
             "allowance": num(r["allowance"]), "quota": r["quota"], "status": r["status"],
+            "eligible_qualification": r["eligible_qualification"],
+            "eligible_label": qualification.label(r["eligible_qualification"]),
             "published_at": r["published_at"], "company_name": r["company_name"],
             "industry": r["industry"] or "-", "company_user": r["company_user"],
             "skills": sorted(skills[r["vacancy_id"]], key=lambda s: (not s["required"], s["name"])),
@@ -443,12 +462,87 @@ def student_only(f):
 # ===================================================================
 #  ROUTES
 # ===================================================================
+def profile_summary(student):
+    """Everything the dashboard says about the profile, read from the database.
+
+    The completion figure comes from MODULE1.completion, the same function the
+    Module 1 overview uses, so the two pages agree item by item instead of
+    drifting apart.
+    """
+    sid = student["student_id"]
+
+    education = query(
+        """SELECT institution, qualification, qualification_level, field_of_study,
+                  start_date, end_date
+           FROM student_education WHERE student_id=%s
+           ORDER BY (start_date IS NULL), start_date DESC, education_id""",
+        (sid,),
+    )
+
+    skills = query(
+        """SELECT sk.skill_name, sk.category, ss.proficiency, ss.source
+           FROM student_skill ss JOIN skill sk USING (skill_id)
+           WHERE ss.student_id=%s AND ss.is_confirmed
+           ORDER BY sk.category, sk.skill_name""",
+        (sid,),
+    )
+
+    cvs = query(
+        """SELECT c.cv_id, c.file_path, c.file_type, c.parse_status, c.is_active,
+                  c.uploaded_at, e.review_status
+           FROM student_cv c
+           LEFT JOIN LATERAL (
+               SELECT review_status FROM cv_extraction x
+               WHERE x.cv_id = c.cv_id
+               ORDER BY extraction_id DESC LIMIT 1
+           ) e ON TRUE
+           WHERE c.student_id=%s
+           ORDER BY c.is_active DESC, c.uploaded_at DESC""",
+        (sid,),
+    )
+
+    counts = query(
+        """SELECT (SELECT count(*) FROM student_project WHERE student_id=%s) AS projects,
+                  (SELECT count(*) FROM student_certification WHERE student_id=%s)
+                      AS certifications""",
+        (sid, sid), one=True,
+    )
+
+    completion = MODULE1.completion({
+        "row": {**student, "cgpa": student["cgpa_value"]},
+        "preference": student["preference"],
+        "skills": student["skills"],
+        "education": education,
+        "experience": student["experience"],
+        "projects": [True] * counts["projects"],
+    })
+
+    categories = defaultdict(int)
+    for row in skills:
+        categories[options.SKILL_CATEGORIES.get(row["category"], row["category"])] += 1
+
+    return {
+        "completion": completion,
+        "education": education,
+        "skills": skills,
+        "skill_categories": sorted(categories.items()),
+        "cvs": cvs,
+        "latest_cv": (cvs or [None])[0],
+        "projects": counts["projects"],
+        "certifications": counts["certifications"],
+    }
+
+
 @bp.route("/")
 @student_only
 def dashboard():
     views = load_applications(g.student)
     applied = {a["vacancy_id"]: a for a in views}
-    recs = sorted((vacancy_row(v, applied) for v in load_vacancies(published_only=True)
+    qual = qualification.of_student(g.student["student_id"], g.student["programme"])
+    # Only vacancies this student may apply to reach the recommendations.
+    recs = sorted((vacancy_row(v, applied)
+                   for v in load_vacancies(published_only=True,
+                                           qualification_level=qual["level"])
                    if v["vacancy_id"] not in applied),
                   key=lambda r: r["match"]["total_score"], reverse=True)[:3]
     interviews = sorted(({"a": a, "i": a["next_interview"]} for a in views if a["next_interview"]),
@@ -464,7 +558,9 @@ def dashboard():
     notes = query("""SELECT notification_id, application_id, message, is_read, sent_at FROM notification
                      WHERE user_id=%s ORDER BY sent_at DESC LIMIT 4""", (session["user_id"],))
     return render_template("module3/dashboard.html", views=views[:5], recs=recs, interviews=interviews,
-                           pending_offers=pending_offers, stats=stats, notes=notes)
+                           pending_offers=pending_offers, stats=stats, notes=notes,
+                           qual=qual, qual_levels=qualification.LEVELS,
+                           profile=profile_summary(g.student))
 
 
 # ---------- vacancies and matching ----------
@@ -475,7 +571,12 @@ def vacancies():
     loc = request.args.get("location", "")
     sort = request.args.get("sort", "match")
     applied = {a["vacancy_id"]: a for a in load_applications(g.student)}
-    all_rows = [vacancy_row(v, applied) for v in load_vacancies(published_only=True)]
+    qual = qualification.of_student(g.student["student_id"], g.student["programme"])
+    # The filter is in the query, not hidden with JavaScript, so a vacancy a
+    # student cannot apply to is never sent to the page at all.
+    all_rows = [vacancy_row(v, applied)
+                for v in load_vacancies(published_only=True,
+                                        qualification_level=qual["level"])]
     rows = all_rows
     if q:
         rows = [r for r in rows if q in r["v"]["title"].lower() or q in r["v"]["company_name"].lower()]
@@ -486,7 +587,7 @@ def vacancies():
     rows = sorted(rows, key=keys.get(sort, keys["match"]))
     locations = sorted({r["v"]["location"] for r in all_rows})
     return render_template("module3/vacancies.html", rows=rows, q=request.args.get("q", ""),
-                           loc=loc, sort=sort, locations=locations)
+                           loc=loc, sort=sort, locations=locations, qual=qual)
 
 
 @bp.route("/vacancies/<int:vacancy_id>")
@@ -500,7 +601,12 @@ def vacancy(vacancy_id):
     row = vacancy_row(v, applied)
     reqs = [{"name": s["name"], "required": s["required"], "level": g.student["skills"].get(s["skill_id"])}
             for s in v["skills"]]
-    return render_template("module3/vacancy.html", row=row, v=v, reqs=reqs, cvs=g.student["cvs"])
+    qual = qualification.of_student(g.student["student_id"], g.student["programme"])
+    allowed = qualification.eligible(v["eligible_qualification"], qual["level"])
+    return render_template("module3/vacancy.html", row=row, v=v, reqs=reqs, cvs=g.student["cvs"],
+                           qual=qual, allowed=allowed,
+                           ineligible=qualification.ineligible_message(
+                               v["eligible_qualification"], qual["label"]))
 
 
 # ---------- CVs ----------
@@ -569,6 +675,15 @@ def apply(vacancy_id):
     if existing:
         flash("You have already applied for this vacancy.", "notice")
         return redirect(url_for("module3.application", application_id=existing["application_id"]))
+
+    # The qualification check is repeated here, on the server, because the
+    # vacancy URL can be typed by hand and the form is not a guarantee. An
+    # ineligible application is never inserted.
+    qual = qualification.of_student(g.student["student_id"], g.student["programme"])
+
+    if not qualification.eligible(v["eligible_qualification"], qual["level"]):
+        flash(qualification.ineligible_message(v["eligible_qualification"], qual["label"]), "error")
+        return back
     cv_id = request.form.get("cv_id", type=int)
     if cv_id not in {c["cv_id"] for c in g.student["cvs"]}:
         flash("Please choose one of your CVs." if g.student["cvs"] else

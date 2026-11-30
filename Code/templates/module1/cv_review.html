@@ -64,8 +64,12 @@
       <label>Programme
         <select name="programme">
           <option value="">Choose a programme</option>
-          {% for programme in programmes %}
-          <option value="{{ programme }}" {{ 'selected' if data.programme == programme }}>{{ programme }}</option>
+          {% for group_label, group in programme_groups %}
+          <optgroup label="{{ group_label }}">
+            {% for programme in group %}
+            <option value="{{ programme }}" {{ 'selected' if data.programme == programme }}>{{ programme }}</option>
+            {% endfor %}
+          </optgroup>
           {% endfor %}
         </select>
         {% if data.sources.programme == 'profile' %}<span class="hint">from your profile</span>{% endif %}

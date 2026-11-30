@@ -52,9 +52,20 @@ def transaction(work):
 
 
 def sign_in(user_id):
-    """Start a session for a user who has already been checked."""
+    """Start a session for a user who has already been checked.
+
+    Everything from any earlier session is dropped except the CSRF token. The
+    token is not a credential - it only proves a form was rendered by this
+    browser - and keeping it means a page that was already open when the person
+    signed in again can still submit instead of failing as "expired".
+    """
+    token = session.get("csrf_token")
+
     session.clear()
     session["user_id"] = user_id
+
+    if token:
+        session["csrf_token"] = token
 
 
 def is_locked(user, now):

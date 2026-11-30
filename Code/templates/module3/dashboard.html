@@ -4,15 +4,27 @@
 {% block body %}
 {% include "module3/_flash.html" %}
 
+{# ---------- Who you are, and what you can do right now ---------- #}
 <section class="hero">
   <div>
     <p class="eyebrow">Student workspace</p>
     <h1>Hello, {{ (student.full_name or 'there').split(' ')[0] }}</h1>
     <p class="muted">
-      {{ student.programme or 'Programme not set' }}
-      &middot; CGPA {{ '%.2f'|format(student.cgpa) }}
+      Qualification: <b>{{ qual.label }}</b>
+      &middot; {{ student.programme or 'Programme not set' }}
+      {% if student.cgpa_value is not none %}&middot; CGPA {{ '%.2f'|format(student.cgpa_value) }}{% endif %}
       &middot; {{ student.matric_no or 'No matric number' }}
     </p>
+    {% if qual.source == 'default' %}
+    <p class="muted" style="font-size:.85rem">
+      Your education records are empty, so Degree is assumed. Add your
+      education to confirm which internships you are eligible for.
+    </p>
+    {% elif qual.source == 'programme' %}
+    <p class="muted" style="font-size:.85rem">
+      Taken from your programme name. Add an education record to confirm it.
+    </p>
+    {% endif %}
   </div>
   <div class="actions">
     <a class="btn" href="{{ url_for('module3.vacancies') }}">Browse vacancies</a>
@@ -20,14 +32,235 @@
   </div>
 </section>
 
+{# ---------- Application progress ---------- #}
 <div class="stats">
-  <a class="stat" href="{{ url_for('module3.applications') }}"><span class="muted">Applications</span><h2>{{ stats.total }}</h2></a>
-  <a class="stat" href="{{ url_for('module3.applications') }}"><span class="muted">In review</span><h2>{{ stats.review }}</h2></a>
-  <a class="stat" href="{{ url_for('module3.applications') }}"><span class="muted">Interviews</span><h2>{{ stats.interviews }}</h2></a>
-  <a class="stat" href="{{ url_for('module3.applications') }}"><span class="muted">Offers waiting</span><h2>{{ stats.offers }}</h2></a>
-  <a class="stat" href="{{ url_for('module3.applications') }}"><span class="muted">Average match</span><h2>{{ stats.avg }}%</h2></a>
+  <a class="stat" href="{{ url_for('module3.applications') }}"><span>Applications</span><h2>{{ stats.total }}</h2></a>
+  <a class="stat" href="{{ url_for('module3.applications', group='active') }}"><span>In review</span><h2>{{ stats.review }}</h2></a>
+  <a class="stat" href="{{ url_for('module3.applications', group='active') }}"><span>Interviews</span><h2>{{ stats.interviews }}</h2></a>
+  <a class="stat" href="{{ url_for('module3.applications', group='offers') }}"><span>Offers waiting</span><h2>{{ stats.offers }}</h2></a>
+  <a class="stat" href="{{ url_for('module1.profile') }}"><span>Profile complete</span><h2>{{ profile.completion.percent }}%</h2></a>
 </div>
 
+{# ---------- Preparation: profile completion and CV ---------- #}
+<div class="panels">
+  <section class="panel">
+    <div class="row">
+      <h2>Profile completion</h2>
+      <span class="muted">{{ profile.completion.done }} of {{ profile.completion.total }} details</span>
+    </div>
+
+    <div class="m1-progress" role="img" aria-label="Profile {{ profile.completion.percent }}% complete">
+      <span style="width: {{ profile.completion.percent }}%"></span>
+    </div>
+
+    <ul class="m1-checklist">
+      {% for label, filled in profile.completion.checklist %}
+      <li class="{{ 'ok' if filled else 'miss' }}">
+        <span aria-hidden="true">{{ '✓' if filled else '•' }}</span>{{ label }}
+      </li>
+      {% endfor %}
+    </ul>
+
+    <div class="actions" style="margin-top:.9rem">
+      <a class="btn small" href="{{ url_for('module1.profile') }}">Complete my profile</a>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="row">
+      <h2>CV status</h2>
+      <span class="muted">{{ profile.cvs|length }} uploaded</span>
+    </div>
+
+    {% if profile.latest_cv %}
+    <ul class="list">
+      <li>
+        <div>
+          <b>{{ profile.latest_cv.file_path.split('/')[-1] }}</b>
+          <div class="muted">Uploaded {{ profile.latest_cv.uploaded_at|fdt }}</div>
+        </div>
+        {% if profile.latest_cv.is_active %}<span class="tag shortlisted">in use</span>{% endif %}
+      </li>
+      <li>
+        <span>Text extracted</span>
+        <span class="tag {{ 'published' if profile.latest_cv.parse_status == 'parsed' else 'rejected' }}">{{ 'read' if profile.latest_cv.parse_status == 'parsed' else 'not readable' }}</span>
+      </li>
+      <li>
+        <span>Review</span>
+        {% if profile.latest_cv.review_status == 'confirmed' %}
+        <span class="tag published">confirmed</span>
+        {% elif profile.latest_cv.review_status %}
+        <span class="tag interview">waiting for review</span>
+        {% else %}
+        <span class="muted">&mdash;</span>
+        {% endif %}
+      </li>
+    </ul>
+
+    <div class="actions" style="margin-top:.9rem">
+      <a class="btn small" href="{{ url_for('module1.cv_review', cv_id=profile.latest_cv.cv_id) }}">Review extracted details</a>
+      <a class="btn small gray" href="{{ url_for('module1.cv') }}">All CVs</a>
+    </div>
+    {% else %}
+    <p class="empty">No CV uploaded yet. A CV fills in your skills, education and experience automatically.</p>
+    <div class="actions">
+      <a class="btn small" href="{{ url_for('module1.cv') }}">Upload your CV</a>
+    </div>
+    {% endif %}
+  </section>
+</div>
+
+{# ---------- Qualification and skills ---------- #}
+<div class="panels">
+  <section class="panel">
+    <div class="row">
+      <h2>Qualification and education</h2>
+      <a class="link" href="{{ url_for('module1.profile') }}#education">Edit</a>
+    </div>
+
+    <p>
+      <span class="tag {{ 'shortlisted' if qual.level == 'degree' else 'interview' }}">{{ qual.label }}</span>
+      <span class="muted">
+        {% if qual.source == 'education' %}from your education records
+        {% elif qual.source == 'programme' %}from your programme name
+        {% else %}default, no education record yet{% endif %}
+      </span>
+    </p>
+
+    {% if student.programme %}
+    <p class="muted" style="margin-top:-.4rem">Programme: {{ student.programme }}</p>
+    {% endif %}
+
+    {% if profile.education %}
+    <ul class="list">
+      {% for item in profile.education %}
+      <li>
+        <div>
+          <b>{{ item.institution or item.qualification }}</b>
+          <div class="muted">
+            {{ item.qualification or 'Qualification not stated' }}
+            {% if item.field_of_study %}&middot; {{ item.field_of_study }}{% endif %}
+          </div>
+        </div>
+        <span class="tag applied">{{ qual_levels.get(item.qualification_level, 'Level not set') }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">No education added yet. This is where your qualification is read from.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <div class="row">
+      <h2>Skills identified</h2>
+      <a class="link" href="{{ url_for('module1.profile') }}#skills">Edit skills</a>
+    </div>
+
+    {% if profile.skills %}
+    <p class="muted" style="margin-top:-.3rem">{{ profile.skills|length }} skill{{ '' if profile.skills|length == 1 else 's' }} on your profile, from your CV and your own choices.</p>
+
+    <ul class="list">
+      {% for label, count in profile.skill_categories %}
+      <li><span>{{ label }}</span><span class="tag applied">{{ count }}</span></li>
+      {% endfor %}
+    </ul>
+
+    <p class="actions" style="margin-top:.6rem">
+      {% for skill in profile.skills[:8] %}
+      <span class="tag draft">{{ skill.skill_name }}</span>
+      {% endfor %}
+      {% if profile.skills|length > 8 %}<span class="muted">+{{ profile.skills|length - 8 }} more</span>{% endif %}
+    </p>
+    {% else %}
+    <p class="empty">No skills saved yet. Upload a CV or pick them by hand.</p>
+    {% endif %}
+  </section>
+</div>
+
+{# ---------- Experience and interviews ---------- #}
+<div class="panels">
+  <section class="panel">
+    <div class="row">
+      <h2>Work experience</h2>
+      <a class="link" href="{{ url_for('module1.profile') }}#experience">Manage</a>
+    </div>
+
+    {% if student.experience %}
+    <ul class="list">
+      {% for item in student.experience[:3] %}
+      <li>
+        <div>
+          <b>{{ item.title }}</b>
+          <div class="muted">
+            {{ item.organisation or 'Organisation not stated' }}
+            {% if item.start_date %}&middot; {{ item.start_date.strftime('%b %Y') }}{% endif %}
+            {% if item.end_date %}&ndash; {{ item.end_date.strftime('%b %Y') }}{% endif %}
+          </div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">No work experience yet. Projects and past internships both count towards your match.</p>
+    {% endif %}
+
+    <p class="muted" style="margin-bottom:0">
+      Also on your profile: {{ profile.education|length }} education,
+      {{ profile.projects }} project{{ '' if profile.projects == 1 else 's' }},
+      {{ profile.certifications }} certification{{ '' if profile.certifications == 1 else 's' }}.
+    </p>
+  </section>
+
+  <section class="panel">
+    <h2>Upcoming interviews</h2>
+    {% if interviews %}
+    <ul class="list">
+      {% for item in interviews[:3] %}
+      <li>
+        <div>
+          <a href="{{ url_for('module3.application', application_id=item.a.application_id) }}">{{ item.a.vacancy.title }}</a>
+          <div class="muted">{{ item.i.mode or 'Interview' }} &middot; {{ item.i.venue_or_link or '' }}</div>
+        </div>
+        <span class="muted">{{ item.i.scheduled_at|fdt }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">No interviews scheduled.</p>
+    {% endif %}
+  </section>
+</div>
+
+{# ---------- Recommendations, filtered by qualification ---------- #}
+<section class="section">
+  <div class="row">
+    <h2>Recommended for you</h2>
+    <span class="hint">Open to {{ qual.label }} students, ranked by your existing match score</span>
+  </div>
+
+  {% if recs %}
+  <div class="wide"><table>
+    <tr><th>Vacancy</th><th>Company</th><th>Open to</th><th>Location</th><th>Match</th><th></th></tr>
+    {% for r in recs %}
+    <tr>
+      <td><a href="{{ url_for('module3.vacancy', vacancy_id=r.v.vacancy_id) }}"><b>{{ r.v.title }}</b></a>
+        <div class="muted">{{ r.v.duration_months or '-' }} months{% if r.v.allowance %} &middot; RM {{ '%.0f'|format(r.v.allowance) }}{% endif %}</div>
+      </td>
+      <td>{{ r.v.company_name }}</td>
+      <td><span class="tag applied">{{ r.v.eligible_label }}</span></td>
+      <td>{{ r.v.location }}</td>
+      <td><b>{{ '%.1f'|format(r.match.total_score) }}%</b></td>
+      <td><a class="btn small" href="{{ url_for('module3.vacancy', vacancy_id=r.v.vacancy_id) }}">View</a></td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% else %}
+  <p class="empty">No new vacancies to recommend right now. Check the vacancies page for everything open to you.</p>
+  {% endif %}
+</section>
+
+{# ---------- Offers waiting for an answer ---------- #}
 {% if pending_offers %}
 <section class="section">
   <h2>Offers waiting for your answer</h2>
@@ -46,49 +279,10 @@
 </section>
 {% endif %}
 
-<div class="panels">
-  <section class="panel">
-    <h2>Recommended for you</h2>
-    {% if recs %}
-    <ul class="list">
-      {% for r in recs %}
-      <li class="row">
-        <div>
-          <a href="{{ url_for('module3.vacancy', vacancy_id=r.v.vacancy_id) }}"><b>{{ r.v.title }}</b></a>
-          <div class="muted">{{ r.v.company_name }} &middot; {{ r.v.location }} &middot; {{ r.v.duration_months }} months</div>
-        </div>
-        <span class="tag applied">{{ '%.1f'|format(r.match.total_score) }}%</span>
-      </li>
-      {% endfor %}
-    </ul>
-    {% else %}
-    <p class="empty">No new vacancies to recommend right now.</p>
-    {% endif %}
-  </section>
-
-  <section class="panel">
-    <h2>Upcoming interviews</h2>
-    {% if interviews %}
-    <ul class="list">
-      {% for item in interviews %}
-      <li class="row">
-        <div>
-          <a href="{{ url_for('module3.application', application_id=item.a.application_id) }}">{{ item.a.vacancy.title }}</a>
-          <div class="muted">{{ item.i.mode or 'Interview' }} &middot; {{ item.i.venue_or_link or '' }}</div>
-        </div>
-        <span class="muted">{{ item.i.scheduled_at|fdt }}</span>
-      </li>
-      {% endfor %}
-    </ul>
-    {% else %}
-    <p class="empty">No interviews scheduled.</p>
-    {% endif %}
-  </section>
-</div>
-
+{# ---------- Recent applications ---------- #}
 <section class="section">
   <div class="row">
-    <h2>Recent applications</h2>
+    <h2>Recent application activity</h2>
     <a class="link" href="{{ url_for('module3.applications') }}">See all</a>
   </div>
   {% if views %}
@@ -109,12 +303,35 @@
   {% endif %}
 </section>
 
+{# ---------- Quick actions ---------- #}
 <section class="section">
-  <h2>Latest notifications</h2>
+  <h2>Quick actions</h2>
+  <div class="m1-actions">
+    <a class="m1-action" href="{{ url_for('module1.profile') }}">
+      <b>Edit my profile</b>
+      <span>Personal details, preferences, skills and background entries.</span>
+    </a>
+    <a class="m1-action" href="{{ url_for('module1.cv') }}">
+      <b>Upload a CV</b>
+      <span>PDF or DOCX, read on the server and proposed as profile fields.</span>
+    </a>
+    <a class="m1-action" href="{{ url_for('module3.vacancies') }}">
+      <b>Browse vacancies</b>
+      <span>Everything open to {{ qual.label }} students, ranked for you.</span>
+    </a>
+  </div>
+</section>
+
+{# ---------- Latest notifications ---------- #}
+<section class="section">
+  <div class="row">
+    <h2>Latest notifications</h2>
+    <a class="link" href="{{ url_for('module3.notifications') }}">See all</a>
+  </div>
   {% if notes %}
   <ul class="list">
     {% for n in notes %}
-    <li class="row">
+    <li>
       <span>{{ n.message }}</span>
       <span class="muted">{{ n.sent_at|fdt }}</span>
     </li>

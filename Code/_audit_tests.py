@@ -146,17 +146,37 @@ check("a header token is accepted", resp.status_code == 200,
       "status %s" % resp.status_code)
 
 # --- logout ---------------------------------------------------------
+# Signing out works with the token a page rendered, and also without one, but
+# only for a request that came from this site: a page can outlive its session
+# and the person must still be able to close it. Everything else still needs
+# the token (the loop below).
 c = new_client()
 student_row = query("SELECT user_id FROM users WHERE email=%s",
                     ("mikhailjohan22@gmail.com",), one=True)
 sign_in_session(c, student_row["user_id"])
 tok = csrf_token(c)
-resp = c.post("/logout")
-check("logout without a token is rejected", resp.status_code == 400,
-      "status %s" % resp.status_code)
 resp = c.post("/logout", data={"csrf_token": tok})
 check("logout with a token works", resp.status_code == 302
       and "/login" in resp.headers.get("Location", ""),
+      "status %s" % resp.status_code)
+with c.session_transaction() as sess:
+    still_in = sess.get("user_id")
+check("logout clears the session", not still_in, still_in)
+
+sign_in_session(c, student_row["user_id"])
+csrf_token(c)
+resp = c.post("/logout")
+check("logout without a token still signs the person out", resp.status_code == 302,
+      "status %s" % resp.status_code)
+with c.session_transaction() as sess:
+    still_in = sess.get("user_id")
+check("the tokenless logout clears the session too", not still_in, still_in)
+
+c2 = new_client()
+sign_in_session(c2, student_row["user_id"])
+resp = c2.post("/logout", data={"csrf_token": "not-the-right-token"},
+               headers={"Origin": "https://evil.example"})
+check("a logout posted from another site is refused", resp.status_code == 400,
       "status %s" % resp.status_code)
 
 # --- student upload + apply ----------------------------------------
@@ -647,7 +667,8 @@ POST_TARGETS = [
     ("student", "/module3/applications/%(application_id)d/offer"),
     ("student", "/module3/notifications/read"),
     ("student", "/module3/cvs"),
-    ("any", "/logout"),
+    # /logout is checked separately above: it is the one state change that is
+    # allowed through without a token, and only from this site.
 ]
 
 for role, template in POST_TARGETS:

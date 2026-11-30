@@ -12,6 +12,7 @@ from flask import (
 import matching
 import explain
 import options
+import qualification
 from db import query, connection
 from uploads import (cv_full_path, discard_logo, logo_full_path, store_logo)
 
@@ -435,6 +436,13 @@ def vacancy_data(form, current_weights=None):
     if not title or not description:
         return None, "Title and description are required."
 
+    # Which students may apply. A post without the field keeps Degree only,
+    # which is what every vacancy meant before Diploma students could apply.
+    eligible = (form.get("eligible_qualification") or "").strip() or qualification.DEGREE
+
+    if eligible not in qualification.VACANCY_CHOICES:
+        return None, "Choose which students this vacancy is open to."
+
     # The drag-and-drop ranking wins. When it is left untouched the vacancy
     # keeps the weights it already has, or falls back to the default preset.
     groups = options.parse_ranking(form.get("ranking"))
@@ -470,7 +478,7 @@ def vacancy_data(form, current_weights=None):
         "description": description,
         "programme": (
             form.get("programme")
-            if form.get("programme") in options.PROGRAMMES
+            if options.is_programme(form.get("programme"))
             else None
         ),
         "location": (
@@ -488,6 +496,7 @@ def vacancy_data(form, current_weights=None):
         "end": end,
         "allowance": form.get("allowance") or None,
         "quota": form.get("quota") or None,
+        "eligible": eligible,
         "weights": weights,
         "publish": form.get("action") == "publish",
     }, None
@@ -512,11 +521,12 @@ def save_vacancy(cur, form, data, skills, vacancy_id=None):
                 end_date,
                 allowance,
                 quota,
+                eligible_qualification,
                 status,
                 published_at
             )
             VALUES (
-                %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
+                %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::vacancy_qualification_t,%s,
                 CASE WHEN %s THEN now() END
             )
             RETURNING vacancy_id
@@ -533,6 +543,7 @@ def save_vacancy(cur, form, data, skills, vacancy_id=None):
                 data["end"],
                 data["allowance"],
                 data["quota"],
+                data["eligible"],
                 "published" if data["publish"] else "draft",
                 data["publish"]
             )
@@ -554,6 +565,7 @@ def save_vacancy(cur, form, data, skills, vacancy_id=None):
                 end_date=%s,
                 allowance=%s,
                 quota=%s,
+                eligible_qualification=%s::vacancy_qualification_t,
                 published_at = CASE
                     WHEN %s AND published_at IS NULL
                     THEN now()
@@ -574,6 +586,7 @@ def save_vacancy(cur, form, data, skills, vacancy_id=None):
                 data["end"],
                 data["allowance"],
                 data["quota"],
+                data["eligible"],
                 data["publish"],
                 vacancy_id,
                 cid
@@ -657,7 +670,7 @@ def form_context(form, skills, error=None, vacancy=None,
         form=form,
         error=error,
         categories=options.SKILL_CATEGORIES,
-        programmes=options.pairs(options.PROGRAMMES),
+        programmes=options.pairs(options.ALL_PROGRAMMES),
         locations=options.pairs(options.LOCATIONS),
         durations=[
             (str(d), "%d months" % d)
@@ -674,6 +687,8 @@ def form_context(form, skills, error=None, vacancy=None,
         ],
         factor_labels={key: label for key, label, _ in options.FACTORS},
         quick_starts=options.QUICK_STARTS,
+        qualifications=[(code, qualification.VACANCY_CHOICES[code])
+                        for code in qualification.VACANCY_ORDER],
         vacancy=vacancy,
         application_count=application_count
     )
@@ -1159,6 +1174,7 @@ def all_applicants():
             a.application_id,
             a.status,
             a.applied_at,
+            s.student_id,
             s.full_name,
             s.matric_no,
             s.programme,
@@ -1178,8 +1194,11 @@ def all_applicants():
         (g.company["company_id"],)
     )
 
+    levels = qualification.levels_for(row["student_id"] for row in rows)
+
     for row in rows:
         row["category"] = explain.category(row["total_score"])
+        row["qualification"] = qualification.LEVELS[levels[row["student_id"]]]
 
     counts = {"all": len(rows)}
     for row in rows:
@@ -1243,8 +1262,11 @@ def applicants(vacancy_id):
         for s in matching.load_students({r["student_id"] for r in rows})
     } if rows else {}
 
+    levels = qualification.levels_for(row["student_id"] for row in rows)
+
     for row in rows:
         student = students.get(row["student_id"])
+        row["qualification"] = qualification.LEVELS[levels[row["student_id"]]]
         match = matching.score(student, vacancy_row) if student and vacancy_row else {}
         row["total_score"] = match.get("total_score")
         row["matched_skills"] = match.get("matched_skills", [])
@@ -1402,6 +1424,9 @@ def application_detail(application_id):
         parts=parts,
         total=total,
         why=why,
+        applicant_qualification=qualification.LEVELS[
+            qualification.student_level(a["student_id"], student.get("programme") if student else None)
+        ],
         skills_detail=skills_detail,
         skill_points=skill_points,
         skills=skills,

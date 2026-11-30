@@ -50,8 +50,12 @@
     <label>Programme
       <select name="programme">
         <option value="">Choose a programme</option>
-        {% for programme in programmes %}
-        <option value="{{ programme }}" {{ 'selected' if v.programme == programme }}>{{ programme }}</option>
+        {% for group_label, group in programme_groups %}
+        <optgroup label="{{ group_label }}">
+          {% for programme in group %}
+          <option value="{{ programme }}" {{ 'selected' if v.programme == programme }}>{{ programme }}</option>
+          {% endfor %}
+        </optgroup>
         {% endfor %}
       </select>
     </label>
@@ -154,11 +158,33 @@
         <button class="link" type="submit">Remove</button>
       </form>
     </div>
+
+    <form method="post" class="row" style="margin-top:.5rem"
+          action="{{ url_for('module1.set_education_level', education_id=item.education_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="muted" style="display:flex; align-items:center; gap:.5rem">
+        Level
+        <select name="qualification_level" aria-label="Qualification level for {{ item.institution or 'this record' }}">
+          <option value="">Not set</option>
+          {% for code, level_label in qualification_levels.items() %}
+          <option value="{{ code }}" {{ 'selected' if item.qualification_level == code }}>{{ level_label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button class="btn small gray" type="submit">Save level</button>
+    </form>
+
     {% if item.description %}<p class="muted">{{ item.description }}</p>{% endif %}
   </div>
   {% else %}
   <p class="empty">No education added yet.</p>
   {% endfor %}
+
+  <p class="hint">
+    The level tells the system which internships you are eligible for:
+    Diploma students see Diploma and both-level vacancies, Degree students see
+    Degree and both-level vacancies.
+  </p>
 
   <details>
     <summary class="link">Add education</summary>
@@ -170,6 +196,14 @@
         </label>
         <label>Qualification
           <input type="text" name="qualification" maxlength="120" placeholder="e.g. Bachelor of Computer Science">
+        </label>
+        <label>Level
+          <select name="qualification_level">
+            <option value="">Read from the qualification</option>
+            {% for code, level_label in qualification_levels.items() %}
+            <option value="{{ code }}">{{ level_label }}</option>
+            {% endfor %}
+          </select>
         </label>
         <label>Field of study
           <input type="text" name="field_of_study" maxlength="120">

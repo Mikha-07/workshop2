@@ -1,9 +1,51 @@
 # LI-Match AI - Python dependencies
+#
+#   pip install -r requirements.txt
+#
+# On Windows the launcher is usually:  py -m pip install -r requirements.txt
+
+# --- The web application ---------------------------------------------------
 Flask>=3.0
 psycopg2-binary>=2.9
 python-dotenv>=1.0
 
-# Module 1 CV intelligence. Optional: without it the rule-based extractor is
-# used on its own, so the app keeps working. The English model is a separate
-# download - see the README ("spaCy and the English model").
+# --- Module 1: reading CVs -------------------------------------------------
+# spaCy is optional. Without it (or without its English model) the rule-based
+# extractor in MODULE1.py is used on its own and CV uploads still work; the CV
+# page shows "rules only" instead of "spaCy + rules".
+#
+# The English model is a separate download, not a pip package:
+#
+#   python -m spacy download en_core_web_sm
+#
+# spaCy publishes wheels for Python 3.9-3.14. On a newer interpreter pip has to
+# build it from source, which needs a C compiler.
 spacy>=3.7
+
+# --- Matching engine (skillmatch.py) ---------------------------------------
+# The default engine is BGE-small (BAAI/bge-small-en-v1.5), a sentence
+# transformer used for skill-to-skill cosine similarity. These two packages are
+# what make it available, so a fresh install gets the real engine instead of
+# silently falling back to TF-IDF:
+#
+#   sentence_transformers  - loads the model, and pulls in transformers,
+#                            huggingface-hub, scikit-learn and scipy
+#   torch                  - the tensor backend sentence-transformers runs on
+#
+# The model itself (~130 MB) is downloaded from the Hugging Face Hub on first
+# use and cached in ~/.cache/huggingface, so the first match after a fresh
+# install is slow and later ones are not.
+#
+# If either package is missing the app still runs: skillmatch.py falls back to
+# TF-IDF with its own threshold and says so on the pages that show the engine.
+# The matching formula itself (MODULE3.compute_match) never changes.
+sentence-transformers>=3.0
+torch>=2.0
+
+# CPU-only PyTorch is plenty for this app and much smaller. Install it first if
+# you do not have a CUDA setup:
+#
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+#
+# then install the rest of this file. Leave the line above as it is; pip will
+# keep the CPU build it already has because the requirement is satisfied.

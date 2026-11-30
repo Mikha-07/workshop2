@@ -1,21 +1,182 @@
 {% extends "base.html" %}
 
-{% block body_class %}student-ui{% endblock %}
+{# The student workspace uses the same shell as the employer, committee and
+   admin workspaces: the same top bar, the same collapsible sidebar and the
+   same card, table and button styles from style.css. Only the navigation
+   items differ, so a student page cannot look like a different product. #}
+{% block body_class %}employer-ui student-ui{% endblock %}
 
-{% block nav %}
-<a href="{{ url_for('module3.dashboard') }}">Dashboard</a>
-<a href="{{ url_for('module3.vacancies') }}">Vacancies</a>
-<a href="{{ url_for('module3.applications') }}">Applications</a>
-<a href="{{ url_for('module3.notifications') }}">
-  Notifications{% if unread %} <span class="chat-unread">{{ unread }}</span>{% endif %}
-</a>
-<a href="{{ url_for('module1.profile') }}">My profile</a>
+{% block head_extra %}
+<link rel="icon" type="image/png"
+      href="{{ url_for('static', filename='img/LI-match AI Minimal Logo.png') }}">
 {% endblock %}
 
-{% block who %}
-<a class="who" href="{{ url_for('module1.profile') }}">
-  {{ student.full_name or 'Student' }}
-</a>
+
+{% block header %}
+<header class="employer-topbar">
+
+  <button
+    class="sidebar-toggle"
+    id="sidebarToggle"
+    type="button"
+    aria-label="Collapse navigation"
+    aria-controls="studentSidebar"
+    aria-expanded="true">
+    <span></span>
+    <span></span>
+    <span></span>
+  </button>
+
+  <a class="employer-brand"
+     href="{{ url_for('module3.dashboard') }}"
+     aria-label="LI-Match AI student dashboard">
+    <img class="brand-logo-light"
+         src="{{ url_for('static', filename='img/Li-match AI logo big.png') }}"
+         alt="LI-Match AI">
+    <img class="brand-logo-dark"
+         src="{{ url_for('static', filename='img/Li-match AI logo dark.png') }}"
+         alt="">
+  </a>
+
+  <div class="employer-topbar-spacer"></div>
+
+  <a class="employer-company" href="{{ url_for('module1.profile') }}">
+    <span class="avatar initial" aria-hidden="true">{{ (student.full_name or 'S')[:1]|upper }}</span>
+    <span>{{ student.full_name or 'Student' }}</span>
+  </a>
+
+  <form method="post" action="{{ url_for('login.logout') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="employer-signout" type="submit">Sign out</button>
+  </form>
+
+</header>
 {% endblock %}
 
-{% block body %}{% endblock %}
+
+{% block page_shell %}
+<div class="employer-shell">
+
+  <aside class="employer-sidebar"
+         id="studentSidebar"
+         aria-label="Student navigation">
+
+    <p class="sidebar-section-label">STUDENT</p>
+
+    <nav class="employer-nav">
+
+      <a class="{% if request.endpoint in ('module3.dashboard', 'module1.dashboard') %}active{% endif %}"
+         href="{{ url_for('module3.dashboard') }}"
+         title="Dashboard">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="3" width="8" height="8" rx="1.5"></rect>
+          <rect x="13" y="3" width="8" height="5" rx="1.5"></rect>
+          <rect x="13" y="10" width="8" height="11" rx="1.5"></rect>
+          <rect x="3" y="13" width="8" height="8" rx="1.5"></rect>
+        </svg>
+        <span>Dashboard</span>
+      </a>
+
+      <a class="{% if request.endpoint in ('module3.vacancies', 'module3.vacancy', 'module3.apply') %}active{% endif %}"
+         href="{{ url_for('module3.vacancies') }}"
+         title="Vacancies">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="7" width="18" height="13" rx="2"></rect>
+          <path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3 12h18"></path>
+        </svg>
+        <span>Vacancies</span>
+      </a>
+
+      <a class="{% if request.endpoint in ('module3.applications', 'module3.application', 'module3.respond_offer') %}active{% endif %}"
+         href="{{ url_for('module3.applications') }}"
+         title="Applications">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M7 3h10a2 2 0 0 1 2 2v16l-7-3.5L5 21V5a2 2 0 0 1 2-2Z"></path>
+          <path d="M9 8h6M9 12h6"></path>
+        </svg>
+        <span>Applications</span>
+      </a>
+
+      <a class="{% if request.endpoint == 'module3.notifications' %}active{% endif %}"
+         href="{{ url_for('module3.notifications') }}"
+         title="Notifications">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M18 16v-5a6 6 0 1 0-12 0v5l-2 3h16Z"></path>
+          <path d="M10 22h4"></path>
+        </svg>
+        <span>Notifications{% if unread %} <span class="tag applied">{{ unread }}</span>{% endif %}</span>
+      </a>
+
+      <a class="{% if request.endpoint in ('module1.profile', 'module1.profile_skills', 'module1.add_entry', 'module1.delete_entry', 'module1.set_education_level') %}active{% endif %}"
+         href="{{ url_for('module1.profile') }}"
+         title="My profile">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="8" r="3.4"></circle>
+          <path d="M5 20c0-3.7 3.1-6 7-6s7 2.3 7 6"></path>
+        </svg>
+        <span>My profile</span>
+      </a>
+
+      <a class="{% if request.endpoint in ('module1.cv', 'module1.cv_review') %}active{% endif %}"
+         href="{{ url_for('module1.cv') }}"
+         title="CV intelligence">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 3h8l4 4v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"></path>
+          <path d="M13 3v5h5M8 13h7M8 17h5"></path>
+        </svg>
+        <span>CV &amp; portfolio</span>
+      </a>
+
+    </nav>
+
+    <div class="sidebar-footer">
+      <span class="sidebar-footer-mark">LI</span>
+      <span>Student workspace</span>
+    </div>
+
+  </aside>
+
+
+  <main class="employer-main">
+    {% block body %}{% endblock %}
+  </main>
+
+</div>
+{% endblock %}
+
+
+{% block scripts %}
+<script>
+  // Collapsible sidebar, the same behaviour as the other workspaces.
+  (() => {
+    const toggle = document.getElementById('sidebarToggle');
+    const body = document.body;
+
+    if (!toggle) return;
+
+    const mobile = window.matchMedia('(max-width: 800px)');
+
+    const updateState = () => {
+      const expanded = mobile.matches
+        ? body.classList.contains('sidebar-expanded')
+        : !body.classList.contains('sidebar-collapsed');
+
+      toggle.setAttribute('aria-expanded', String(expanded));
+      toggle.setAttribute('aria-label', expanded ? 'Collapse navigation' : 'Expand navigation');
+    };
+
+    toggle.addEventListener('click', () => {
+      if (mobile.matches) {
+        body.classList.toggle('sidebar-expanded');
+      } else {
+        body.classList.toggle('sidebar-collapsed');
+      }
+      updateState();
+    });
+
+    mobile.addEventListener?.('change', updateState);
+    updateState();
+  })();
+</script>
+{% block page_scripts %}{% endblock %}
+{% endblock %}

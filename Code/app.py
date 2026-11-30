@@ -2,6 +2,7 @@ import os
 import secrets
 import threading
 import time
+from urllib.parse import urlsplit
 
 from flask import (Flask, jsonify, redirect, render_template, request,
                    session, url_for)
@@ -25,10 +26,33 @@ def generate_csrf_token():
 
 app.jinja_env.globals["csrf_token"] = generate_csrf_token
 
-app.config['SESSION_COOKIE_SECURE'] = os.environ.get('SESSION_COOKIE_SECURE', '1') == '1'
+
+def env_flag(name, default=False):
+    """A true/false environment variable, read the way people write them."""
+    raw = os.environ.get(name)
+
+    if raw is None or not raw.strip():
+        return default
+
+    return raw.strip().lower() not in ("0", "false", "no", "off")
+
+
+# Debug mode is a local development switch; never set it in production.
+DEBUG = env_flag("FLASK_DEBUG", False)
+
+# The session cookie holds the signed-in user, so it is HTTPS-only and
+# unreadable from JavaScript by default. A local run over plain HTTP needs the
+# Secure flag off, or the browser refuses to store the cookie and every request
+# arrives signed out. The default therefore follows the environment: on for a
+# normal run, off only when FLASK_DEBUG=1 says this is a development server.
+# SESSION_COOKIE_SECURE always wins when it is set, so a deployment can (and
+# should) state it explicitly.
+SECURE_COOKIES = env_flag("SESSION_COOKIE_SECURE", not DEBUG)
+
+app.config['SESSION_COOKIE_SECURE'] = SECURE_COOKIES
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 app.config['SESSION_COOKIE_HTTPONLY'] = True
-app.config['REMEMBER_COOKIE_SECURE'] = os.environ.get('REMEMBER_COOKIE_SECURE', '1') == '1'
+app.config['REMEMBER_COOKIE_SECURE'] = SECURE_COOKIES
 
 app.secret_key = os.environ.get(
     "SECRET_KEY",
@@ -226,10 +250,39 @@ def enforce_global_role():
 
 CSRF_EXEMPT = {"static", "favicon.ico"}
 
+# Signing out is the one state change that is allowed through without a valid
+# token, and only from this site's own pages.
+#
+# A page can outlive the session it was rendered in: a tab left open while the
+# same person signed in again elsewhere, a page restored from the back/forward
+# cache, or a session cookie the browser dropped. The form then carries a token
+# that no longer matches, and strict checking answered "this form expired" with
+# no way past it, leaving the person stuck inside a session they were trying to
+# close. Signing out grants nothing and takes nothing away, so it is carried out
+# anyway - but only when the request really came from this site, which is what
+# stops another page from signing people out. Every other state-changing
+# request still needs a matching token.
+CSRF_LOGOUT = "login.logout"
+
 CSRF_FAILED = (
     "This form expired or was submitted twice. "
     "Please go back and try again."
 )
+
+
+def same_origin_request():
+    """True when the browser says the form came from this site.
+
+    Origin is sent with every cross-origin POST and with same-origin POSTs in
+    current browsers; Referer is the fallback. A request that carries neither
+    is left to the token check, which is unchanged for every other endpoint.
+    """
+    origin = request.headers.get("Origin") or request.headers.get("Referer")
+
+    if not origin:
+        return True
+
+    return urlsplit(origin).netloc == request.host
 
 
 def request_csrf_token():
@@ -252,8 +305,12 @@ def validate_csrf():
 
     token = request_csrf_token()
     expected = session.get("csrf_token")
+    valid = bool(token and expected and secrets.compare_digest(token, expected))
 
-    if not token or not expected or not secrets.compare_digest(token, expected):
+    if not valid:
+        if request.endpoint == CSRF_LOGOUT and same_origin_request():
+            return None
+
         # A script gets a script-readable answer; a form gets a sentence.
         if request.is_json or request.headers.get("X-Requested-With") == "XMLHttpRequest":
             return jsonify(error="csrf_failed", message=CSRF_FAILED), 400
@@ -313,5 +370,4 @@ if __name__ == "__main__":
 
     # Debug mode must never be on in production: it exposes the interactive
     # debugger and lets anyone evaluate arbitrary Python on the server.
-    debug = os.environ.get('FLASK_DEBUG') == '1'
-    app.run(debug=debug)
+    app.run(debug=DEBUG)

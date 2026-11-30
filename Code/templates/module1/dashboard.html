@@ -11,7 +11,8 @@
     <p class="eyebrow">Module 1 &middot; Profile &amp; CV intelligence</p>
     <h1>{{ s.row.full_name or 'Your profile' }}</h1>
     <p class="muted">
-      {{ s.row.programme or 'Programme not set' }}
+      Qualification: <b>{{ qual.label }}</b>
+      &middot; {{ s.row.programme or 'Programme not set' }}
       &middot; {{ s.row.matric_no or 'No matric number' }}
       {% if s.row.cgpa is not none %}&middot; CGPA {{ '%.2f'|format(s.row.cgpa) }}{% endif %}
       &middot;

@@ -172,3 +172,39 @@ QUICK_STARTS = [
 
 def pairs(items):
     return [(str(i), str(i)) for i in items]
+
+
+# ---------------------------------------------------------------------------
+#  Programmes, including the diplomas
+# ---------------------------------------------------------------------------
+# A diploma is the same kind of record as a degree: it is stored in
+# student.programme and in the vacancy's preferred programme, so there is one
+# list of programmes rather than a second qualification system. The diploma
+# names are spelled out because the education form and the filter lists show
+# them; the level itself is read from the education records (see
+# qualification.py).
+
+DIPLOMA_PROGRAMMES = [
+    "Diploma in Information Technology",
+    "Diploma in Computer Science",
+    "Diploma in Software Engineering",
+    "Diploma in Information Systems",
+    "Diploma in Data Science",
+    "Diploma in Computer Networking",
+    "Diploma in Multimedia",
+]
+
+ALL_PROGRAMMES = PROGRAMMES + DIPLOMA_PROGRAMMES
+
+
+def is_programme(value):
+    """True for a programme this system offers, degree or diploma."""
+    return value in ALL_PROGRAMMES
+
+
+def programme_groups():
+    """"(label, options) pairs, so one <select> can show both levels."""
+    return [
+        ("Degree programmes", pairs(PROGRAMMES)),
+        ("Diploma programmes", pairs(DIPLOMA_PROGRAMMES)),
+    ]

@@ -2,3 +2,7 @@
 .env.*
 !.env.example
 private_uploads/
+__pycache__/
+*.py[cod]
+*.log
+dist/

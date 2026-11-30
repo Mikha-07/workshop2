@@ -21,6 +21,7 @@
       <p class="why-meta">
         <span>{{ a.matric_no or 'No matric number' }}</span>
         <span>{{ a.programme or 'Programme not set' }}</span>
+        <span class="tag applied">{{ applicant_qualification }}</span>
         <span>CGPA {{ '%.2f'|format(a.cgpa) if a.cgpa is not none else '-' }}</span>
         {% if a.student_location %}<span>{{ a.student_location }}</span>{% endif %}
         {% if a.student_phone %}<span>{{ a.student_phone }}</span>{% endif %}

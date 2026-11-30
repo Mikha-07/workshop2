@@ -40,12 +40,13 @@
 </p>
 {% else %}
 <div class="wide"><table>
-  <tr><th>Rank</th><th>Student</th><th>Programme</th><th>CGPA</th><th>Match</th><th>Skills</th><th>Status</th><th>Action</th></tr>
+  <tr><th>Rank</th><th>Student</th><th>Programme</th><th>Level</th><th>CGPA</th><th>Match</th><th>Skills</th><th>Status</th><th>Action</th></tr>
   {% for a in applicants %}
   <tr>
     <td>{% if a.rank %}{{ a.rank }}{% else %}&ndash;{% endif %}</td>
     <td>{{ a.full_name }}<br><span class="muted">{{ a.matric_no }}</span></td>
     <td>{{ a.programme }}</td>
+    <td><span class="tag applied">{{ a.qualification }}</span></td>
     <td>{{ a.cgpa }}</td>
     <td>
       <b>{% if a.total_score is not none %}{{ '%.1f'|format(a.total_score) }}%{% else %}Pending{% endif %}</b>

@@ -51,6 +51,16 @@
         {{ select('programme', programmes, form.get('programme', ''), 'Any programme') }}
       </label>
 
+      <label class="full">
+        Eligible qualification level
+        {{ select('eligible_qualification', qualifications, form.get('eligible_qualification', ''), none) }}
+        <span class="hint">
+          Degree only vacancies are shown to Degree students, Diploma only to
+          Diploma students, and Both to everyone. Students whose qualification
+          does not match cannot apply, even through a direct link.
+        </span>
+      </label>
+
       <label>
         Location
         {{ select('location', locations, form.get('location', ''), 'Select location') }}

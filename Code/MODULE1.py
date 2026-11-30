@@ -30,6 +30,7 @@ from psycopg2.extras import Json
 
 import cvtext
 import options
+import qualification
 from db import connection, query
 from uploads import (store_cv as module1_store_cv, cv_full_path as module1_cv_full_path,
                      send_private, discard_cv)
@@ -110,8 +111,11 @@ ENTRY_SPECS = {
         "table": "student_education",
         "key": "education_id",
         "label": "Education",
-        "fields": ("institution", "qualification", "field_of_study",
-                   "start_date", "end_date", "description"),
+        # qualification_level is the structured Diploma/Degree level of this
+        # record. It sits beside the free-text qualification, which is kept
+        # exactly as the student wrote it.
+        "fields": ("institution", "qualification", "qualification_level",
+                   "field_of_study", "start_date", "end_date", "description"),
         "required": "institution",
         "dates": ("start_date", "end_date"),
         "prefix": "edu_",
@@ -513,6 +517,8 @@ def dashboard(student):
         extraction_engine="spaCy + rules" if spacy_nlp() else "rules only",
         spacy_available=bool(spacy_nlp()),
         levels=PROFICIENCIES,
+        qual=qualification.of_student(student["row"]["student_id"],
+                                      student["row"]["programme"]),
     )
 
 
@@ -527,11 +533,12 @@ def profile_page(student, values, error=None, saved=False):
         chosen={row["skill_id"]: row["proficiency"]
                 for row in student["skills"]},
         levels=PROFICIENCIES,
-        programmes=options.PROGRAMMES,
+        programme_groups=options.programme_groups(),
         locations=options.LOCATIONS,
         industries=options.INDUSTRIES,
         durations=options.DURATIONS,
         status_labels=PROFILE_STATUS,
+        qualification_levels=qualification.LEVELS,
     )
 
 
@@ -563,7 +570,7 @@ def profile(student):
             error = "Enter your full name."
         elif not values["matric_no"]:
             error = "Enter your matric number."
-        elif values["programme"] and values["programme"] not in options.PROGRAMMES:
+        elif values["programme"] and not options.is_programme(values["programme"]):
             error = "Choose one of the listed programmes."
         elif values["cgpa"] and cgpa is None:
             error = "The CGPA must be a number between 0.00 and 4.00."
@@ -682,6 +689,12 @@ def add_entry(student, kind):
     values = {field: text(request.form.get(field)) for field in spec["fields"]}
     values["description"] = text(request.form.get("description"), MAX_TEXT)
 
+    if kind == "education" and values.get("qualification_level") not in qualification.LEVELS:
+        # An unstated level is read from the qualification text; when that says
+        # nothing either the record keeps its level unset, and the student can
+        # pick it on the education card instead of retyping the record.
+        values["qualification_level"] = qualification.from_text(values.get("qualification"))
+
     if not values[spec["required"]]:
         flash("Add the %s first." % spec["required"].replace("_", " "), "error")
         return redirect(url_for("module1.profile") + "#" + kind)
@@ -705,6 +718,30 @@ def add_entry(student, kind):
 
     flash("%s added." % spec["label"], "success")
     return redirect(url_for("module1.profile") + "#" + kind)
+
+
+@bp.route("/student/profile/education/<int:education_id>/level", methods=["POST"])
+@student_required
+def set_education_level(student, education_id):
+    """Set the Diploma/Degree level of one education record.
+
+    The level decides which vacancies the student is eligible for, so it is
+    editable on its own instead of requiring the record to be deleted and
+    typed again.
+    """
+    level = (request.form.get("qualification_level") or "").strip()
+
+    if level not in qualification.LEVELS:
+        flash("Choose Diploma or Degree.", "error")
+        return redirect(url_for("module1.profile") + "#education")
+
+    query(
+        "UPDATE student_education SET qualification_level=%s::qualification_level_t "
+        "WHERE education_id=%s AND student_id=%s",
+        (level, education_id, student["row"]["student_id"]),
+    )
+    flash("Qualification level saved.", "success")
+    return redirect(url_for("module1.profile") + "#education")
 
 
 @bp.route("/student/profile/<kind>/<int:entry_id>/delete", methods=["POST"])
@@ -988,7 +1025,7 @@ def cv_review(student, cv_id):
             error = "Enter your full name."
         elif not data["matric_no"]:
             error = "Enter your matric number."
-        elif data["programme"] and data["programme"] not in options.PROGRAMMES:
+        elif data["programme"] and not options.is_programme(data["programme"]):
             error = "Choose one of the listed programmes."
         elif data["cgpa"] and cgpa is None:
             error = "The CGPA must be a number between 0.00 and 4.00."
@@ -1023,7 +1060,7 @@ def cv_review(student, cv_id):
         data=data,
         error=error,
         taxonomy=skill_taxonomy(),
-        programmes=options.PROGRAMMES,
+        programme_groups=options.programme_groups(),
         locations=options.LOCATIONS,
         extraction_engine="spaCy + rules" if spacy_nlp() else "rules only",
         spacy_available=bool(spacy_nlp()),
@@ -1088,6 +1125,11 @@ def save_review(student, cv, data, cgpa):
                 columns = list(spec["fields"])
                 params = [student_id]
                 for field in columns:
+                    if field == "qualification_level":
+                        # The CV states the qualification in words; the level
+                        # is read from that wording and stays unset otherwise.
+                        params.append(qualification.from_text(row.get("qualification")))
+                        continue
                     value = (row.get(field) or "").strip()
                     params.append(as_date(value) if field in spec["dates"]
                                   else (value or None))
