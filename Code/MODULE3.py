@@ -1,5 +1,6 @@
 import json
 import os
+import time
 from collections import defaultdict
 from datetime import date, datetime
 from functools import wraps
@@ -42,11 +43,6 @@ def _ensure_skill_taxonomy():
     return _SKILL_TAXONOMY
 
 
-# Shared per-student profile cache: a student's full profile (skills,
-# experience, preference, CVs) is fetched once and reused across all
-# requests, so the module no longer opens a pooled connection per field
-# per call. Protected by `_cache_lock`.
-_student_cache = None
 
 
 
@@ -119,31 +115,19 @@ def load_student(user_id):
     # The taxonomy is fetched once at import time and reused across all
     # requests, so this path no longer opens a pooled connection per call.
     _ensure_skill_taxonomy()
-    # A shared student cache: the full profile is fetched once per student
-    # and reused across requests, so the route no longer opens a pooled
-    # connection for every field the matcher needs.
-    with _cache_lock:
-        if _student_cache is None:
-            _student_cache = {}
-        if sid not in _student_cache:
-            skills = query("SELECT skill_id, proficiency FROM student_skill WHERE student_id=%s AND is_confirmed", (sid,))
-            experience = query("""SELECT title, organisation, start_date, end_date, description FROM student_experience
-                                  WHERE student_id=%s AND is_confirmed ORDER BY start_date DESC NULLS LAST""", (sid,))
-            pref = query("SELECT * FROM li_preference WHERE student_id=%s", (sid,), one=True)
-            cvs = query("""SELECT cv_id, file_path, file_type, is_active, uploaded_at FROM student_cv
-                                   WHERE student_id=%s ORDER BY is_active DESC, uploaded_at DESC""", (sid,))
-            _student_cache[sid] = {
-                "skills": {r["skill_id"]: r["proficiency"] or "basic" for r in skills},
-                "experience": experience,
-                "preference": ({"pref_location": pref["pref_location"], "pref_industry": pref["pref_industry"],
-                                "pref_duration_months": pref["pref_duration_months"],
-                                "min_allowance": num(pref["min_allowance"])} if pref else None),
-                "cvs": [{**c, "file_name": os.path.basename(c["file_path"] or "") or "CV"} for c in cvs],
-            }
-    skills = _student_cache[sid]["skills"]
-    experience = _student_cache[sid]["experience"]
-    pref = _student_cache[sid]["preference"]
-    cvs = _student_cache[sid]["cvs"]
+    # Read the profile straight from the database. A process-wide per-student
+    # cache is deliberately not used: Module 1 edits these rows, so a cache
+    # would serve stale skills to the very pages that match a student against a
+    # vacancy. (The earlier attempt also held a global lock across four network
+    # round trips, which serialised every request, and it raised
+    # UnboundLocalError on every call because the name was never declared
+    # global.)
+    skills = query("SELECT skill_id, proficiency FROM student_skill WHERE student_id=%s AND is_confirmed", (sid,))
+    experience = query("""SELECT title, organisation, start_date, end_date, description FROM student_experience
+                          WHERE student_id=%s AND is_confirmed ORDER BY start_date DESC NULLS LAST""", (sid,))
+    pref = query("SELECT * FROM li_preference WHERE student_id=%s", (sid,), one=True)
+    cvs = query("""SELECT cv_id, file_path, file_type, is_active, uploaded_at FROM student_cv
+                           WHERE student_id=%s ORDER BY is_active DESC, uploaded_at DESC""", (sid,))
     return {
         "student_id": sid, "user_id": user_id, "full_name": s["full_name"] or "Student",
         "matric_no": s["matric_no"], "programme": s["programme"], "cgpa": num(s["cgpa"]),
@@ -493,6 +477,25 @@ def inject():
     return {"student": student, "unread": getattr(g, "unread", 0), "proficiency": PROF_LABEL} if student else {}
 
 
+# A pending offer past its expiry date becomes 'expired'. This used to be a
+# write statement on every page load - the slowest statement on the dashboard,
+# paid by every request whether or not the student even had an offer, and on
+# the same read pool the pages themselves use. It now runs at most once every
+# few minutes, which is all the freshness this needs.
+_OFFER_EXPIRY_AT = {"at": 0.0}
+OFFER_EXPIRY_EVERY = 300
+
+
+def expire_offers():
+    """Mark expired pending offers once every OFFER_EXPIRY_EVERY seconds."""
+    now = time.time()
+    if now - _OFFER_EXPIRY_AT["at"] < OFFER_EXPIRY_EVERY:
+        return
+    _OFFER_EXPIRY_AT["at"] = now
+    query("""UPDATE offer SET offer_status='expired'
+             WHERE offer_status='pending' AND expiry_date < current_date""")
+
+
 def student_only(f):
     """Signed in (through login.py) and has a student profile."""
     @wraps(f)
@@ -502,11 +505,7 @@ def student_only(f):
         g.student = load_student(session["user_id"])
         if not g.student:
             return "Your student profile has not been created yet. Please contact the administrator.", 403
-        # a pending offer past its expiry date becomes 'expired'
-        query("""UPDATE offer SET offer_status='expired'
-                 WHERE offer_status='pending' AND expiry_date < current_date
-                   AND application_id IN (SELECT application_id FROM application WHERE student_id=%s)""",
-              (g.student["student_id"],))
+        expire_offers()
         g.unread = query("SELECT COUNT(*) AS n FROM notification WHERE user_id=%s AND NOT is_read",
                          (session["user_id"],), one=True)["n"]
         return f(*args, **kwargs)

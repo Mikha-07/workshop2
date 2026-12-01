@@ -62,20 +62,32 @@ _TAXONOMY = None
 
 
 def _ensure_skills():
-    """Populate the module-level skill dicts and taxonomy."""
-    global SKILL_IDS, SKILL_NAMES, SKILL_BY_NAME, TAXONOMY
-    if SKILL_IDS is not None:
+    """Populate the module-level skill maps and taxonomy once.
+
+    The names here must be the module's own underscore-prefixed globals: an
+    earlier version declared ``global SKILL_IDS`` while the module only defined
+    ``_SKILL_IDS``, so the first call raised NameError and every caller of
+    load_students() failed with it.
+    """
+    global _SKILL_IDS, _SKILL_NAMES, _SKILL_BY_NAME, _TAXONOMY
+    if _SKILL_IDS is not None:
         return
     with _cache_lock:
-        if SKILL_IDS is not None:
+        if _SKILL_IDS is not None:
             return
-        SKILL_IDS, SKILL_NAMES, SKILL_BY_NAME = {}, {}, {}
+        # Build into locals and publish only once both queries have returned:
+        # a failed load (a saturated pool, a dropped connection) leaves the
+        # cache empty, so the next call retries instead of serving a silently
+        # incomplete skill table for the life of the process.
+        ids, names, by_name = {}, {}, {}
         for row in query("SELECT skill_id, skill_name FROM skill"):
-            SKILL_IDS[row["skill_id"]] = row["skill_name"]
-            SKILL_NAMES[row["skill_name"]] = row["skill_id"]
-            SKILL_BY_NAME[row["skill_name"].strip().lower()] = row["skill_id"]
-        TAXONOMY = query("SELECT skill_id, skill_name, category FROM skill "
+            ids[row["skill_id"]] = row["skill_name"]
+            names[row["skill_name"]] = row["skill_id"]
+            by_name[row["skill_name"].strip().lower()] = row["skill_id"]
+        taxonomy = query("SELECT skill_id, skill_name, category FROM skill "
                          "ORDER BY category, skill_name")
+        _SKILL_IDS, _SKILL_NAMES, _SKILL_BY_NAME = ids, names, by_name
+        _TAXONOMY = taxonomy
 
 
 # The four parts, in the order the breakdown is shown.

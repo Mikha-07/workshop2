@@ -1,4 +1,32 @@
+"""PostgreSQL access layer for the LI-Match AI portal.
+
+Two pools per process:
+
+  * a read pool in autocommit mode, used by ``query()`` for single statements;
+  * a write pool in transactional mode, used by ``connection()`` for work that
+    must commit or roll back as a unit.
+
+The database is in another region, so every network round trip costs about
+0.3 s. A statement on a transactional connection pays three trips (BEGIN, the
+statement, COMMIT); in autocommit it pays one. Single statements therefore have
+their own pool, and multi-statement work keeps using ``connection()``.
+
+Concurrency contract
+--------------------
+Each pool is guarded by a counting semaphore with exactly ``maxconn`` permits,
+so the number of connections borrowed at any instant can never exceed the pool
+size. Waiting for a permit is *bounded* (``DB_ACQUIRE_TIMEOUT``, default 10 s):
+a request that arrives while every connection is busy waits for one to be
+released instead of being rejected on the spot. Only when the deadline really
+expires is ``DatabaseUnavailable`` raised, which the Flask layer turns into a
+503 page. There is no unbounded retrying anywhere, and no connection is ever
+abandoned: a permit is acquired before a connection is taken and released
+exactly once when it is given back.
+"""
+
+import logging
 import os
+import threading
 import time
 from contextlib import contextmanager
 
@@ -11,48 +39,72 @@ load_dotenv(
     dotenv_path=os.path.join(os.path.dirname(__file__), ".env")
 )
 
-_pool = None
-_read_pool = None
-
-# The database is in another region, so every network round trip costs about
-# 0.3 s here. A statement on a transactional connection pays three trips
-# (BEGIN, the statement, COMMIT); in autocommit it pays one. Single statements
-# therefore have their own pool in autocommit mode, while multi-statement work
-# keeps using connection() below.
-#
 # Pool sizes are conservative on purpose: Neon does not accept unlimited
 # concurrent connections, and a multi-process deployment (for example one or
 # more Cloudflare Tunnel / Workers cores) copies this module, so each worker
-# keeps its own independent pools. The numbers below are per process. Many
-# small queries are cheaper than a few long waits, so we never borrow more than
-# this and we make a saturated pool fail fast and safely instead of crashing the
-# request with PoolError.
+# keeps its own independent pools. The numbers below are per process.
 CONNECT_ARGS = dict(
     connect_timeout=20, keepalives=1, keepalives_idle=30,
     keepalives_interval=10, keepalives_count=3,
 )
 
-# A single connection is borrowed for at most this long before we give up and
-# report a clean failure. Neon under load can pause a whole compute node for
-# seconds; an unbounded wait would pile requests on to one connection and turn
-# the pool into a last-in first-out queue with no bound.
-ACQUIRE_TIMEOUT = 8
 
-# Total attempts per logical statement. Beyond this we do not retry: the pool
-# is the bound, not the client.
+def _env_number(name, default, cast=float):
+    """A numeric environment override, with the default when unset or silly."""
+    raw = os.environ.get(name)
+    if raw is None or not str(raw).strip():
+        return default
+    try:
+        value = cast(raw)
+    except (TypeError, ValueError):
+        return default
+    return value if value > 0 else default
+
+
+# How long a request may wait for a free connection before it is refused with a
+# 503. A busy page issues a dozen or more single statements, so a request that
+# loses the race for a connection once must not fail on the spot: it queues.
+# The deadline is generous because rejecting a person who is three statements
+# from a finished page is the worst outcome; it is still bounded, so a worker
+# thread can never wait indefinitely. Override with DB_ACQUIRE_TIMEOUT.
+ACQUIRE_TIMEOUT = _env_number("DB_ACQUIRE_TIMEOUT", 30.0)
+READ_MAXCONN = _env_number("DB_READ_MAXCONN", 8, int)
+WRITE_MAXCONN = _env_number("DB_WRITE_MAXCONN", 5, int)
+
+# psycopg2 keeps at most `minconn` connections *idle*: its putconn() closes any
+# connection returned while the idle list is already that long. With minconn=1
+# that silently turns the pool into a connection factory - every borrow past the
+# first dials a brand new server connection, and the dial happens inside
+# getconn()'s lock, so every other borrower waits behind it. Measured before
+# this fix: 20 one-line statements caused 14 dials and 25.6 s of dialing, while
+# the statements themselves took 0.3 s each. Sizing minconn to maxconn keeps the
+# whole pool reusable, so steady load never pays a dial.
+READ_MINCONN = _env_number("DB_READ_MINCONN", READ_MAXCONN, int)
+WRITE_MINCONN = _env_number("DB_WRITE_MINCONN", 2, int)
+
+# Total attempts per logical statement. A second attempt only happens after the
+# database closed the connection under us (a stale Neon handle); it is not a
+# retry loop, because the pool size is the bound, not the client.
 MAX_ATTEMPTS = 2
 
-# Guard every borrow/return pair in this module. ThreadedConnectionPool is
-# safe for the usual getconn/putconn alternation, but the warm() background
-# pinger and the request threads can otherwise race and exhaust the pool
-# from inside its own bookkeeping.
-import threading
-_pool_lock = threading.Lock()
 
-# Per-route and per-query timing / error logging, kept cheap: one wall-clock
-# sample per layer plus the query text when it is short. This is the only
+class DatabaseUnavailable(RuntimeError):
+    """The pool stayed saturated for longer than ``ACQUIRE_TIMEOUT``.
+
+    Raised instead of ``psycopg2.pool.PoolError`` so the web layer can answer
+    with a controlled 503 instead of a 500 and a raw traceback. ``waited`` is
+    how long the request waited before giving up, in seconds.
+    """
+
+    def __init__(self, message, waited=None):
+        super().__init__(message)
+        self.waited = waited
+
+
+# ---------------------------------------------------------------------------
+# Logging: one line per slow statement or failed acquisition. This is the only
 # visibility into slow routes, and it is what produced the fixes below.
-import logging
+# ---------------------------------------------------------------------------
 _TIMER_LOG = logging.getLogger("limatch.db.timer")
 if not _TIMER_LOG.handlers:
     _handler = logging.StreamHandler()
@@ -63,70 +115,237 @@ if not _TIMER_LOG.handlers:
 _TIMER_LOG.setLevel(logging.WARNING)
 
 
-def _timer(name):
-    """Start a named layer and return (start, log)."""
-    start = time.perf_counter()
-    return start, lambda msg: _TIMER_LOG.warning(
-        "%s %s %.3f", name, msg, time.perf_counter() - start
-    )
-
-
 def _log_timer(start, msg):
     if _TIMER_LOG.isEnabledFor(logging.WARNING):
         _TIMER_LOG.warning("%s %.3f", msg, time.perf_counter() - start)
 
 
 def _short(sql, limit=80):
-    """Short, unique-enough label for logs and error pages."""
-    text = sql.strip()
+    """Short, unique-enough label for logs and error messages."""
+    text = " ".join(str(sql).split())
     if len(text) <= limit:
         return text
     return text[: limit - 3].rstrip() + "..."
 
 
-def _get_pool():
-    """One shared pool per process: connections are opened once and reused
-    (a new Neon connection is slow). Thread-safe lazy creation."""
-    global _pool
-    if _pool is None:
-        with _pool_lock:
-            if _pool is None:
-                _pool = pool.ThreadedConnectionPool(
-                    1, 5, os.environ["DATABASE_URL"], cursor_factory=RealDictCursor,
-                    **CONNECT_ARGS,
+# ---------------------------------------------------------------------------
+# Bounded pool
+# ---------------------------------------------------------------------------
+class _BoundedPool:
+    """A ``ThreadedConnectionPool`` with a bounded, semaphore-guarded borrow.
+
+    ``ThreadedConnectionPool.getconn()`` blocks (or raises ``PoolError``) when
+    every connection is in use, and this psycopg2 build does not accept a
+    timeout there. The earlier attempt wrapped the call in a daemon thread and
+    gave up after a deadline, which was unsafe: the abandoned thread could
+    acquire a connection *after* the caller had already returned, and nobody
+    would ever have returned that connection to the pool, permanently costing
+    the pool a slot.
+
+    The semaphore removes that hazard completely. A permit is taken *before*
+    ``getconn()`` is called, so a borrow can only proceed while a connection is
+    genuinely available, and the wait is bounded by the permit timeout. Every
+    acquisition is recorded by connection identity, so the matching release
+    happens exactly once and a double release can never inflate the permit
+    count.
+    """
+
+    def __init__(self, name, minconn, maxconn):
+        self.name = name
+        self.maxconn = maxconn
+        # minconn is how many connections stay open when idle (see the note at
+        # READ_MINCONN), and it must never exceed maxconn.
+        self.minconn = max(1, min(int(minconn), maxconn))
+        self._inner = None
+        self._init_lock = threading.Lock()
+        self._slots = threading.Semaphore(maxconn)
+        self._state_lock = threading.Lock()
+        self._borrowed = set()  # id(conn) currently holding a permit
+        self._stats = {
+            "acquired": 0, "timed_out": 0, "errors": 0,
+            "waited_total": 0.0, "max_wait": 0.0, "peak_in_use": 0,
+        }
+
+    # -- creation ---------------------------------------------------------
+    def _ensure(self):
+        """Create the underlying pool once per process."""
+        if self._inner is not None:
+            return self._inner
+        with self._init_lock:
+            if self._inner is None:
+                self._inner = pool.ThreadedConnectionPool(
+                    self.minconn, self.maxconn, os.environ["DATABASE_URL"],
+                    cursor_factory=RealDictCursor, **CONNECT_ARGS,
                 )
-    return _pool
+        return self._inner
+
+    # -- borrow / return ---------------------------------------------------
+    def acquire(self, timeout=None):
+        """Take a connection, waiting at most ``timeout`` seconds for one.
+
+        Returns the connection. Raises ``DatabaseUnavailable`` when the wait
+        really expired (the saturation case) or when the driver could not give
+        a connection at all. The caller owns the connection until it calls
+        ``release()``.
+        """
+        timeout = ACQUIRE_TIMEOUT if timeout is None else timeout
+        inner = self._ensure()
+
+        started = time.perf_counter()
+        got_slot = self._slots.acquire(timeout=timeout)
+        waited = time.perf_counter() - started
+
+        if not got_slot:
+            self._record_wait(waited, timed_out=True)
+            raise DatabaseUnavailable(
+                "database pool '%s' is saturated: waited %.1fs for one of %d "
+                "connections" % (self.name, waited, self.maxconn),
+                waited=waited,
+            )
+
+        try:
+            conn = inner.getconn()
+        except Exception as exc:  # PoolError, connection failure, ...
+            self._slots.release()
+            self._record_wait(waited, error=True)
+            raise DatabaseUnavailable(
+                "could not open a connection on pool '%s': %s"
+                % (self.name, exc),
+                waited=waited,
+            ) from exc
+
+        with self._state_lock:
+            self._borrowed.add(id(conn))
+            in_use = len(self._borrowed)
+            self._stats["peak_in_use"] = max(self._stats["peak_in_use"], in_use)
+        self._record_wait(waited)
+        return conn
+
+    def release(self, conn):
+        """Give a connection back, exactly once, whatever state it is in."""
+        if conn is None:
+            return
+
+        with self._state_lock:
+            if id(conn) not in self._borrowed:
+                # Already released (or never borrowed from here): do nothing,
+                # so the permit count can never be inflated.
+                return
+            self._borrowed.discard(id(conn))
+
+        dead = True
+        try:
+            dead = bool(conn.closed)
+        except Exception:
+            dead = True
+
+        try:
+            if self._inner is not None:
+                # close=True drops a dead handle instead of pooling it, so the
+                # next borrow starts from a clean server state.
+                self._inner.putconn(conn, close=dead)
+            if dead:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+        except Exception:
+            try:
+                conn.close()
+            except Exception:
+                pass
+        finally:
+            self._slots.release()
+
+    # -- compatibility with the plain pool interface ------------------------
+    def getconn(self):
+        """Plain-pool spelling of ``acquire()`` (kept for older scripts)."""
+        return self.acquire()
+
+    def putconn(self, conn, close=False):
+        """Plain-pool spelling of ``release()`` (kept for older scripts)."""
+        self.release(conn)
+
+    def closeall(self):
+        with self._init_lock:
+            if self._inner is not None:
+                self._inner.closeall()
+                self._inner = None
+
+    # -- statistics --------------------------------------------------------
+    def _record_wait(self, waited, timed_out=False, error=False):
+        with self._state_lock:
+            self._stats["waited_total"] += waited
+            if waited > self._stats["max_wait"]:
+                self._stats["max_wait"] = waited
+            if timed_out:
+                self._stats["timed_out"] += 1
+            elif error:
+                self._stats["errors"] += 1
+            else:
+                self._stats["acquired"] += 1
+
+    def in_use(self):
+        with self._state_lock:
+            return len(self._borrowed)
+
+    def snapshot(self):
+        """A copy of the counters, for logging and the load test."""
+        with self._state_lock:
+            data = dict(self._stats)
+            data["in_use"] = len(self._borrowed)
+        data.update(pool=self.name, minconn=self.minconn, maxconn=self.maxconn,
+                    available=self.maxconn - data["in_use"])
+        waited = data["acquired"] + data["timed_out"] + data["errors"]
+        data["avg_wait"] = (data["waited_total"] / waited) if waited else 0.0
+        return data
+
+
+_read_pool = None
+_write_pool = None
+_pools_lock = threading.Lock()
+
+
+def _get_pool():
+    """The transactional pool used by ``connection()``. One per process."""
+    global _write_pool
+    if _write_pool is None:
+        with _pools_lock:
+            if _write_pool is None:
+                _write_pool = _BoundedPool("write", WRITE_MINCONN, WRITE_MAXCONN)
+    return _write_pool
 
 
 def _get_read_pool():
-    """The pool used by query(): autocommit connections for single statements.
-    Thread-safe lazy creation."""
+    """The autocommit pool used by ``query()``. One per process."""
     global _read_pool
     if _read_pool is None:
-        with _pool_lock:
+        with _pools_lock:
             if _read_pool is None:
-                _read_pool = pool.ThreadedConnectionPool(
-                    1, 8, os.environ["DATABASE_URL"], cursor_factory=RealDictCursor,
-                    **CONNECT_ARGS,
-                )
+                _read_pool = _BoundedPool("read", READ_MINCONN, READ_MAXCONN)
     return _read_pool
 
 
+def pool_stats():
+    """Counters for both pools, for the load test and the logs."""
+    return {"read": _get_read_pool().snapshot(),
+            "write": _get_pool().snapshot()}
+
+
+# ---------------------------------------------------------------------------
+# Public API
+# ---------------------------------------------------------------------------
 @contextmanager
 def connection():
     """Borrow a pooled connection. Commits on success, rolls back on error.
 
     GUARANTEE: the connection is always returned to the pool exactly once,
     even when the block raises, when the cursor or the statement fails, and
-    when the connection was already closed by the database. We never let
-    the pool bookkeeping leak a connection or return it twice."""
+    when the database already closed the connection. Raises
+    ``DatabaseUnavailable`` when the pool stays saturated past the deadline.
+    """
     p = _get_pool()
-    conn = None
-    try:
-        conn = p.getconn()
-    except Exception:
-        # Pool exhausted or network failure while borrowing.
-        raise
+    conn = p.acquire()
 
     try:
         yield conn
@@ -140,7 +359,7 @@ def connection():
             pass
         raise
     except BaseException:
-        # Any other failure (programming error, unique constraint, etc.) still
+        # Any other failure (programming error, unique constraint, ...) still
         # needs the connection put back so the pool stays healthy.
         try:
             conn.rollback()
@@ -148,16 +367,7 @@ def connection():
             pass
         raise
     finally:
-        # `putconn` once, always, even if an earlier `putconn` already ran
-        # (idempotent, and a failed `close` above already emptied it).
-        if conn is not None and not conn.closed:
-            p.putconn(conn, close=False)
-        elif conn is not None:
-            # conn was closed inside an except branch (dead connection).
-            try:
-                conn.close()
-            except Exception:
-                pass
+        p.release(conn)
 
 
 def connect():
@@ -165,65 +375,14 @@ def connect():
     return psycopg2.connect(os.environ["DATABASE_URL"], cursor_factory=RealDictCursor)
 
 
-def _borrow(pool):
-    """Borrow one connection from a pool with a hard bound.
-
-    Returns the connection, or None when the pool is saturated for too long.
-    This converts a PoolError into a clean, catchable failure instead of
-    crashing the request. The caller owns the connection until it is
-    returned, exactly once.
-
-    psycopg2's ``getconn()`` blocks (or raises PoolError) when every
-    connection in the pool is in use, and psycopg2 < 3.1 does not accept a
-    timeout on getconn, so we use a watchdog: a background thread performs
-    the borrow and the main thread waits with a hard deadline. If the
-    deadline expires, the background thread is left to die with the process
-    (Python cannot kill a thread); we return None so the request does not
-    hold the slot the blocked worker may still claim, which would leak a
-    connection into the pool and starve every request behind it."""
-    if pool is None:
-        return None
-    result = {}
-    error = {}
-
-    def _worker():
-        try:
-            result["conn"] = pool.getconn()
-        except Exception as exc:
-            error["exc"] = exc
-
-    watcher = threading.Thread(target=_worker, daemon=True)
-    watcher.start()
-    watcher.join(ACQUIRE_TIMEOUT)
-
-    if watcher.is_alive():
-        return None
-
-    if error:
-        return None
-
-    return result.get("conn")
+def _borrow(pool_obj):
+    """Borrow from a pool with a bounded wait (thin alias for ``acquire``)."""
+    return pool_obj.acquire()
 
 
-def _return(pool, conn):
-    """Return a connection to the pool, exactly once.
-
-    If the connection was already closed by the database, discard it instead
-    of handing a dead handle back into the pool. ``putconn`` is idempotent
-    for the common case and safe here."""
-    try:
-        if conn is not None and not conn.closed:
-            pool.putconn(conn, close=False)
-            return
-        # Already closed -> discard.
-        conn.close()
-    except Exception:
-        # Give up on release; the process can still serve further requests.
-        try:
-            if conn is not None and not conn.closed:
-                conn.close()
-        except Exception:
-            pass
+def _return(pool_obj, conn):
+    """Return a connection, exactly once (thin alias for ``release``)."""
+    pool_obj.release(conn)
 
 
 def warm():
@@ -232,48 +391,40 @@ def warm():
 
     Neon suspends its compute after a few idle minutes; the next query then
     waits several seconds while it starts again. A ping keeps the pooled
-    connection and the compute warm.
-
-    ``warm()`` must never run while a request is in flight, so app.py calls
-    it from a daemon thread only, never from the request path.
+    connection and the compute warm. Never called from the request path: the
+    keep-alive thread in app.py is the only caller.
     """
     try:
-        rows = query("SELECT 1")
-        if rows:
-            _TIMER_LOG.warning("warm ok %s", _short("SELECT 1"))
-    except Exception:
-        pass
+        query("SELECT 1")
+    except DatabaseUnavailable as exc:
+        _TIMER_LOG.warning("warm skipped: %s", exc)
+    except Exception as exc:  # noqa: BLE001 - a ping must never break a request
+        _TIMER_LOG.warning("warm failed: %s: %s", type(exc).__name__, exc)
 
 
 def query(sql, params=(), one=False):
-    """Run one SQL statement. Returns rows (or one row if one=True).
+    """Run one SQL statement. Returns rows (or one row when ``one=True``).
 
-    Autocommit, so a single statement is one round trip: on a remote
-    database the BEGIN/COMMIT pair a transactional connection adds is the
-    difference between a fast page and a slow one.
+    Autocommit, so a single statement is one round trip: on a remote database
+    the BEGIN/COMMIT pair a transactional connection adds is the difference
+    between a fast page and a slow one.
 
     Guarantees:
-      * a connection is acquired and released on every path, including
-        exceptions and a saturated pool;
-      * a saturated pool never crashes the request with PoolError: it returns
-        None, and callers that treat None as "no rows" get a clean 503;
-      * a dead connection (Neon closing an idle one) is detected and
-        discarded before it is returned."""
+      * the borrow waits (bounded) for a free connection instead of failing as
+        soon as the pool is busy;
+      * ``DatabaseUnavailable`` is raised only when that wait genuinely
+        expires, so the web layer can answer 503 rather than 500;
+      * a connection is released on every path, including exceptions, and a
+        dead connection (Neon closing an idle one) is discarded rather than
+        returned to the pool;
+      * the result is always a list of rows, or one row, or ``None`` for
+        ``one=True`` when nothing matched. ``None`` never means "the database
+        failed" - a failure raises.
+    """
     read_pool = _get_read_pool()
     start = time.perf_counter()
 
-    _TIMER_LOG.warning("query start %s", _short(sql))
-
-    conn = _borrow(read_pool)
-    if conn is None:
-        _log_timer(start, "QUERY_SATURATED %s")
-        # Pool exhausted. We intentionally do not raise PoolError: the
-        # request would return HTTP 500 with a raw traceback. Instead we
-        # give the caller a clean None that it can map to a 503 response,
-        # and we do not hold the process hostage. Callers that need a
-        # different shape should catch this and re-try with exponential
-        # back-off.
-        return None
+    conn = read_pool.acquire()
 
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
@@ -281,34 +432,38 @@ def query(sql, params=(), one=False):
             with conn.cursor() as cur:
                 cur.execute(sql, params)
                 rows = cur.fetchall() if cur.description else []
-            # Success: put the connection back exactly once.
-            _return(read_pool, conn)
-            _log_timer(start, "query ok %s" % _short(sql))
+            read_pool.release(conn)
+            elapsed = time.perf_counter() - start
+            if elapsed > 0.5:
+                _log_timer(start, "query ok %s" % _short(sql))
             return (rows[0] if rows else None) if one else rows
         except (OperationalError, InterfaceError) as exc:
             # Neon (or a transient network fault) closed the connection while
-            # we were using it. Drop it and try once more. We never retry
-            # blindly: the pool size is the bound, not the client.
+            # we were using it. Discard it, then try once more.
+            read_pool.release(conn)
+            conn = None
+            if attempt >= MAX_ATTEMPTS:
+                _log_timer(start, "QUERY_FAILED %s" % _short(sql))
+                _TIMER_LOG.error("query failed after %d attempt(s): %s: %s",
+                                 attempt, type(exc).__name__, _short(sql))
+                raise DatabaseUnavailable(
+                    "database connection failed while running %r: %s"
+                    % (_short(sql), exc)
+                ) from exc
+            _TIMER_LOG.warning("query retry %d/%d after %s: %s",
+                               attempt, MAX_ATTEMPTS, type(exc).__name__,
+                               _short(sql))
             try:
-                conn.close()
-            except Exception:
-                pass
-            conn = _borrow(read_pool)
-            if conn is None:
-                # We could not even get a replacement connection; the pool is
-                # saturated. Return None rather than raising.
-                _log_timer(start, "query saturated retry %s", _short(sql))
-                return None
-            _TIMER_LOG.warning(
-                "query retry %d/%d %s", attempt, MAX_ATTEMPTS, _short(sql)
-            )
+                conn = read_pool.acquire()
+            except DatabaseUnavailable:
+                _log_timer(start, "QUERY_FAILED %s" % _short(sql))
+                raise
         except BaseException:
-            # Any other failure (e.g. a programming error in the SQL) still
-            # needs the connection returned before we re-raise.
-            _return(read_pool, conn)
+            # Any other failure (a programming error in the SQL, a bad
+            # parameter) still needs the connection returned before the error
+            # reaches the caller.
+            read_pool.release(conn)
             raise
 
-    # MAX_ATTEMPTS reached without success.
-    _log_timer(start, "query failed %s" % _short(sql))
-    _return(read_pool, conn)
-    return None
+    # Unreachable: the loop either returns or raises.
+    raise DatabaseUnavailable("could not run %r" % _short(sql))

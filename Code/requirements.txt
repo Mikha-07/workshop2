@@ -13,6 +13,12 @@ python-dotenv>=1.0
 gunicorn>=22.0
 
 # --- Module 1: reading CVs -------------------------------------------------
+#
+# PDFs are read with poppler's pdftotext when it happens to be on PATH and
+# with pypdf otherwise, so a machine without poppler installed can still read
+# an uploaded PDF. pypdf is pure Python and needs no system package.
+pypdf>=4
+
 # spaCy is optional. Without it (or without its English model) the rule-based
 # extractor in MODULE1.py is used on its own and CV uploads still work; the CV
 # page shows "rules only" instead of "spaCy + rules".

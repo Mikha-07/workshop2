@@ -335,8 +335,12 @@ def skill_taxonomy():
 
 
 def skill_maps():
-    """skill_id -> name, and lower-case name -> skill_id."""
-    rows = query("SELECT skill_id, skill_name FROM skill")
+    """skill_id -> name, and lower-case name -> skill_id.
+
+    Read from the shared taxonomy cache instead of querying the skill table
+    again, so the CV review page does not pay two extra round trips.
+    """
+    rows = _load_skill_taxonomy()
     return {r["skill_id"]: r["skill_name"] for r in rows}, {
         r["skill_name"].strip().lower(): r["skill_id"] for r in rows
     }

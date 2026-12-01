@@ -8,6 +8,8 @@ from flask import (Flask, jsonify, redirect, render_template, request,
                    session, url_for)
 from dotenv import load_dotenv
 
+from db import DatabaseUnavailable
+
 load_dotenv()
 app = Flask(__name__)
 
@@ -107,6 +109,11 @@ ERRORS = {
         "The page could not be completed. The problem was logged, so please "
         "try again in a moment.",
     ),
+    503: (
+        "The system is busy",
+        "The database is handling more requests than it can take right now. "
+        "Nothing was lost - please try again in a few seconds.",
+    ),
 }
 
 
@@ -140,6 +147,25 @@ def too_large(e):
 @app.errorhandler(500)
 def server_error(e):
     return error_page(500)
+
+
+@app.errorhandler(503)
+def service_unavailable(e):
+    return error_page(503)
+
+
+@app.errorhandler(DatabaseUnavailable)
+def database_unavailable(e):
+    """The connection pool stayed saturated past its bounded wait.
+
+    db.query()/db.connection() raise this only after genuinely waiting
+    DB_ACQUIRE_TIMEOUT seconds for a free connection, so a busy moment is
+    answered with an honest 503 the person can retry, never a 500 with a
+    traceback, and never an empty page that looks like "no data".
+    """
+    app.logger.error("database unavailable (%s), waited %.2fs",
+                     e, getattr(e, "waited", None) or 0.0)
+    return error_page(503)
 
 
 # ---- Role enforcement -------------------------------------------------
