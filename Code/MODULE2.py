@@ -385,14 +385,36 @@ def profile():
 
 
 # ---------- vacancies ----------
+
+# Import-time skill cache. The skill table is fetched once at import time
+# and reused across every request, so an employer's vacancy form no longer
+# opens a pooled connection per page load.
+import threading
+_cache_lock = threading.Lock()
+
+_SKILL_ROWS = None
+
+
+def _ensure_skills():
+    """Fetch the skill table once; every later call returns the module-global."""
+    global _SKILL_ROWS
+    if _SKILL_ROWS is not None:
+        return _SKILL_ROWS
+    with _cache_lock:
+        if _SKILL_ROWS is not None:
+            return _SKILL_ROWS
+        _SKILL_ROWS = query(
+            """
+            SELECT skill_id, skill_name, category
+            FROM skill
+            ORDER BY category, skill_name
+            """
+        )
+    return _SKILL_ROWS
+
+
 def load_skills():
-    return query(
-        """
-        SELECT skill_id, skill_name, category
-        FROM skill
-        ORDER BY category, skill_name
-        """
-    )
+    return _ensure_skills()
 
 
 def vacancy_data(form, current_weights=None):

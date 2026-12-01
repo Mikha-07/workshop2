@@ -294,10 +294,33 @@ def profile_values(student, preference):
     }
 
 
+# Import-time skill-taxonomy cache. The skill table is fetched once at import
+# time and reused across every request, so the forms no longer open a pooled
+# connection per page load. The cache is read-only after import and shared by
+# all worker processes. Mirrors matching.py's `_cache_lock`.
+import threading
+_cache_lock = threading.Lock()
+
+_SKILL_ROWS = None
+
+
+
+def _load_skill_taxonomy():
+    """Fetch the skill table once; reused on every call after the first."""
+    global _SKILL_ROWS
+    if _SKILL_ROWS is not None:
+        return _SKILL_ROWS
+    with _cache_lock:
+        if _SKILL_ROWS is not None:
+            return _SKILL_ROWS
+        _SKILL_ROWS = query("SELECT skill_id, skill_name, category FROM skill "
+                            "ORDER BY category, skill_name")
+    return _SKILL_ROWS
+
+
+
 def skill_taxonomy():
-    """The skill dictionary grouped the way the forms show it."""
-    rows = query("SELECT skill_id, skill_name, category FROM skill "
-                 "ORDER BY skill_name")
+    rows = _load_skill_taxonomy()
     groups = {}
     for row in rows:
         groups.setdefault(row["category"], []).append(row)

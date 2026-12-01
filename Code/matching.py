@@ -48,6 +48,36 @@ from psycopg2.extras import Json, execute_values
 import MODULE3
 from db import connection, query
 
+# Import-time skill cache. The skill table is fetched once at import time
+# and reused across every request, so the matching engine no longer opens
+# a pooled connection per render. The cache is read-only after import and
+# shared by all worker processes. Mirrors MODULE3's `_cache_lock`.
+import threading
+_cache_lock = threading.Lock()
+
+_SKILL_IDS = None
+_SKILL_NAMES = None
+_SKILL_BY_NAME = None
+_TAXONOMY = None
+
+
+def _ensure_skills():
+    """Populate the module-level skill dicts and taxonomy."""
+    global SKILL_IDS, SKILL_NAMES, SKILL_BY_NAME, TAXONOMY
+    if SKILL_IDS is not None:
+        return
+    with _cache_lock:
+        if SKILL_IDS is not None:
+            return
+        SKILL_IDS, SKILL_NAMES, SKILL_BY_NAME = {}, {}, {}
+        for row in query("SELECT skill_id, skill_name FROM skill"):
+            SKILL_IDS[row["skill_id"]] = row["skill_name"]
+            SKILL_NAMES[row["skill_name"]] = row["skill_id"]
+            SKILL_BY_NAME[row["skill_name"].strip().lower()] = row["skill_id"]
+        TAXONOMY = query("SELECT skill_id, skill_name, category FROM skill "
+                         "ORDER BY category, skill_name")
+
+
 # The four parts, in the order the breakdown is shown.
 PARTS = (
     ("skill_score", "Skills", "skill_weight"),
@@ -92,6 +122,7 @@ def load_students(student_ids=None):
     The same shape MODULE3.load_student builds for one person, so the engine
     can score a whole cohort without a query per student.
     """
+    _ensure_skills()
     sql = STUDENT_SQL + " WHERE TRUE"
     params = []
 

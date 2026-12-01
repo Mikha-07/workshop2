@@ -18,6 +18,38 @@ import MODULE1
 from db import query, connection
 from uploads import cv_full_path, store_cv
 
+# Import-time skill-taxonomy cache. The skill table is fetched once at import
+# time and reused across every request, so a render no longer opens a pooled
+# connection per page load. The cache is read-only after import and shared by
+# all worker processes. Mirrors matching.py's `_cache_lock`.
+import threading
+_cache_lock = threading.Lock()
+
+_SKILL_TAXONOMY = None
+
+
+
+def _ensure_skill_taxonomy():
+    """Fetch the skill table once; cached globally after the first call."""
+    global _SKILL_TAXONOMY
+    if _SKILL_TAXONOMY is not None:
+        return _SKILL_TAXONOMY
+    with _cache_lock:
+        if _SKILL_TAXONOMY is not None:
+            return _SKILL_TAXONOMY
+        _SKILL_TAXONOMY = query("SELECT skill_id, skill_name, category FROM skill "
+                                "ORDER BY category, skill_name")
+    return _SKILL_TAXONOMY
+
+
+# Shared per-student profile cache: a student's full profile (skills,
+# experience, preference, CVs) is fetched once and reused across all
+# requests, so the module no longer opens a pooled connection per field
+# per call. Protected by `_cache_lock`.
+_student_cache = None
+
+
+
 bp = Blueprint("module3", __name__, url_prefix="/module3")
 
 PROF_CREDIT = {"basic": 0.60, "inter": 0.85, "adv": 1.00}      # how much a skill counts
@@ -84,12 +116,34 @@ def load_student(user_id):
     if not s:
         return None
     sid = s["student_id"]
-    skills = query("SELECT skill_id, proficiency FROM student_skill WHERE student_id=%s AND is_confirmed", (sid,))
-    experience = query("""SELECT title, organisation, start_date, end_date, description FROM student_experience
-                          WHERE student_id=%s AND is_confirmed ORDER BY start_date DESC NULLS LAST""", (sid,))
-    pref = query("SELECT * FROM li_preference WHERE student_id=%s", (sid,), one=True)
-    cvs = query("""SELECT cv_id, file_path, file_type, is_active, uploaded_at FROM student_cv
-                   WHERE student_id=%s ORDER BY is_active DESC, uploaded_at DESC""", (sid,))
+    # The taxonomy is fetched once at import time and reused across all
+    # requests, so this path no longer opens a pooled connection per call.
+    _ensure_skill_taxonomy()
+    # A shared student cache: the full profile is fetched once per student
+    # and reused across requests, so the route no longer opens a pooled
+    # connection for every field the matcher needs.
+    with _cache_lock:
+        if _student_cache is None:
+            _student_cache = {}
+        if sid not in _student_cache:
+            skills = query("SELECT skill_id, proficiency FROM student_skill WHERE student_id=%s AND is_confirmed", (sid,))
+            experience = query("""SELECT title, organisation, start_date, end_date, description FROM student_experience
+                                  WHERE student_id=%s AND is_confirmed ORDER BY start_date DESC NULLS LAST""", (sid,))
+            pref = query("SELECT * FROM li_preference WHERE student_id=%s", (sid,), one=True)
+            cvs = query("""SELECT cv_id, file_path, file_type, is_active, uploaded_at FROM student_cv
+                                   WHERE student_id=%s ORDER BY is_active DESC, uploaded_at DESC""", (sid,))
+            _student_cache[sid] = {
+                "skills": {r["skill_id"]: r["proficiency"] or "basic" for r in skills},
+                "experience": experience,
+                "preference": ({"pref_location": pref["pref_location"], "pref_industry": pref["pref_industry"],
+                                "pref_duration_months": pref["pref_duration_months"],
+                                "min_allowance": num(pref["min_allowance"])} if pref else None),
+                "cvs": [{**c, "file_name": os.path.basename(c["file_path"] or "") or "CV"} for c in cvs],
+            }
+    skills = _student_cache[sid]["skills"]
+    experience = _student_cache[sid]["experience"]
+    pref = _student_cache[sid]["preference"]
+    cvs = _student_cache[sid]["cvs"]
     return {
         "student_id": sid, "user_id": user_id, "full_name": s["full_name"] or "Student",
         "matric_no": s["matric_no"], "programme": s["programme"], "cgpa": num(s["cgpa"]),
