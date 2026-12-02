@@ -1,0 +1,75 @@
+{# Inline correction form for one saved education/experience/project/
+   certification record. Editing in place keeps the row's source (CV or
+   manual) and its id, which removing and re-adding would not. #}
+{% macro edit_form(kind, item) %}
+{% set keys = {'education': 'education_id', 'experience': 'experience_id',
+               'projects': 'project_id', 'certifications': 'certification_id'} %}
+{% set fields = {
+  'education': [
+    ('institution', 'Institution', 'text'),
+    ('qualification', 'Qualification', 'text'),
+    ('qualification_level', 'Level', 'level'),
+    ('field_of_study', 'Field of study', 'text'),
+    ('start_date', 'Start year', 'year'),
+    ('end_date', 'End year', 'year'),
+    ('description', 'Notes', 'textarea')
+  ],
+  'experience': [
+    ('title', 'Job title', 'text'),
+    ('organisation', 'Organisation', 'text'),
+    ('contact_person', 'Contact person', 'text'),
+    ('start_date', 'Start date', 'date'),
+    ('end_date', 'End date', 'date'),
+    ('description', 'What you did', 'textarea')
+  ],
+  'projects': [
+    ('project_name', 'Project name', 'text'),
+    ('role', 'Your role', 'text'),
+    ('technologies', 'Technologies', 'text'),
+    ('project_url', 'Project link', 'url'),
+    ('description', 'Description', 'textarea')
+  ],
+  'certifications': [
+    ('certification_name', 'Certification name', 'text'),
+    ('issuing_organisation', 'Issued by', 'text'),
+    ('issue_date', 'Issue date', 'date'),
+    ('credential_id', 'Credential ID', 'text'),
+    ('credential_url', 'Credential link', 'url'),
+    ('description', 'Notes', 'textarea')
+  ]
+} %}
+
+<details class="entry-edit">
+  <summary class="link">Edit this record</summary>
+  <form method="post" style="margin-top:.8rem"
+        action="{{ url_for('module1.edit_entry', kind=kind, entry_id=item[keys[kind]]) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="grid">
+      {% for name, label, field_type in fields[kind] %}
+      <label{% if field_type == 'textarea' %} class="full"{% endif %}>{{ label }}
+        {% if field_type == 'level' %}
+        <select name="{{ name }}">
+          <option value="">Read from the qualification</option>
+          {% for code, level_label in qualification_levels.items() %}
+          <option value="{{ code }}" {{ 'selected' if item[name] == code }}>{{ level_label }}</option>
+          {% endfor %}
+        </select>
+        {% elif field_type == 'year' %}
+        <input type="number" name="{{ name }}" min="1950" max="2100" inputmode="numeric"
+               value="{{ item[name].strftime('%Y') if item[name] and item[name].month == 1 and item[name].day == 1 else (item[name] or '') }}">
+        {% elif field_type == 'date' %}
+        <input type="date" name="{{ name }}" value="{{ item[name] or '' }}">
+        {% elif field_type == 'url' %}
+        <input type="url" name="{{ name }}" maxlength="200" value="{{ item[name] or '' }}">
+        {% elif field_type == 'textarea' %}
+        <textarea name="{{ name }}" rows="2">{{ item[name] or '' }}</textarea>
+        {% else %}
+        <input type="text" name="{{ name }}" maxlength="200" value="{{ item[name] or '' }}">
+        {% endif %}
+      </label>
+      {% endfor %}
+    </div>
+    <p class="actions"><button class="btn small" type="submit">Save changes</button></p>
+  </form>
+</details>
+{% endmacro %}

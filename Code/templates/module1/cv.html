@@ -24,7 +24,8 @@
 <div class="panels">
   <section class="panel">
     <h2>Upload a CV</h2>
-    <form method="post" enctype="multipart/form-data">
+    <form method="post" enctype="multipart/form-data"
+          data-loading="Reading your CV…">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label class="m1-drop">
         <input type="file" name="cv" accept=".pdf,.docx" required>
@@ -53,8 +54,10 @@
     </ol>
     {% if not spacy_available %}
     <p class="notice" style="margin:.9rem 0 0">
-      The spaCy model is not installed, so the rule-based extractor is used on
-      its own. Uploads work exactly the same; see the README to add the model.
+      The spaCy English model is not installed, so the rule-based extractor is
+      used on its own. Uploads work exactly the same. To add it, run
+      <code>python -m spacy download en_core_web_sm</code> with the same Python
+      that starts the app, then restart it. See the README.
     </p>
     {% endif %}
   </section>

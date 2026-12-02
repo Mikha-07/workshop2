@@ -35,6 +35,7 @@
     {% if a.offer.allowance %}Allowance RM {{ '%.0f'|format(a.offer.allowance) }} / month.{% endif %}
     Please answer before <b>{{ a.offer.expiry_date|fdate }}</b>.
   </p>
+  {% if a.offer and a.offer.offer_status == 'pending' and a.status == 'offered' %}
   <div class="actions">
     <form method="post" action="{{ url_for('module3.respond_offer', application_id=a.application_id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -45,6 +46,9 @@
       <button class="btn gray" name="response" value="decline">Decline offer</button>
     </form>
   </div>
+  {% else %}
+  <p class="muted">This offer has already been answered.</p>
+  {% endif %}
 </section>
 
 <div class="panels">

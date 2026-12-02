@@ -44,72 +44,111 @@
 
       {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 
-      <form method="post" enctype="multipart/form-data" class="login-form register-form">
+      <form method="post" enctype="multipart/form-data" class="login-form register-form"
+            data-loading="Creating your account…">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
         <p class="register-step">1. Your account</p>
         <div class="register-grid">
-          <label>Contact person
-            <input name="full_name" maxlength="100" required autofocus
+          <div class="field">
+            <label for="full_name">Contact person</label>
+            <input id="full_name" name="full_name" maxlength="100" required autofocus
                    autocomplete="name" placeholder="Full name"
                    value="{{ values.get('full_name', '') }}">
-          </label>
+          </div>
 
-          <label>Work email
-            <input type="email" name="email" maxlength="120" required
+          <div class="field">
+            <label for="email">Work email</label>
+            <input id="email" type="email" name="email" maxlength="120" required
                    autocomplete="username" placeholder="name@company.com"
                    value="{{ values.get('email', '') }}">
-          </label>
+          </div>
 
-          <label>Phone
-            <input name="phone" maxlength="20" autocomplete="tel"
+          <div class="field">
+            <label for="phone">Phone</label>
+            <input id="phone" name="phone" maxlength="20" autocomplete="tel"
                    placeholder="012-3456789"
                    value="{{ values.get('phone', '') }}">
-          </label>
-
-          <label>Password
-            <input type="password" name="password" required minlength="8"
-                   autocomplete="new-password" placeholder="At least 8 characters">
-          </label>
-
-          <label class="full">Confirm password
-            <input type="password" name="confirm_password" required minlength="8"
-                   autocomplete="new-password" placeholder="Type it again">
-          </label>
+          </div>
         </div>
 
-        <p class="register-step">2. Your company</p>
+        <p class="register-step">2. Security</p>
         <div class="register-grid">
-          <label class="full">Company name
-            <input name="company_name" maxlength="120" required
+          <div class="field">
+            <label for="password">Password</label>
+            <div class="pw-field">
+              <input id="password" type="password" name="password" required minlength="8"
+                     autocomplete="new-password" placeholder="At least 8 characters"
+                     data-password aria-describedby="password-hint">
+              <button type="button" class="pw-toggle" data-toggle="password"
+                      aria-controls="password">Show</button>
+            </div>
+            <span class="hint" id="password-hint" aria-live="polite"></span>
+          </div>
+
+          <div class="field">
+            <label for="confirm_password">Confirm password</label>
+            <div class="pw-field">
+              <input id="confirm_password" type="password" name="confirm_password"
+                     required minlength="8" autocomplete="new-password"
+                     placeholder="Type it again" data-password
+                     aria-describedby="confirm-hint">
+              <button type="button" class="pw-toggle" data-toggle="confirm_password"
+                      aria-controls="confirm_password">Show</button>
+            </div>
+            <span class="hint" id="confirm-hint" aria-live="polite"></span>
+          </div>
+        </div>
+
+        <div class="register-rules">
+          <p class="hint">Your password must:</p>
+          <ul class="hint-list register-rule-list">
+            <li class="hint-list-item" data-rule="length">Be at least <b>8 characters</b> long</li>
+            <li class="hint-list-item" data-rule="upper">Include an <b>uppercase letter</b> (A&ndash;Z)</li>
+            <li class="hint-list-item" data-rule="lower">Include a <b>lowercase letter</b> (a&ndash;z)</li>
+            <li class="hint-list-item" data-rule="number">Include a <b>number</b> (0&ndash;9)</li>
+            <li class="hint-list-item" data-rule="special">Include a <b>special character</b> (for example ! @ # $ % ^ &amp; *)</li>
+          </ul>
+        </div>
+
+        <p class="register-step">3. Your company</p>
+        <div class="register-grid">
+          <div class="field full">
+            <label for="company_name">Company name</label>
+            <input id="company_name" name="company_name" maxlength="120" required
                    placeholder="e.g. Mikhail Sdn Bhd"
                    value="{{ values.get('company_name', '') }}">
-          </label>
+          </div>
 
-          <label>SSM number
-            <input name="ssm_no" maxlength="30" required
+          <div class="field">
+            <label for="ssm_no">SSM number</label>
+            <input id="ssm_no" name="ssm_no" maxlength="30" required
                    placeholder="e.g. 202301234567"
                    value="{{ values.get('ssm_no', '') }}">
-          </label>
+          </div>
 
-          <label>Industry
-            <select name="industry">
+          <div class="field">
+            <label for="industry">Industry</label>
+            <select id="industry" name="industry">
               <option value="">Select industry</option>
               {% for name in industries %}
               <option value="{{ name }}"{% if values.get('industry') == name %} selected{% endif %}>{{ name }}</option>
               {% endfor %}
             </select>
-          </label>
+          </div>
 
-          <label class="full">Company address
-            <textarea name="address" rows="2" maxlength="255"
+          <div class="field full">
+            <label for="address">Company address</label>
+            <textarea id="address" name="address" rows="2" maxlength="255"
                       placeholder="Street, city, state">{{ values.get('address', '') }}</textarea>
-          </label>
+          </div>
 
-          <label class="full">SSM certificate (PDF, PNG or JPG)
-            <input type="file" name="ssm_document" accept=".pdf,.png,.jpg,.jpeg" required>
+          <div class="field full">
+            <label for="ssm_document">SSM certificate (PDF, PNG or JPG)</label>
+            <input id="ssm_document" type="file" name="ssm_document"
+                   accept=".pdf,.png,.jpg,.jpeg" required>
             <span class="hint">Up to 2 MB. Only administrators can open it, during review.</span>
-          </label>
+          </div>
         </div>
 
         <label class="register-honeypot" aria-hidden="true">Website
@@ -127,5 +166,60 @@
   </section>
 </div>
 
+{% include "_loading.html" %}
+
+<script>
+(() => {
+  // Show / hide each password without changing what is submitted.
+  document.querySelectorAll('.pw-toggle').forEach((button) => {
+    const field = document.getElementById(button.dataset.toggle);
+    if (!field) return;
+    button.addEventListener('click', () => {
+      const showing = field.type === 'text';
+      field.type = showing ? 'password' : 'text';
+      button.textContent = showing ? 'Show' : 'Hide';
+      button.setAttribute('aria-label', (showing ? 'Show' : 'Hide') + ' password');
+    });
+  });
+
+  const RULES = {
+    length: (v) => v.length >= 8,
+    upper: (v) => /[A-Z]/.test(v),
+    lower: (v) => /[a-z]/.test(v),
+    number: (v) => /[0-9]/.test(v),
+    special: (v) => /[^A-Za-z0-9]/.test(v),
+  };
+
+  const password = document.getElementById('password');
+  const confirm = document.getElementById('confirm_password');
+  const hint = document.getElementById('password-hint');
+  const confirmHint = document.getElementById('confirm-hint');
+  const items = document.querySelectorAll('[data-rule]');
+
+  const paintPassword = () => {
+    const value = password.value;
+    let allMet = true;
+    items.forEach((item) => {
+      const met = RULES[item.dataset.rule](value);
+      item.classList.toggle('met', met);
+      if (!met) allMet = false;
+    });
+    hint.textContent = !value ? '' : (allMet ? 'Password meets the requirements.' : '');
+    hint.classList.toggle('ok', Boolean(value) && allMet);
+  };
+
+  const paintConfirm = () => {
+    if (!confirm.value) { confirmHint.textContent = ''; return; }
+    const same = confirm.value === password.value;
+    confirmHint.textContent = same ? 'Passwords match.' : 'Passwords do not match.';
+    confirmHint.classList.toggle('ok', same);
+  };
+
+  password.addEventListener('input', () => { paintPassword(); paintConfirm(); });
+  confirm.addEventListener('input', paintConfirm);
+  paintPassword();
+  paintConfirm();
+})();
+</script>
 </body>
 </html>

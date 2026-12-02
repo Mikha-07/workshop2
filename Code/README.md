@@ -122,3 +122,38 @@ Without a working spaCy the app still runs - the upload page shows
 | Project technologies | Label lines, then skills found inside the project block |
 
 Nothing is written to the profile until the student confirms the review page.
+
+The warning on the CV page names the model and the command to install it. To
+check which extractor a running install uses:
+
+```bash
+python -c "import MODULE1; print(MODULE1.spacy_nlp())"
+```
+
+`None` means the rules are running alone; anything else is the loaded model.
+
+## Profile review and confirmation
+
+`/student/profile/review` shows every part of the profile with where each
+record came from (`from your CV` or `entered by hand`) and its confirmation
+state. The student confirms with one explicit action, which sets
+`student.profile_status='confirmed'` and `student.profile_confirmed_at`. Both
+columns already existed; no schema change was made.
+
+Any later edit (details, skills, education, experience, projects,
+certifications, or a CV section save) puts the profile back to
+`pending_confirmation` and clears the timestamp, so what was confirmed is never
+silently different from what the employer sees. Items can be corrected in
+place on the profile page with **Edit this record**; the row keeps its id and
+its CV/manual source.
+
+A CV record that repeats one the student already typed is not inserted a
+second time; the manual record is kept exactly as written.
+
+## When a student stops applying
+
+An **accepted** offer is a confirmed placement. From then on `MODULE3.apply`
+refuses a new application and the vacancy pages say why; this is enforced in
+the backend, not only by hiding the button. Pending offers do not close the
+list: a student may hold several offers, accept only one, and keep applying
+until one is accepted. Accepting a second offer is still refused.

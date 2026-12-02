@@ -1,0 +1,246 @@
+{% extends "module3/layout.html" %}
+{% block title %}Review and confirm my profile{% endblock %}
+
+{% block body %}
+{% set active = 'review' %}
+{% include "module1/_tabs.html" %}
+{% include "module3/_flash.html" %}
+
+{% set status_cls = {'incomplete': 'draft', 'pending_confirmation': 'interview', 'confirmed': 'published'} %}
+{% set source_label = {'cv': 'from your CV', 'manual': 'entered by hand'} %}
+
+<section class="section">
+  <div class="row" style="align-items:flex-start; flex-wrap:wrap">
+    <div>
+      <p class="eyebrow">Student profile / review</p>
+      <h1 style="margin:0 0 .3rem">Check everything, then confirm it</h1>
+      <p class="muted" style="margin:0">
+        This is what employers and the matching engine see. Each record below
+        says whether it came from your CV or was typed by you. Correct anything
+        that is wrong, then confirm the profile as accurate.
+      </p>
+    </div>
+    <div class="actions">
+      <span class="tag {{ status_cls.get(s.row.profile_status, 'draft') }}">{{ status_labels.get(s.row.profile_status, s.row.profile_status) }}</span>
+      {% if s.row.profile_confirmed_at %}
+      <span class="hint">confirmed {{ s.row.profile_confirmed_at|fdate }}</span>
+      {% endif %}
+    </div>
+  </div>
+
+  <ul class="m1-found">
+    <li><b>{{ s.education|length }}</b><span>education</span></li>
+    <li><b>{{ s.experience|length }}</b><span>experience</span></li>
+    <li><b>{{ s.projects|length }}</b><span>projects</span></li>
+    <li><b>{{ s.certifications|length }}</b><span>certifications</span></li>
+    <li><b>{{ s.skills|length }}</b><span>skills</span></li>
+  </ul>
+
+  {% if s.row.profile_status == 'confirmed' %}
+  <p class="notice" style="margin:.8rem 0 0">
+    You confirmed this profile on {{ s.row.profile_confirmed_at|fdate }}.
+    Any change you make afterwards puts it back to “Waiting for confirmation”,
+    so what you agreed to is never silently different.
+  </p>
+  {% endif %}
+
+  {% if gaps %}
+  <div class="error" style="margin-top:.9rem">
+    Complete this before confirming: {{ gaps|join(', ') }}.
+  </div>
+  {% endif %}
+</section>
+
+<section class="section" id="personal">
+  <div class="row">
+    <h2>Personal and academic details</h2>
+    <a class="link" href="{{ url_for('module1.profile') }}#details">Edit</a>
+  </div>
+  <div class="wide"><table>
+    <tr><th>Field</th><th>Value</th><th>Where it came from</th></tr>
+    <tr><td>Full name</td><td>{{ s.row.full_name or 'Not set' }}</td>
+        <td><span class="tag {{ 'applied' if confirmed_cv else 'draft' }}">{{ 'reviewed from your CV' if confirmed_cv else 'entered by hand' }}</span></td></tr>
+    <tr><td>Matric number</td><td>{{ s.row.matric_no or 'Not set' }}</td><td>Profile</td></tr>
+    <tr><td>Programme</td><td>{{ s.row.programme or 'Not set' }}</td><td>Profile</td></tr>
+    <tr><td>CGPA</td><td>{{ '%.2f'|format(s.row.cgpa) if s.row.cgpa is not none else 'Not set' }}</td><td>Profile</td></tr>
+    <tr><td>Phone number</td><td>{{ s.row.phone or 'Not set' }}</td><td>Profile</td></tr>
+    <tr><td>Qualification level</td><td>{{ qual.label }}</td><td>From your education records</td></tr>
+    {% if s.preference %}
+    <tr><td>Preferred location</td><td>{{ s.preference.pref_location or 'Anywhere' }}</td><td>Entered by hand</td></tr>
+    <tr><td>Preferred industry</td><td>{{ s.preference.pref_industry or 'Any industry' }}</td><td>Entered by hand</td></tr>
+    <tr><td>Preferred duration</td><td>{{ (s.preference.pref_duration_months ~ ' months') if s.preference.pref_duration_months else 'No preference' }}</td><td>Entered by hand</td></tr>
+    <tr><td>Minimum allowance</td><td>{{ ('RM %.0f'|format(s.preference.min_allowance)) if s.preference.min_allowance is not none else 'No minimum' }}</td><td>Entered by hand</td></tr>
+    {% endif %}
+  </table></div>
+</section>
+
+<section class="section" id="skills">
+  <div class="row">
+    <h2>Skills</h2>
+    <a class="link" href="{{ url_for('module1.profile') }}#skills">Edit</a>
+  </div>
+  {% if s.skills %}
+  <div class="wide"><table>
+    <tr><th>Skill</th><th>Level</th><th>Where it came from</th><th>Status</th></tr>
+    {% for skill in s.skills %}
+    <tr>
+      <td>{{ skill.skill_name }}</td>
+      <td>{{ levels.get(skill.proficiency, skill.proficiency) }}</td>
+      <td><span class="tag {{ 'applied' if skill.source == 'cv' else 'draft' }}">{{ source_label.get(skill.source, skill.source) }}</span></td>
+      <td>{% if skill.is_confirmed %}<span class="tag published">confirmed</span>{% else %}<span class="tag draft">not confirmed</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% else %}
+  <p class="empty">No skills yet. <a class="link" href="{{ url_for('module1.profile') }}#skills">Add skills</a>.</p>
+  {% endif %}
+</section>
+
+<section class="section" id="education">
+  <div class="row">
+    <h2>Education</h2>
+    <a class="link" href="{{ url_for('module1.profile') }}#education">Edit</a>
+  </div>
+  {% for item in s.education %}
+  <div class="entry">
+    <div class="row">
+      <div>
+        <h3>{{ item.institution or item.qualification }}</h3>
+        <p class="muted" style="margin:0">
+          {{ item.qualification or 'Qualification not set' }}
+          {% if item.field_of_study %}&middot; {{ item.field_of_study }}{% endif %}
+          {% if item.start_date %}&middot; {{ item.start_date.strftime('%Y') if item.start_date.month == 1 and item.start_date.day == 1 else item.start_date.strftime('%b %Y') }}{% endif %}
+          {% if item.end_date %}&ndash; {{ item.end_date.strftime('%Y') if item.end_date.month == 1 and item.end_date.day == 1 else item.end_date.strftime('%b %Y') }}{% endif %}
+        </p>
+      </div>
+      <div class="actions">
+        <span class="tag {{ 'applied' if item.source == 'cv' else 'draft' }}">{{ source_label.get(item.source, item.source) }}</span>
+        {% if item.is_confirmed %}<span class="tag published">confirmed</span>{% endif %}
+      </div>
+    </div>
+    {% if item.description %}<p class="muted">{{ item.description }}</p>{% endif %}
+  </div>
+  {% else %}
+  <p class="empty">No education added yet. <a class="link" href="{{ url_for('module1.profile') }}#education">Add education</a>.</p>
+  {% endfor %}
+</section>
+
+<section class="section" id="experience">
+  <div class="row">
+    <h2>Work experience</h2>
+    <a class="link" href="{{ url_for('module1.profile') }}#experience">Edit</a>
+  </div>
+  {% for item in s.experience %}
+  <div class="entry">
+    <div class="row">
+      <div>
+        <h3>{{ item.title }}</h3>
+        <p class="muted" style="margin:0">
+          {{ item.organisation or 'Organisation not set' }}
+          {% if item.start_date %}&middot; {{ item.start_date.strftime('%b %Y') }}{% endif %}
+          {% if item.end_date %}&ndash; {{ item.end_date.strftime('%b %Y') }}{% endif %}
+        </p>
+        {% if item.contact_person %}<p class="muted" style="margin:0">Contact: {{ item.contact_person }}</p>{% endif %}
+      </div>
+      <div class="actions">
+        <span class="tag {{ 'applied' if item.source == 'cv' else 'draft' }}">{{ source_label.get(item.source, item.source) }}</span>
+        {% if item.is_confirmed %}<span class="tag published">confirmed</span>{% endif %}
+      </div>
+    </div>
+    {% if item.description %}<p class="muted">{{ item.description }}</p>{% endif %}
+  </div>
+  {% else %}
+  <p class="empty">No work experience added yet. <a class="link" href="{{ url_for('module1.profile') }}#experience">Add work experience</a>.</p>
+  {% endfor %}
+</section>
+
+<section class="section" id="projects">
+  <div class="row">
+    <h2>Projects</h2>
+    <a class="link" href="{{ url_for('module1.profile') }}#projects">Edit</a>
+  </div>
+  {% for item in s.projects %}
+  <div class="entry">
+    <div class="row">
+      <div>
+        <h3>{{ item.project_name }}</h3>
+        <p class="muted" style="margin:0">
+          {{ item.role or 'Role not set' }}
+          {% if item.technologies %}&middot; {{ item.technologies }}{% endif %}
+        </p>
+      </div>
+      <div class="actions">
+        <span class="tag {{ 'applied' if item.source == 'cv' else 'draft' }}">{{ source_label.get(item.source, item.source) }}</span>
+        {% if item.is_confirmed %}<span class="tag published">confirmed</span>{% endif %}
+      </div>
+    </div>
+    {% if item.description %}<p class="muted">{{ item.description }}</p>{% endif %}
+    {% if item.project_url %}<p><a href="{{ item.project_url }}" target="_blank" rel="noopener">Project link</a></p>{% endif %}
+  </div>
+  {% else %}
+  <p class="empty">No projects added yet. <a class="link" href="{{ url_for('module1.profile') }}#projects">Add project</a>.</p>
+  {% endfor %}
+</section>
+
+<section class="section" id="certifications">
+  <div class="row">
+    <h2>Certifications</h2>
+    <a class="link" href="{{ url_for('module1.profile') }}#certifications">Edit</a>
+  </div>
+  {% for item in s.certifications %}
+  <div class="entry">
+    <div class="row">
+      <div>
+        <h3>{{ item.certification_name }}</h3>
+        <p class="muted" style="margin:0">
+          {{ item.issuing_organisation or 'Issuer not set' }}
+          {% if item.issue_date %}&middot; {{ item.issue_date.strftime('%b %Y') }}{% endif %}
+        </p>
+      </div>
+      <div class="actions">
+        <span class="tag {{ 'applied' if item.source == 'cv' else 'draft' }}">{{ source_label.get(item.source, item.source) }}</span>
+        {% if item.is_confirmed %}<span class="tag published">confirmed</span>{% endif %}
+      </div>
+    </div>
+    {% if item.description %}<p class="muted">{{ item.description }}</p>{% endif %}
+  </div>
+  {% else %}
+  <p class="empty">No certifications added yet. <a class="link" href="{{ url_for('module1.profile') }}#certifications">Add certification</a>.</p>
+  {% endfor %}
+</section>
+
+<section class="section" id="confirm">
+  <div class="row">
+    <h2>Confirm</h2>
+    <span class="hint">This is the only action that marks the profile as reviewed</span>
+  </div>
+
+  {% if gaps %}
+  <p class="notice">Fill in {{ gaps|join(', ') }} first, then come back here.</p>
+  {% else %}
+  <form method="post" action="{{ url_for('module1.confirm_profile') }}"
+        data-loading="Confirming your profile…">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="check" style="display:flex; gap:.55rem; align-items:flex-start">
+      <input type="checkbox" name="reviewed" value="1" required
+             style="width:auto; margin-top:.25rem">
+      <span>I have reviewed the details above and they are accurate. I understand
+        that saving a change later puts the profile back for review.</span>
+    </label>
+    <p class="actions"><button class="btn" type="submit">Confirm my profile is accurate</button></p>
+  </form>
+  {% endif %}
+
+  {% if confirmed_cv %}
+  <p class="hint" style="margin-top:1rem">
+    Your CV “{{ confirmed_cv.file_path.split('/')[-1] }}” was reviewed and confirmed.
+    <a class="link" href="{{ url_for('module1.cv_review', cv_id=confirmed_cv.cv_id) }}">Open the CV review</a>.
+  </p>
+  {% elif s.cvs %}
+  <p class="hint" style="margin-top:1rem">
+    You have uploaded a CV but its details are not confirmed yet.
+    <a class="link" href="{{ url_for('module1.cv') }}">Go to CV intelligence</a>.
+  </p>
+  {% endif %}
+</section>
+{% endblock %}

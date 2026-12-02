@@ -11,6 +11,14 @@
   Vacancies for the other qualification are not listed.
 </p>
 
+{% if placed %}
+<p class="notice">
+  You have already accepted the offer for “{{ placed.title }}” at
+  {{ placed.company_name }}, so you cannot start a new application. Your
+  placement is shown in <a class="link" href="{{ url_for('module3.applications', group='offers') }}">My applications</a>.
+</p>
+{% endif %}
+
 <form method="get" class="section">
   <div class="grid">
     <label>
@@ -51,6 +59,7 @@
     <td>
       <a href="{{ url_for('module3.vacancy', vacancy_id=r.v.vacancy_id) }}"><b>{{ r.v.title }}</b></a>
       <div class="muted">{{ r.v.company_name }}</div>
+      <div class="muted">{% if r.v.published_at %}Published {{ r.v.published_at|fdate }}{% else %}Not published yet{% endif %}</div>
     </td>
     <td>{{ r.v.programme or 'Any programme' }}</td>
     <td><span class="tag applied">{{ r.v.eligible_label }}</span></td>

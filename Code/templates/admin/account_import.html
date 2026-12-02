@@ -26,7 +26,8 @@
 
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 
-<form method="post" enctype="multipart/form-data" class="section">
+<form method="post" enctype="multipart/form-data" class="section"
+      data-loading="Importing accounts…">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" name="role" value="{{ role }}">
 

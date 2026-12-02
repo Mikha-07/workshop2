@@ -2494,6 +2494,46 @@ html.employer-dark body.employer-ui .skill-chip-btn[aria-pressed="true"][data-le
 
 .register-form .register-grid .full { grid-column: 1 / -1; }
 
+.register-form .field { margin-bottom: .8rem; }
+.register-form .field > label { display: block; margin-bottom: .35rem; }
+
+.pw-field { position: relative; }
+.pw-field input { padding-right: 4.4rem; }
+.pw-toggle {
+  position: absolute;
+  right: .5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: .2rem .3rem;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  font-size: .8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pw-toggle:hover { text-decoration: underline; }
+
+.register-rules {
+  margin: 0 0 1rem;
+  padding: .7rem .9rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.register-rules > .hint { margin: 0 0 .35rem; }
+.register-rule-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .15rem 1.2rem;
+  margin: 0;
+}
+.register-rule-list .hint-list-item { margin: 0; }
+.register-rule-list .hint-list-item::marker { color: var(--muted); }
+.register-rule-list .hint-list-item.met { color: var(--ok, #15803d); }
+.hint.ok { color: var(--ok, #15803d); }
+
 .register-step {
   margin: 1.2rem 0 .6rem;
   color: var(--link);
@@ -2524,7 +2564,12 @@ html.employer-dark body.employer-ui .skill-chip-btn[aria-pressed="true"][data-le
 
 @media (max-width: 520px) {
   .register-form .register-grid { grid-template-columns: 1fr; }
+  .register-rule-list { grid-template-columns: 1fr; }
 }
+
+.entry-edit { margin-top: .4rem; }
+.entry-edit summary { cursor: pointer; font-size: .88rem; }
+.entry-edit form { border-top: 1px dashed var(--line); padding-top: .8rem; }
 
 /* ============================================================
    PERSONAL PROFILE
@@ -2880,4 +2925,42 @@ html.employer-dark img.brand-logo-dark { display: block; }
   .m1-tab { flex: 1 1 auto; padding: .45rem .6rem; font-size: .87rem; text-align: center; }
   .m1-checklist, .m1-actions { grid-template-columns: 1fr; }
   .m1-drop { padding: 1.2rem .8rem; }
+}
+
+/* ===== Shared loading indicator =====
+   One implementation, used by every page that extends base.html. The thin bar
+   at the top of the window says a page is on its way; the overlay says a form
+   is being processed and blocks a second submit. There is no percentage
+   anywhere: the portal cannot know how far along a database round trip or an
+   embedding pass is, so it shows that work is happening and nothing more. */
+.li-progress { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 60; overflow: hidden; opacity: 0; transition: opacity .15s ease; pointer-events: none; }
+.li-progress span { display: block; height: 100%; width: 40%; border-radius: 0 3px 3px 0; background: linear-gradient(90deg, var(--primary), var(--primary-dark)); animation: li-slide 1.15s ease-in-out infinite; }
+body.li-working .li-progress { opacity: 1; }
+@keyframes li-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
+
+.li-overlay { position: fixed; inset: 0; z-index: 55; display: grid; place-items: center; padding: 1.25rem;
+  background: rgba(20, 33, 61, .42); backdrop-filter: blur(2px);
+  opacity: 0; visibility: hidden; transition: opacity .18s ease, visibility .18s ease; }
+body.li-working .li-overlay { opacity: 1; visibility: visible; }
+
+.li-overlay-card { width: min(360px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+  padding: 1.6rem 1.5rem; text-align: center; box-shadow: 0 20px 60px rgba(20, 33, 61, .28); }
+.li-spinner { display: block; width: 38px; height: 38px; margin: 0 auto 1rem; border-radius: 50%;
+  border: 3px solid var(--primary-soft); border-top-color: var(--primary); animation: li-spin .8s linear infinite; }
+@keyframes li-spin { to { transform: rotate(360deg); } }
+.li-overlay-title { margin: 0 0 .35rem; font-weight: 700; color: var(--ink); }
+.li-overlay-hint { margin: 0; color: var(--muted); font-size: .86rem; }
+
+/* The button that was pressed keeps its label readable and shows motion. */
+.btn.is-loading, button.is-loading { cursor: progress; opacity: .85; pointer-events: none; }
+.btn.is-loading::after, button.is-loading::after {
+  content: ""; display: inline-block; width: 12px; height: 12px; margin-left: .55rem;
+  vertical-align: -1px; border-radius: 50%; border: 2px solid currentColor;
+  border-top-color: transparent; animation: li-spin .7s linear infinite; }
+.btn[disabled], button[disabled] { cursor: progress; }
+
+@media (prefers-reduced-motion: reduce) {
+  .li-progress span { animation-duration: 2.4s; }
+  .li-spinner { animation-duration: 1.8s; }
+  .btn.is-loading::after, button.is-loading::after { animation-duration: 1.8s; }
 }

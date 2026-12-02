@@ -16,6 +16,7 @@
     {% if v.allowance %} &middot; RM {{ '%.0f'|format(v.allowance) }} / month{% endif %}
     {% if v.min_cgpa %} &middot; minimum CGPA {{ '%.2f'|format(v.min_cgpa) }}{% endif %}
     &middot; open to {{ v.eligible_label }}
+    {% if v.published_at %} &middot; published {{ v.published_at|fdate }}{% endif %}
   </p>
   <p>{{ v.description }}</p>
   {% if v.industry and v.industry != '-' %}<p class="muted">Industry: {{ v.industry }}</p>{% endif %}
@@ -95,13 +96,20 @@
   <a class="btn" href="{{ url_for('module3.application', application_id=row.application.application_id) }}">Open my application</a>
 
   {% else %}
-  {% if not allowed %}
+  {% if placed %}
+  <p class="notice">
+    You accepted the offer for “{{ placed.title }}” at {{ placed.company_name }},
+    so new applications are closed. One accepted offer is your placement.
+    <a class="link" href="{{ url_for('module3.applications', group='offers') }}">See my offers</a>.
+  </p>
+  {% elif not allowed %}
   <p class="notice">
     {{ ineligible }} This vacancy cannot accept your application.
     <a class="link" href="{{ url_for('module3.vacancies') }}">See vacancies open to you</a>.
   </p>
   {% elif cvs %}
-  <form method="post" action="{{ url_for('module3.apply', vacancy_id=v.vacancy_id) }}">
+  <form method="post" action="{{ url_for('module3.apply', vacancy_id=v.vacancy_id) }}"
+        data-loading="Submitting your application…">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label>
       CV to send
@@ -118,7 +126,8 @@
   {% endif %}
 
   {% if allowed %}
-  <form method="post" action="{{ url_for('module3.upload_cv') }}" enctype="multipart/form-data">
+  <form method="post" action="{{ url_for('module3.upload_cv') }}" enctype="multipart/form-data"
+        data-loading="Uploading your CV…">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="next" value="{{ request.path }}">
     <label>

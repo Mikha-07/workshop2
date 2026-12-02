@@ -26,7 +26,6 @@
   <a class="stat" href="{{ url_for('employer.applicants', vacancy_id=vacancies[0].vacancy_id, status='shortlisted') if vacancies else url_for('employer.dashboard') }}"><b>{{ stats.shortlisted }}</b><span>Shortlisted</span></a>
   <a class="stat" href="{{ url_for('employer.applicants', vacancy_id=vacancies[0].vacancy_id, status='interview') if vacancies else url_for('employer.dashboard') }}"><b>{{ stats.interviews }}</b><span>In interview</span></a>
   <a class="stat" href="{{ url_for('employer.applicants', vacancy_id=vacancies[0].vacancy_id, status='offered') if vacancies else url_for('employer.dashboard') }}"><b>{{ stats.offers }}</b><span>Offers sent</span></a>
-  <a class="stat" href="{{ url_for('employer.applicants', vacancy_id=vacancies[0].vacancy_id, status='offered') if vacancies else url_for('employer.dashboard') }}"><b>{{ stats.offers }}</b><span>Offers sent</span></a>
 </div>
 
 <div class="panels">

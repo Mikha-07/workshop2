@@ -1,0 +1,181 @@
+{# ---- Shared loading indicator -------------------------------------
+   Every page of the portal extends this shell, so the indicator is written
+   once here instead of in each workspace. A form submit raises the overlay
+   and disables its buttons (no double submissions); a slow page load only
+   raises the thin bar at the top of the window. Nothing here invents a
+   percentage: the work is either still running or it has finished. #}
+<div class="li-progress" id="liProgress" aria-hidden="true"><span></span></div>
+
+<div class="li-overlay" id="liBusy" role="status" aria-live="polite" aria-hidden="true">
+  <div class="li-overlay-card">
+    <span class="li-spinner" aria-hidden="true"></span>
+    <p class="li-overlay-title" id="liBusyTitle">Working…</p>
+    <p class="li-overlay-hint" id="liBusyHint">Please wait — this can take a few seconds.</p>
+    <button type="button" class="btn gray small" id="liBusyCancel"
+            style="margin-top:.9rem">Cancel and keep working</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const bar = document.getElementById('liProgress');
+  const overlay = document.getElementById('liBusy');
+  const title = document.getElementById('liBusyTitle');
+  const hint = document.getElementById('liBusyHint');
+
+  if (!bar || !overlay) return;
+
+  const DEFAULT_HINT = 'Please wait — this can take a few seconds.';
+  const SLOW_HINT = 'Still working. If this page does not change, press Esc to cancel and try again.';
+
+  let depth = 0;          // number of operations currently running
+  let navTimer = null;     // auto-hide for the thin bar on a page load
+  let slowTimer = null;
+  let locked = [];        // buttons disabled while the overlay is up
+
+  const paint = () => {
+    const busy = depth > 0;
+    document.body.classList.toggle('li-working', busy);
+    document.body.setAttribute('aria-busy', String(busy));
+    bar.setAttribute('aria-hidden', String(!busy));
+    overlay.setAttribute('aria-hidden', String(!busy));
+  };
+
+  const unlock = () => {
+    locked.forEach((button) => {
+      button.disabled = false;
+      button.classList.remove('is-loading');
+      button.removeAttribute('aria-disabled');
+    });
+    locked = [];
+  };
+
+  const reset = () => {
+    depth = 0;
+    clearTimeout(navTimer);
+    clearTimeout(slowTimer);
+    unlock();
+    document.querySelectorAll('form[data-busy]').forEach((form) => {
+      delete form.dataset.busy;
+    });
+    title.textContent = 'Working…';
+    hint.textContent = DEFAULT_HINT;
+    paint();
+  };
+
+  const start = (label) => {
+    depth += 1;
+    title.textContent = label || 'Working…';
+    hint.textContent = DEFAULT_HINT;
+    clearTimeout(slowTimer);
+    slowTimer = setTimeout(() => { hint.textContent = SLOW_HINT; }, 15000);
+    paint();
+  };
+
+  const stop = () => {
+    depth = Math.max(0, depth - 1);
+    clearTimeout(slowTimer);
+    if (depth === 0) {
+      unlock();
+      title.textContent = 'Working…';
+      hint.textContent = DEFAULT_HINT;
+    }
+    paint();
+  };
+
+  // A form submit is the operation that matters: keep the overlay up until
+  // the browser replaces the page with the result, and refuse a second
+  // submit in the meantime.
+  //
+  // The button that was pressed stays enabled on purpose: several forms in
+  // the portal carry their action in that button (name="action", name=
+  // "decision"), and a disabled button is left out of the submitted form, so
+  // the server would never see which action to perform.
+  let submitting = false;
+  let lastSubmitAt = 0;
+
+  document.addEventListener('submit', (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) return;
+    if (form.dataset.noLoading !== undefined) return;
+    if ((form.getAttribute('method') || 'get').toLowerCase() !== 'post') return;
+    if (form.target && form.target !== '_self') return;
+
+    // A double click is refused for a few seconds only. The page normally
+    // navigates away at once; if another handler cancels the submit, the form
+    // must become usable again instead of staying locked for good.
+    if (form.dataset.busy === '1' && Date.now() - lastSubmitAt < 4000) {
+      event.preventDefault();
+      return;
+    }
+
+    if (!form.checkValidity()) return;
+
+    submitting = true;
+    lastSubmitAt = Date.now();
+    form.dataset.busy = '1';
+
+    const submitter = event.submitter || form.querySelector(
+      'button:not([type="button"]):not([type="reset"]), input[type="submit"]');
+
+    form.querySelectorAll(
+      'button:not([type="button"]):not([type="reset"]), input[type="submit"]'
+    ).forEach((button) => {
+      locked.push(button);
+      button.classList.add('is-loading');
+      button.setAttribute('aria-disabled', 'true');
+      if (button !== submitter) button.disabled = true;
+    });
+
+    start(form.dataset.loading || 'Saving…');
+  }, true);
+
+  // A link to another page of the portal only raises the thin bar. A
+  // download never navigates, so the bar hides itself after a while.
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest && event.target.closest('a[href]');
+    if (!link) return;
+    if (event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (link.target && link.target !== '_self') return;
+    if (link.hasAttribute('download') || link.dataset.noLoading !== undefined) return;
+
+    const url = new URL(link.href, window.location.href);
+    if (url.origin !== window.location.origin) return;
+    if (url.pathname === window.location.pathname && url.search === window.location.search) return;
+    if (/\/(logout)$/.test(url.pathname)) return;
+
+    depth += 1;
+    paint();
+    clearTimeout(navTimer);
+    navTimer = setTimeout(stop, 12000);
+  }, true);
+
+  // Esc is the way out of a page whose request never came back (a dropped
+  // connection, a cancelled load). Without it the overlay would stay up.
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || depth === 0) return;
+    submitting = false;
+    reset();
+  });
+
+  // Restoring a page from the back/forward cache must not leave a stale
+  // overlay or disabled buttons on screen.
+  window.addEventListener('pageshow', () => {
+    submitting = false;
+    reset();
+  });
+
+  // A stuck overlay covers the whole page, so the user cannot even
+  // follow a link out. This button is the way back without Esc.
+  const cancel = document.getElementById('liBusyCancel');
+  if (cancel) {
+    cancel.addEventListener('click', () => {
+      submitting = false;
+      reset();
+    });
+  }
+
+  window.LiBusy = { start, stop, reset };
+})();
+</script>

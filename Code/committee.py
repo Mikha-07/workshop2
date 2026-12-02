@@ -38,7 +38,7 @@ APPLICATION_STATUS = {
     "applied": "Applied",
     "shortlisted": "Shortlisted",
     "interview": "Interview",
-    "offered": "Offer made",
+    "offered": "Offered",
     "accepted": "Accepted",
     "rejected": "Not selected",
     "closed": "Vacancy closed",

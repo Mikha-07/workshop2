@@ -18,6 +18,7 @@ be found stays empty for the student to complete.
 """
 
 import json
+import logging
 import os
 import re
 from datetime import date, datetime
@@ -31,7 +32,7 @@ from psycopg2.extras import Json
 import cvtext
 import options
 import qualification
-from db import connection, query
+from db import connection, lock_active_cv, query
 from uploads import (store_cv as module1_store_cv, cv_full_path as module1_cv_full_path,
                      send_private, discard_cv)
 
@@ -39,6 +40,8 @@ from uploads import (store_cv as module1_store_cv, cv_full_path as module1_cv_fu
 # rules), so a missing model or an unsupported Python never breaks uploads.
 _SPACY_NLP = None
 _SPACY_CHECKED = False
+
+log = logging.getLogger(__name__)
 
 
 def spacy_nlp():
@@ -58,10 +61,15 @@ def spacy_nlp():
     for name in ("en_core_web_sm", "en_core_web_md", "en_core_web_lg"):
         try:
             _SPACY_NLP = spacy.load(name)
-            return _SPACY_NLP
-        except Exception:
+        except Exception as exc:
+            log.info("spaCy model %s is not usable here: %s", name, exc)
             continue
+        log.info("CV extraction uses the spaCy model %s", name)
+        return _SPACY_NLP
 
+    log.warning("No spaCy English model is installed; the rule-based "
+                "extractor is used on its own. Install one with "
+                "'python -m spacy download en_core_web_sm'.")
     return None
 
 
@@ -105,6 +113,20 @@ PROFILE_STATUS = {
     "confirmed": "Confirmed",
 }
 
+# Any change to the profile sends it back for review. A student confirms a
+# particular version of their details, so what they confirmed must not silently
+# grow afterwards. The two columns already exist on the student table.
+PROFILE_REVIEW_SQL = """
+    UPDATE student
+    SET profile_status='pending_confirmation', profile_confirmed_at=NULL
+    WHERE student_id=%s AND profile_status IN ('incomplete', 'confirmed')
+"""
+
+
+def mark_profile_changed(cur, student_id):
+    """Invalidate confirmation after an edit; a new profile waits for review."""
+    cur.execute(PROFILE_REVIEW_SQL, (student_id,))
+
 # Every editable list on the profile page, with the table behind it.
 ENTRY_SPECS = {
     "education": {
@@ -124,8 +146,8 @@ ENTRY_SPECS = {
         "table": "student_experience",
         "key": "experience_id",
         "label": "Work experience",
-        "fields": ("title", "organisation", "start_date", "end_date",
-                   "description"),
+        "fields": ("title", "organisation", "contact_person", "start_date",
+                   "end_date", "description"),
         "required": "title",
         "dates": ("start_date", "end_date"),
         "prefix": "exp_",
@@ -151,6 +173,17 @@ ENTRY_SPECS = {
         "prefix": "cert_",
     },
 }
+
+# The fields that identify a record, used to notice that the CV repeats one the
+# student already typed. A duplicate is skipped, never merged, so a hand-entered
+# record is never overwritten by an extracted copy of itself.
+DUPLICATE_KEYS = {
+    "education": ("institution", "qualification"),
+    "experience": ("title", "organisation"),
+    "projects": ("project_name",),
+    "certifications": ("certification_name",),
+}
+
 
 # A CV often says "Git" or "NLP" where the taxonomy says "Git & GitHub" or
 # "Natural Language Processing", so each of those skills also answers to the
@@ -244,11 +277,21 @@ MAX_ROW = 200
 #  Small helpers
 # ===================================================================
 def as_date(value):
-    """A form date (YYYY-MM-DD) as a date, or None."""
+    """A form date (YYYY-MM-DD), or a bare year, as a date; else None.
+
+    Education uses a year-only input, so "2021" is stored as 1 January
+    2021 and shown back as the year.
+    """
+    raw = (value or "").strip()
     try:
-        return datetime.strptime((value or "").strip(), "%Y-%m-%d").date()
+        return datetime.strptime(raw, "%Y-%m-%d").date()
     except ValueError:
-        return None
+        pass
+    if raw.isdigit() and len(raw) == 4:
+        year = int(raw)
+        if 1900 <= year <= 2100:
+            return date(year, 1, 1)
+    return None
 
 
 def as_cgpa(value):
@@ -550,15 +593,31 @@ def dashboard(student):
 
 
 def profile_page(student, values, error=None, saved=False):
+    # Offers the employer sent this student, newest first, so the profile
+    # shows the same placement record the application page does.
+    offers = query(
+        """
+        SELECT o.offer_id, o.start_date, o.end_date, o.allowance, o.expiry_date,
+               o.offer_status, v.title AS vacancy_title, c.company_name
+        FROM offer o
+        JOIN application a ON a.application_id = o.application_id
+        JOIN vacancy v ON v.vacancy_id = a.vacancy_id
+        JOIN company c ON c.company_id = v.company_id
+        WHERE a.student_id=%s
+        ORDER BY o.issued_at DESC
+        """,
+        (student["row"]["student_id"],),
+    )
+
     return render_template(
         "module1/profile.html",
         s=student,
+        offers=offers,
         v=values,
         error=error,
         saved=saved,
         taxonomy=skill_taxonomy(),
-        chosen={row["skill_id"]: row["proficiency"]
-                for row in student["skills"]},
+        saved_skills=student["skills"],
         levels=PROFICIENCIES,
         programme_groups=options.programme_groups(),
         locations=options.LOCATIONS,
@@ -566,6 +625,7 @@ def profile_page(student, values, error=None, saved=False):
         durations=options.DURATIONS,
         status_labels=PROFILE_STATUS,
         qualification_levels=qualification.LEVELS,
+        options_known_programme=options.is_programme(values.get("programme") or ""),
     )
 
 
@@ -651,13 +711,9 @@ def profile(student):
                         (row["user_id"], values["phone"] or None),
                     )
                     # A student who fills in the profile is ready for the
-                    # committee member to check it; a confirmed profile is
-                    # left as it is.
-                    cur.execute(
-                        "UPDATE student SET profile_status='pending_confirmation' "
-                        "WHERE student_id=%s AND profile_status='incomplete'",
-                        (row["student_id"],),
-                    )
+                    # committee member to check it. Editing a profile that was
+                    # already confirmed sends it back for review.
+                    mark_profile_changed(cur, row["student_id"])
             except IntegrityError:
                 error = ("That matric number is already used by another "
                          "student. Check it and try again.")
@@ -676,31 +732,81 @@ def profile(student):
 @bp.route("/student/profile/skills", methods=["POST"])
 @student_required
 def profile_skills(student):
-    """Replace the student's skill list with the levels just chosen."""
-    valid = {skill_id for _, rows in skill_taxonomy() for skill_id in
-             (r["skill_id"] for r in rows)}
-    chosen = {}
+    """Save the level of each skill already on the profile.
 
-    for key, level in request.form.items():
-        if key.startswith("skill_") and key[6:].isdigit() and level in PROFICIENCIES:
-            skill_id = int(key[6:])
-            if skill_id in valid:
-                chosen[skill_id] = level
+    Only the skills the page listed are touched (plus any ticked for
+    removal). A skill added by the CV review, the administrator or the Add
+    skills form is never deleted from here.
+    """
+    student_id = student["row"]["student_id"]
+    saved = 0
 
     with connection() as conn, conn.cursor() as cur:
-        cur.execute("DELETE FROM student_skill WHERE student_id=%s",
-                    (student["row"]["student_id"],))
-        for skill_id, level in chosen.items():
+        cur.execute("SELECT skill_id FROM student_skill WHERE student_id=%s",
+                    (student_id,))
+        known = [row["skill_id"] for row in cur.fetchall()]
+
+        for skill_id in known:
+            if request.form.get("remove_%d" % skill_id):
+                cur.execute(
+                    "DELETE FROM student_skill WHERE student_id=%s AND skill_id=%s",
+                    (student_id, skill_id),
+                )
+                continue
+
+            level = request.form.get("skill_%d" % skill_id)
+            if level in PROFICIENCIES:
+                cur.execute(
+                    "UPDATE student_skill SET proficiency=%s "
+                    "WHERE student_id=%s AND skill_id=%s",
+                    (level, student_id, skill_id),
+                )
+                saved += 1
+
+            mark_profile_changed(cur, student_id)
+
+    flash("%d skill%s saved." % (saved, "" if saved == 1 else "s"), "success")
+    return redirect(url_for("module1.profile") + "#skills")
+
+
+@bp.route("/student/profile/skills/add", methods=["POST"])
+@student_required
+def add_skills(student):
+    """Add one or more skills from the full catalogue in one operation.
+
+    Several can be selected at once and they all take the level chosen
+    beside the list. A skill already on the profile only has its level
+    changed, so adding a batch never removes an earlier one.
+    """
+    valid = {row["skill_id"] for _, rows in skill_taxonomy() for row in rows}
+    level = request.form.get("proficiency")
+    if level not in PROFICIENCIES:
+        level = "basic"
+
+    chosen = []
+    for raw in request.form.getlist("skill_id"):
+        if raw.isdigit() and int(raw) in valid and int(raw) not in chosen:
+            chosen.append(int(raw))
+
+    if not chosen:
+        flash("Choose at least one skill to add.", "error")
+        return redirect(url_for("module1.profile") + "#skills")
+
+    with connection() as conn, conn.cursor() as cur:
+        for skill_id in chosen:
             cur.execute(
                 """
                 INSERT INTO student_skill
                     (student_id, skill_id, proficiency, source, is_confirmed)
                 VALUES (%s, %s, %s, 'manual', TRUE)
+                ON CONFLICT (student_id, skill_id)
+                DO UPDATE SET proficiency=EXCLUDED.proficiency, is_confirmed=TRUE
                 """,
                 (student["row"]["student_id"], skill_id, level),
             )
+        mark_profile_changed(cur, student["row"]["student_id"])
 
-    flash("%d skill%s saved." % (len(chosen), "" if len(chosen) == 1 else "s"),
+    flash("%d skill%s added." % (len(chosen), "" if len(chosen) == 1 else "s"),
           "success")
     return redirect(url_for("module1.profile") + "#skills")
 
@@ -742,6 +848,7 @@ def add_entry(student, kind):
             "VALUES (%%s, %s, 'manual', TRUE)" % (spec["table"], names, placeholders),
             params,
         )
+        mark_profile_changed(cur, student["row"]["student_id"])
 
     flash("%s added." % spec["label"], "success")
     return redirect(url_for("module1.profile") + "#" + kind)
@@ -767,6 +874,7 @@ def set_education_level(student, education_id):
         "WHERE education_id=%s AND student_id=%s",
         (level, education_id, student["row"]["student_id"]),
     )
+    query(PROFILE_REVIEW_SQL, (student["row"]["student_id"],))
     flash("Qualification level saved.", "success")
     return redirect(url_for("module1.profile") + "#education")
 
@@ -784,8 +892,113 @@ def delete_entry(student, kind, entry_id):
         % (spec["table"], spec["key"]),
         (entry_id, student["row"]["student_id"]),
     )
+    query(PROFILE_REVIEW_SQL, (student["row"]["student_id"],))
     flash("%s removed." % spec["label"], "success")
     return redirect(url_for("module1.profile") + "#" + kind)
+
+
+@bp.route("/student/profile/<kind>/<int:entry_id>/edit", methods=["POST"])
+@student_required
+def edit_entry(student, kind, entry_id):
+    """Correct one saved record in place.
+
+    Before this, the only way to fix a typo in an education or experience
+    record was to remove it and type it again, which lost the CV/manual
+    source of the row and any confirmation.
+    """
+    spec = ENTRY_SPECS.get(kind)
+
+    if not spec:
+        abort(404)
+
+    values = {field: text(request.form.get(field)) for field in spec["fields"]}
+    values["description"] = text(request.form.get("description"), MAX_TEXT)
+
+    if kind == "education" and values.get("qualification_level") not in qualification.LEVELS:
+        values["qualification_level"] = qualification.from_text(values.get("qualification"))
+
+    if not values[spec["required"]]:
+        flash("Add the %s first." % spec["required"].replace("_", " "), "error")
+        return redirect(url_for("module1.profile") + "#" + kind)
+
+    assignments = ", ".join(
+        "%s=%%s::qualification_level_t" % field
+        if field == "qualification_level" else "%s=%%s" % field
+        for field in spec["fields"]
+    )
+    params = [as_date(values[field]) if field in spec["dates"] else (values[field] or None)
+              for field in spec["fields"]]
+    params.extend([entry_id, student["row"]["student_id"]])
+
+    query(
+        "UPDATE %s SET %s WHERE %s=%%s AND student_id=%%s"
+        % (spec["table"], assignments, spec["key"]),
+        params,
+    )
+    query(PROFILE_REVIEW_SQL, (student["row"]["student_id"],))
+    flash("%s updated." % spec["label"], "success")
+    return redirect(url_for("module1.profile") + "#" + kind)
+
+
+# ===================================================================
+#  Profile review and confirmation
+# ===================================================================
+def profile_gaps(student):
+    """What still has to be there before the profile can be confirmed."""
+    row = student["row"]
+    gaps = []
+    if not row["full_name"]:
+        gaps.append("full name")
+    if not row["matric_no"]:
+        gaps.append("matric number")
+    if not row["programme"]:
+        gaps.append("programme")
+    if not student["skills"]:
+        gaps.append("at least one skill")
+    return gaps
+
+
+@bp.route("/student/profile/review")
+@student_required
+def profile_review(student):
+    """Everything about the profile in one place, with where each field came
+    from, so the student can check it and confirm it as accurate."""
+    row = student["row"]
+    return render_template(
+        "module1/profile_review.html",
+        s=student,
+        active="review",
+        gaps=profile_gaps(student),
+        status_labels=PROFILE_STATUS,
+        levels=PROFICIENCIES,
+        taxonomy=skill_taxonomy(),
+        programme_groups=options.programme_groups(),
+        confirmed_cv=next((cv for cv in student["cvs"]
+                           if cv["review_status"] == "confirmed"), None),
+        qual=qualification.of_student(row["student_id"], row["programme"]),
+    )
+
+
+@bp.route("/student/profile/confirm", methods=["POST"])
+@student_required
+def confirm_profile(student):
+    """The student states that the profile is accurate.
+
+    Only the student's own confirmation is recorded here; the committee has
+    its own view of the same profile and is not touched.
+    """
+    gaps = profile_gaps(student)
+    if gaps:
+        flash("Before confirming, complete your " + ", ".join(gaps) + ".", "error")
+        return redirect(url_for("module1.profile_review"))
+
+    query(
+        "UPDATE student SET profile_status='confirmed', "
+        "profile_confirmed_at=now() WHERE student_id=%s",
+        (student["row"]["student_id"],),
+    )
+    flash("Your profile is confirmed as accurate. Thank you.", "success")
+    return redirect(url_for("module1.profile"))
 
 
 # ===================================================================
@@ -873,7 +1086,13 @@ def extraction_data(extraction, student, me):
     return {
         "name": extraction["extracted_name"] or student["row"]["full_name"],
         "matric_no": blob.get("matric_no") or student["row"]["matric_no"] or "",
-        "programme": blob.get("programme") or student["row"]["programme"] or "",
+        # Only a listed programme can be shown and re-submitted by the form.
+        # A CV wording such as "Bachelor of Computer Science (Hons)" is
+        # not one, and carrying it here made the save fail with a message
+        # about a field the student never touched.
+        "programme": (blob.get("programme")
+                      if options.is_programme(blob.get("programme")) else
+                      (student["row"]["programme"] or "")) or "",
         "cgpa": ("%.2f" % float(extraction["extracted_cgpa"])
                  if extraction["extracted_cgpa"] is not None else
                  ("" if student["row"]["cgpa"] is None
@@ -885,8 +1104,8 @@ def extraction_data(extraction, student, me):
                                         "field_of_study", "start_date",
                                         "end_date", "description")),
         "experience": rows("experience", ("title", "organisation",
-                                          "start_date", "end_date",
-                                          "description")),
+                                          "contact_person", "start_date",
+                                          "end_date", "description")),
         "projects": rows("projects", ("project_name", "role", "technologies",
                                       "project_url", "description")),
         "certifications": rows("certifications", ("certification_name",
@@ -899,7 +1118,7 @@ def extraction_data(extraction, student, me):
             "programme": "cv" if blob.get("programme") else "profile",
             "cgpa": "cv" if extraction["extracted_cgpa"] is not None else "profile",
             "phone": "cv" if blob.get("phone") else "profile",
-            "location": "cv" if blob.get("location") else "profile",
+                        "location": "cv" if blob.get("location") else "profile",
         },
     }
 
@@ -936,6 +1155,12 @@ def review_from_form(form, student, me):
         if skill_id and skill_id not in chosen:
             chosen.append(skill_id)
 
+    # The skills section also offers the full catalogue, so a skill the CV
+    # did not mention can be added while the student is reviewing.
+    for raw in form.getlist("more_skills"):
+        if raw.isdigit() and int(raw) in names and int(raw) not in chosen:
+            chosen.append(int(raw))
+
     data = {
         "name": text(form.get("name"), 100),
         "matric_no": text(form.get("matric_no"), 40),
@@ -949,8 +1174,8 @@ def review_from_form(form, student, me):
                                              "field_of_study", "start_date",
                                              "end_date", "description")),
         "experience": form_rows(form, "exp_", ("title", "organisation",
-                                               "start_date", "end_date",
-                                               "description")),
+                                               "contact_person", "start_date",
+                                               "end_date", "description")),
         "projects": form_rows(form, "proj_", ("project_name", "role",
                                               "technologies", "project_url",
                                               "description")),
@@ -958,6 +1183,9 @@ def review_from_form(form, student, me):
                                                     "issuing_organisation",
                                                     "issue_date",
                                                     "description")),
+        # The level saved with the education entries this review writes, and
+        # the student's level until they choose another one.
+        "profile": text(form.get("profile"), 20),
         "sources": {field: "cv" for field in
                     ("name", "matric_no", "programme", "cgpa", "phone", "location")},
     }
@@ -979,6 +1207,9 @@ def cv_page(student):
         parsed = cvtext.extract(full) if full else None
 
         with connection() as conn, conn.cursor() as cur:
+            # One upload at a time per student, so two requests cannot both
+            # leave their CV marked as the active one.
+            lock_active_cv(cur, student_id)
             cur.execute("UPDATE student_cv SET is_active=FALSE WHERE student_id=%s",
                         (student_id,))
             cur.execute(
@@ -1045,22 +1276,41 @@ def cv_review(student, cv_id):
     extraction = None
 
     if request.method == "POST":
+        # Each section has its own button (name="section"). The whole-form
+        # Confirm button sends no value and saves everything.
+        section = (request.form.get("section") or "all").strip()
+        if section not in ({"all", "personal", "skills"} | set(ENTRY_SPECS)):
+            section = "all"
+        sections = None if section == "all" else {section}
+
         data = review_from_form(request.form, student, g.me)
         cgpa = as_cgpa(data["cgpa"])
 
-        if not data["name"]:
-            error = "Enter your full name."
-        elif not data["matric_no"]:
-            error = "Enter your matric number."
-        elif data["programme"] and not options.is_programme(data["programme"]):
-            error = "Choose one of the listed programmes."
-        elif data["cgpa"] and cgpa is None:
-            error = "The CGPA must be a number between 0.00 and 4.00."
-        else:
-            save_review(student, cv, data, cgpa)
+        if section in ("all", "personal"):
+            if not data["name"]:
+                error = "Enter your full name."
+            elif not data["matric_no"]:
+                error = "Enter your matric number."
+            elif data["programme"] and not options.is_programme(data["programme"]):
+                error = "Choose one of the listed programmes."
+            elif data["cgpa"] and cgpa is None:
+                error = "The CGPA must be a number between 0.00 and 4.00."
+
+        if (not error and section in ("all", "education")
+                and data["profile"]
+                and data["profile"] not in qualification.LEVELS):
+            error = ("Choose Secondary School, Diploma or Degree for the "
+                     "profile level.")
+
+        if not error:
+            save_review(student, cv, data, cgpa, sections)
             forget_person(g.me["user_id"])
-            flash("CV details confirmed and saved to your profile.", "success")
-            return redirect(url_for("module1.profile", saved=1))
+            if sections is None:
+                flash("CV details confirmed and saved to your profile.", "success")
+                return redirect(url_for("module1.profile", saved=1))
+            flash("That section was saved. The other sections are unchanged.",
+                  "success")
+            return redirect(url_for("module1.cv_review", cv_id=cv_id) + "#" + section)
 
     else:
         extraction = query(
@@ -1079,6 +1329,42 @@ def cv_review(student, cv_id):
 
         data = (extraction_data(extraction, student, g.me) if extraction
                 else empty_review_data(student, g.me))
+        # The level the education records add up to, read with the same rule as
+        # the dashboard, so reopening the review is not a blank box.
+        data["profile"] = data.get("profile") or qualification.student_level(
+            student["row"]["student_id"], student["row"]["programme"])
+        # Show what is actually saved for the records this review wrote, so
+        # a correction made in one section is still there when the page is
+        # reopened instead of snapping back to the CV's first guess.
+        def shown(value):
+            if hasattr(value, "isoformat"):
+                return value.isoformat()
+            return "" if value is None else value
+
+        student_id = student["row"]["student_id"]
+
+        for kind, spec in ENTRY_SPECS.items():
+            saved = query(
+                "SELECT * FROM %s WHERE student_id=%%s AND source='cv' "
+                "ORDER BY %s" % (spec["table"], spec["key"]),
+                (student_id,),
+            )
+            if saved:
+                data[kind] = [{field: shown(row.get(field))
+                               for field in spec["fields"]} for row in saved]
+
+        saved_skills = query(
+            """SELECT ss.skill_id, sk.skill_name
+               FROM student_skill ss JOIN skill sk USING (skill_id)
+               WHERE ss.student_id=%s AND ss.source='cv'
+               ORDER BY sk.skill_name""",
+            (student_id,),
+        )
+        if saved_skills:
+            data["skills"] = [{"skill_id": row["skill_id"],
+                               "name": row["skill_name"],
+                               "checked": True} for row in saved_skills]
+
 
     return render_template(
         "module1/cv_review.html",
@@ -1087,7 +1373,9 @@ def cv_review(student, cv_id):
         data=data,
         error=error,
         taxonomy=skill_taxonomy(),
+        options_known_programme=options.is_programme(data.get("programme") or ""),
         programme_groups=options.programme_groups(),
+        qualification_levels=qualification.LEVELS,
         locations=options.LOCATIONS,
         extraction_engine="spaCy + rules" if spacy_nlp() else "rules only",
         spacy_available=bool(spacy_nlp()),
@@ -1102,50 +1390,62 @@ def cv_review(student, cv_id):
     )
 
 
-def save_review(student, cv, data, cgpa):
-    """Copy the reviewed fields into the structured profile."""
+def save_review(student, cv, data, cgpa, sections=None):
+    """Copy the reviewed fields into the structured profile.
+
+    ``sections`` names the parts that were submitted. Only those are written,
+    so saving one section cannot overwrite another. None means all of them,
+    which is what the whole-form Confirm button sends.
+    """
+    every = {"personal", "skills"} | set(ENTRY_SPECS)
+    sections = every if sections is None else set(sections)
+
     student_id = student["row"]["student_id"]
     user_id = student["row"]["user_id"]
 
     with connection() as conn, conn.cursor() as cur:
-        cur.execute(
-            """
-            UPDATE student
-            SET full_name=%s, matric_no=%s, programme=%s, cgpa=%s, phone=%s,
-                portfolio_url=%s
-            WHERE student_id=%s
-            """,
-            (data["name"], data["matric_no"], data["programme"] or None,
-             cgpa, data["phone"] or None,
-             url_for("module1.portfolio_public", student_id=student_id),
-             student_id),
-        )
-        cur.execute(
-            """
-            INSERT INTO user_profile (user_id, location, phone)
-            VALUES (%s, %s, %s)
-            ON CONFLICT (user_id) DO UPDATE SET
-                location=EXCLUDED.location, phone=EXCLUDED.phone,
-                updated_at=now()
-            """,
-            (user_id, data["location"] or None, data["phone"] or None),
-        )
-
-        # CV-sourced skills are replaced; skills added by hand keep their level.
-        cur.execute("DELETE FROM student_skill "
-                    "WHERE student_id=%s AND source='cv'", (student_id,))
-        for skill in data["skills"]:
+        if "personal" in sections:
             cur.execute(
                 """
-                INSERT INTO student_skill
-                    (student_id, skill_id, proficiency, source, is_confirmed)
-                VALUES (%s, %s, 'inter', 'cv', TRUE)
-                ON CONFLICT (student_id, skill_id) DO NOTHING
+                UPDATE student
+                SET full_name=%s, matric_no=%s, programme=%s, cgpa=%s, phone=%s,
+                    portfolio_url=%s
+                WHERE student_id=%s
                 """,
-                (student_id, skill["skill_id"]),
+                (data["name"], data["matric_no"], data["programme"] or None,
+                 cgpa, data["phone"] or None,
+                 url_for("module1.portfolio_public", student_id=student_id),
+                 student_id),
+            )
+            cur.execute(
+                """
+                INSERT INTO user_profile (user_id, location, phone)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (user_id) DO UPDATE SET
+                    location=EXCLUDED.location, phone=EXCLUDED.phone,
+                    updated_at=now()
+                """,
+                (user_id, data["location"] or None, data["phone"] or None),
             )
 
+        if "skills" in sections:
+            # CV-sourced skills are replaced; skills added by hand keep their level.
+            cur.execute("DELETE FROM student_skill "
+                        "WHERE student_id=%s AND source='cv'", (student_id,))
+            for skill in data["skills"]:
+                cur.execute(
+                    """
+                    INSERT INTO student_skill
+                        (student_id, skill_id, proficiency, source, is_confirmed)
+                    VALUES (%s, %s, 'inter', 'cv', TRUE)
+                    ON CONFLICT (student_id, skill_id) DO NOTHING
+                    """,
+                    (student_id, skill["skill_id"]),
+                )
+
         for kind, spec in ENTRY_SPECS.items():
+            if kind not in sections:
+                continue
             cur.execute("DELETE FROM %s WHERE student_id=%%s AND source='cv'"
                         % spec["table"], (student_id,))
             for row in data[kind]:
@@ -1153,15 +1453,31 @@ def save_review(student, cv, data, cgpa):
                 params = [student_id]
                 for field in columns:
                     if field == "qualification_level":
-                        # The CV states the qualification in words; the level
-                        # is read from that wording and stays unset otherwise.
-                        params.append(qualification.from_text(row.get("qualification")))
+                        # The level chosen on the review page wins; otherwise
+                        # it is read from the qualification wording, and stays
+                        # unset when that says nothing either.
+                        params.append(data.get("profile")
+                                      or qualification.from_text(row.get("qualification")))
                         continue
                     value = (row.get(field) or "").strip()
                     params.append(as_date(value) if field in spec["dates"]
                                   else (value or None))
                 if not params[1 + columns.index(spec["required"])]:
                     continue
+
+                # A CV row that repeats one the student typed is not added a
+                # second time. The manual record stays exactly as written.
+                keys = DUPLICATE_KEYS.get(kind, ())
+                if keys and all(params[1 + columns.index(key)] for key in keys):
+                    where = " AND ".join("%s=%%s" % key for key in keys)
+                    cur.execute(
+                        "SELECT 1 FROM %s WHERE student_id=%%s AND source='manual' "
+                        "AND %s LIMIT 1" % (spec["table"], where),
+                        [student_id] + [params[1 + columns.index(key)] for key in keys],
+                    )
+                    if cur.fetchone():
+                        continue
+
                 cur.execute(
                     "INSERT INTO %s (student_id, %s, source, is_confirmed) "
                     "VALUES (%%s, %s, 'cv', TRUE)"
@@ -1170,16 +1486,15 @@ def save_review(student, cv, data, cgpa):
                     params,
                 )
 
-        cur.execute(
-            "UPDATE cv_extraction SET review_status='confirmed', "
-            "confirmed_at=now() WHERE cv_id=%s",
-            (cv["cv_id"],),
-        )
-        cur.execute(
-            "UPDATE student SET profile_status='pending_confirmation' "
-            "WHERE student_id=%s AND profile_status='incomplete'",
-            (student_id,),
-        )
+        # Only a complete review is marked confirmed; a single section saved
+        # early leaves the CV waiting for the rest.
+        if sections >= every:
+            cur.execute(
+                "UPDATE cv_extraction SET review_status='confirmed', "
+                "confirmed_at=now() WHERE cv_id=%s",
+                (cv["cv_id"],),
+            )
+            mark_profile_changed(cur, student_id)
 
 
 # ===================================================================
@@ -1291,6 +1606,17 @@ def portfolio_public(student_id):
 # ===================================================================
 def normalise(line):
     return re.sub(r"[^a-z0-9 ]", "", line.lower()).strip()
+
+
+def split_segments(line):
+    """The comma/semicolon/pipe separated parts of one CV line.
+
+    A single line often holds a whole record ("Diploma in IT, Manual College,
+    2021 - 2024"). Splitting it lets each part reach its own field instead of
+    putting the qualification into the institution box.
+    """
+    parts = re.split(r"\s*[,;|]\s*|\s+[–—]\s+", line or "")
+    return [part.strip(" -–—") for part in parts if part.strip(" -–—")]
 
 
 def is_heading(line, headings):
@@ -1503,11 +1829,29 @@ def education_entries(blocks):
                  "start_date": None, "end_date": None, "description": ""}
         rest = []
 
-        for line in block:
+        for index, line in enumerate(block):
             dates = parse_dates(line)
             if dates and not entry["start_date"]:
                 entry["start_date"] = dates[0]
                 entry["end_date"] = dates[1] if len(dates) > 1 else None
+
+            # One line can hold the whole record: "Diploma in Information
+            # Technology, Manual College, 2021 - 2024". Split it so the
+            # qualification is not stored as the institution.
+            segments = split_segments(before_date(line))
+            if (dates or index == 0) and len(segments) > 1:
+                for segment in segments:
+                    if not entry["qualification"] and QUALIFICATION_RE.search(segment):
+                        entry["qualification"] = segment[:120]
+                    elif not entry["institution"] and INSTITUTION_RE.search(segment):
+                        entry["institution"] = segment[:120]
+                if entry["institution"] or entry["qualification"]:
+                    rest.extend(
+                        segment for segment in segments
+                        if segment not in (entry["institution"], entry["qualification"])
+                    )
+                    continue
+
             if INSTITUTION_RE.search(line) and not entry["institution"]:
                 entry["institution"] = before_date(line)[:120]
             elif QUALIFICATION_RE.search(line) and not entry["qualification"]:
@@ -1543,10 +1887,19 @@ def experience_entries(blocks):
             dates = parse_dates(date_line)
             entry["start_date"] = dates[0]
             entry["end_date"] = dates[1] if len(dates) > 1 else None
-            entry["organisation"] = before_date(date_line)[:120]
+            before = before_date(date_line)
+            parts = split_segments(before)
+            entry["organisation"] = before[:120]
+            # "Intern, Example Sdn Bhd, 2024 - 2024" has both the title and
+            # the employer on the dated line, so they are kept apart instead
+            # of the same text filling both fields.
+            if len(parts) >= 2:
+                entry["title"] = parts[0][:120]
+                entry["organisation"] = parts[1][:120]
 
-        entry["title"] = (rest[0] if rest else entry["organisation"] or
-                          "Experience")[:120]
+        if not entry["title"]:
+            entry["title"] = (rest[0] if rest else entry["organisation"] or
+                              "Experience")[:120]
 
         # "Intern at Telekom Malaysia" holds both fields on one line.
         split = re.match(r"^(.+?)\s+(?:at|@)\s+(.+)$", entry["title"], re.IGNORECASE)
@@ -1588,6 +1941,12 @@ def project_entries(blocks):
         entry["project_name"] = re.sub(
             r"^\d+[.)]\s*", "", source[0]
         )[:120]
+        # "Final Year Project, Flask and PostgreSQL, 2024": the name is the
+        # first part; the stack is picked up below from the skills found in
+        # the block, so the name is not a whole sentence.
+        name_parts = split_segments(before_date(entry["project_name"]))
+        if len(name_parts) > 1:
+            entry["project_name"] = name_parts[0][:120]
         rest = []
 
         for line in block:
@@ -1639,8 +1998,14 @@ def certification_entries(blocks):
 
 
 def skill_rows():
-    """The skill taxonomy, as the rows the matcher expects."""
-    return query("SELECT skill_id, skill_name FROM skill")
+    """The skill taxonomy, as the rows the matcher expects.
+
+    Served from the same process-wide cache as the profile's taxonomy. The
+    table is reference data that only an administrator changes, and every row
+    read is a network round trip: reading it again for each project while one
+    CV was parsed cost seconds per upload, and it is the same list every time.
+    """
+    return _load_skill_taxonomy()
 
 
 def extract_cv(text):

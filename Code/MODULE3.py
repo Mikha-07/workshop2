@@ -1,855 +1,933 @@
-import json
-import os
-import time
-from collections import defaultdict
-from datetime import date, datetime
-from functools import wraps
-
-from flask import (Blueprint, abort, flash, g, redirect, render_template,
-                   request, send_file, session, url_for)
-from psycopg2.extras import Json
-
-import options
-import qualification
-import skillmatch
-import cvtext
-# The dashboard shows the same profile completion percentage as the Module 1
-# overview page, from the same code, so the two never disagree.
-import MODULE1
-from db import query, connection
+import json
+import os
+import time
+from collections import defaultdict
+from datetime import date, datetime, timedelta, timezone
+from functools import wraps
+
+from flask import (Blueprint, abort, flash, g, redirect, render_template,
+                   request, send_file, session, url_for)
+from psycopg2.extras import Json
+
+import options
+import qualification
+import skillmatch
+import cvtext
+# The dashboard shows the same profile completion percentage as the Module 1
+# overview page, from the same code, so the two never disagree.
+import MODULE1
+from db import connection, lock_active_cv, query
 from uploads import cv_full_path, store_cv
 
-# Import-time skill-taxonomy cache. The skill table is fetched once at import
-# time and reused across every request, so a render no longer opens a pooled
-# connection per page load. The cache is read-only after import and shared by
-# all worker processes. Mirrors matching.py's `_cache_lock`.
-import threading
-_cache_lock = threading.Lock()
+# Every timestamp is stored as UTC; the pages show Malaysia time.
+tz = timezone(timedelta(hours=8), "Asia/Kuala_Lumpur")
+
+# Import-time skill-taxonomy cache. The skill table is fetched once at import
+# time and reused across every request, so a render no longer opens a pooled
+# connection per page load. The cache is read-only after import and shared by
+# all worker processes. Mirrors matching.py's `_cache_lock`.
+import threading
+_cache_lock = threading.Lock()
+
+_SKILL_TAXONOMY = None
+
+
+
+def _ensure_skill_taxonomy():
+    """Fetch the skill table once; cached globally after the first call."""
+    global _SKILL_TAXONOMY
+    if _SKILL_TAXONOMY is not None:
+        return _SKILL_TAXONOMY
+    with _cache_lock:
+        if _SKILL_TAXONOMY is not None:
+            return _SKILL_TAXONOMY
+        _SKILL_TAXONOMY = query("SELECT skill_id, skill_name, category FROM skill "
+                                "ORDER BY category, skill_name")
+    return _SKILL_TAXONOMY
+
+
+
+
+
+bp = Blueprint("module3", __name__, url_prefix="/module3")
+
+PROF_CREDIT = {"basic": 0.60, "inter": 0.85, "adv": 1.00}      # how much a skill counts
+PROF_LABEL = {"basic": "Basic", "inter": "Intermediate", "adv": "Advanced"}
+
+# programmes that count as "related" (half marks) for the programme score
+RELATED_GROUPS = [
+    {"Software Engineering", "Computer Science", "Information Systems", "Database Management"},
+    {"Artificial Intelligence", "Data Science", "Computer Science"},
+    {"Computer Networking", "Cyber Security", "Computer Science"},
+    {"Multimedia / Interactive Media", "Software Engineering"},
+]
+
+EVENT_TITLE = {"applied": "Application submitted", "shortlisted": "Shortlisted by the employer",
+               "interview": "Moved to the interview stage", "offered": "Offer issued",
+               "accepted": "You accepted the offer", "rejected": "Application was not successful",
+               "closed": "Vacancy closed"}
+
+
+# ---------- small helpers ----------
+def num(x, default=0.0):
+    return float(x) if x is not None else default
+
+
+def maybe_num(x):
+    """A stored score, or None when the factor could not be checked."""
+    return None if x is None else float(x)
+
+
+def as_list(value):
+    """JSON columns come back as lists; tolerate text just in case."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return []
+    return list(value) if value else []
+
+
+def future(dt):
+    return dt is not None and dt >= datetime.now(dt.tzinfo)
+
+
+def months_between(a, b):
+    return max(0, (b.year - a.year) * 12 + b.month - a.month)
+
+
+def transaction(work):
+    """Run work(cursor) in one transaction."""
+    with connection() as conn, conn.cursor() as cur:
+        return work(cur)
+
+
+def notify(cur, user_id, application_id, message):
+    cur.execute("INSERT INTO notification (user_id, application_id, message) VALUES (%s,%s,%s)",
+                (user_id, application_id, message))
+
+
+# ===================================================================
+#  LOADING DATA
+# ===================================================================
+def load_student(user_id):
+    s = query("SELECT * FROM student WHERE user_id=%s", (user_id,), one=True)
+    if not s:
+        return None
+    sid = s["student_id"]
+    # The taxonomy is fetched once at import time and reused across all
+    # requests, so this path no longer opens a pooled connection per call.
+    _ensure_skill_taxonomy()
+    # Read the profile straight from the database. A process-wide per-student
+    # cache is deliberately not used: Module 1 edits these rows, so a cache
+    # would serve stale skills to the very pages that match a student against a
+    # vacancy. (The earlier attempt also held a global lock across four network
+    # round trips, which serialised every request, and it raised
+    # UnboundLocalError on every call because the name was never declared
+    # global.)
+    skills = query("SELECT skill_id, proficiency FROM student_skill WHERE student_id=%s AND is_confirmed", (sid,))
+    experience = query("""SELECT title, organisation, start_date, end_date, description FROM student_experience
+                          WHERE student_id=%s AND is_confirmed ORDER BY start_date DESC NULLS LAST""", (sid,))
+    pref = query("SELECT * FROM li_preference WHERE student_id=%s", (sid,), one=True)
+    cvs = query("""SELECT cv_id, file_path, file_type, is_active, uploaded_at FROM student_cv
+                           WHERE student_id=%s ORDER BY is_active DESC, uploaded_at DESC""", (sid,))
+    return {
+        "student_id": sid, "user_id": user_id, "full_name": s["full_name"] or "Student",
+        "matric_no": s["matric_no"], "programme": s["programme"], "cgpa": num(s["cgpa"]),
+        "phone": s["phone"],
+        # num() turns a missing CGPA into 0.0 for the score; the dashboard
+        # shows the real value (or nothing) from this one.
+        "cgpa_value": s["cgpa"],
+        "profile_status": s.get("profile_status"),
+        "skills": {r["skill_id"]: r["proficiency"] or "basic" for r in skills},
+        "experience": experience,
+        "preference": ({"pref_location": pref["pref_location"], "pref_industry": pref["pref_industry"],
+                        "pref_duration_months": pref["pref_duration_months"],
+                        "min_allowance": num(pref["min_allowance"])} if pref else None),
+        "cvs": [{**c, "file_name": os.path.basename(c["file_path"] or "") or "CV"} for c in cvs],
+    }
+
+
+def priority_label(weights):
+    for p in options.PRIORITIES.values():
+        if all(abs(a - b) < 0.005 for a, b in zip(p["weights"], weights)):
+            return p["label"]
+    return "Custom"
+
+
+def load_vacancies(vacancy_ids=None, published_only=False, include_deleted=False,
+                   qualification_level=None):
+    """Vacancies with company, required skills and the employer's match weights.
+
+    ``qualification_level`` ('diploma' or 'degree') filters in SQL, so an
+    ineligible vacancy never reaches the page or the matching engine. A
+    vacancy marked 'both' matches either level.
+    """
+    sql = """SELECT v.vacancy_id, v.title, v.description, v.programme, v.min_cgpa, v.location, v.duration_months,
+                    v.start_date, v.end_date, v.allowance, v.quota, v.status, v.published_at,
+                    v.deleted_at, v.eligible_qualification::text AS eligible_qualification,
+                    c.company_name, c.industry, c.user_id AS company_user
+             FROM vacancy v JOIN company c ON c.company_id = v.company_id WHERE TRUE"""
+    params = []
+    if not include_deleted:
+        sql += " AND v.deleted_at IS NULL"
+    if published_only:
+        sql += " AND v.status='published'"
+    if qualification_level:
+        sql += " AND (v.eligible_qualification::text = 'both' OR v.eligible_qualification::text = %s)"
+        params.append(qualification_level)
+    if vacancy_ids is not None:
+        sql += " AND v.vacancy_id = ANY(%s)"
+        params.append(list(vacancy_ids))
+    rows = query(sql, params)
+    if not rows:
+        return []
+    ids = [r["vacancy_id"] for r in rows]
+    skills = defaultdict(list)
+    for r in query("""SELECT vs.vacancy_id, vs.skill_id, sk.skill_name, vs.is_required, vs.weight
+                      FROM vacancy_skill vs JOIN skill sk ON sk.skill_id = vs.skill_id
+                      WHERE vs.vacancy_id = ANY(%s)""", (ids,)):
+        wt = num(r["weight"], 1.0 if r["is_required"] else 0.5)
+        skills[r["vacancy_id"]].append({"skill_id": r["skill_id"], "name": r["skill_name"],
+                                        "required": bool(r["is_required"]), "weight": wt})
+    configs = {c["vacancy_id"]: c for c in query("SELECT * FROM match_config WHERE vacancy_id = ANY(%s)", (ids,))}
+    out = []
+    for r in rows:
+        c = configs.get(r["vacancy_id"])
+        weights = ((num(c["cgpa_weight"]), num(c["skill_weight"]), num(c["programme_weight"]),
+                    num(c["experience_weight"])) if c else (0.25, 0.25, 0.25, 0.25))
+        out.append({
+            "vacancy_id": r["vacancy_id"], "title": r["title"], "description": r["description"] or "",
+            "programme": r["programme"], "min_cgpa": num(r["min_cgpa"]), "location": r["location"] or "-",
+            "duration_months": r["duration_months"], "start_date": r["start_date"], "end_date": r["end_date"],
+            "allowance": num(r["allowance"]), "quota": r["quota"], "status": r["status"],
+            "eligible_qualification": r["eligible_qualification"],
+            "eligible_label": qualification.label(r["eligible_qualification"]),
+            "published_at": r["published_at"], "company_name": r["company_name"],
+            "industry": r["industry"] or "-", "company_user": r["company_user"],
+            "skills": sorted(skills[r["vacancy_id"]], key=lambda s: (not s["required"], s["name"])),
+            "weights": weights, "priority_label": priority_label(weights),
+        })
+    return out
+
+
+# ===================================================================
+#  MATCHING ENGINE
+# ===================================================================
+def programme_key(programme):
+    """Programme names compare ignoring case and stray spaces (CSV imports)."""
+    return (programme or "").strip().casefold()
+
+
+RELATED_KEYS = [{programme_key(p) for p in group} for group in RELATED_GROUPS]
+
+
+def programme_score(student_programme, vacancy_programme):
+    """Same programme 100, related 50, other 0. None when the vacancy asks for none."""
+    wanted = programme_key(vacancy_programme)
+    if not wanted:
+        return None
+    mine = programme_key(student_programme)
+    if mine == wanted:
+        return 100.0
+    if any(mine in group and wanted in group for group in RELATED_KEYS):
+        return 50.0
+    return 0.0
+
+
+def cgpa_score(cgpa, minimum):
+    """0-100: 70 at the vacancy minimum, rising to 100 at 4.00; below it, under 50.
+
+    A vacancy without a minimum scores the whole 0-4.00 scale, instead of
+    giving everyone the 70 that "met the minimum" would hand out.
+    """
+    c = min(max(num(cgpa), 0.0), 4.0)
+    mn = num(minimum)
+    if mn <= 0:
+        return c / 4.0 * 100
+    if mn >= 4.0:
+        return 100.0 if c >= mn else 50 * c / mn
+    if c >= mn:
+        return 70 + 30 * (c - mn) / (4.0 - mn)
+    return 50 * c / mn
+
+
+def experience_months(entries, today=None):
+    """Confirmed months, counted up to today at the latest.
+
+    A future end date (an internship that is still running, or one not started
+    yet) only earns the months served so far, so nobody is credited early.
+    """
+    today = today or date.today()
+    months = 0
+    for e in entries:
+        if not e["start_date"]:
+            continue
+        end = min(e["end_date"], today) if e["end_date"] else today
+        months += months_between(e["start_date"], end)
+    return months
+
+
+def combine(parts):
+    """Weighted average of (name, weight, score) parts, 0-100.
+
+    A part scored None could not be checked - the vacancy lists no skills, or
+    names no preferred programme - so it is left out and its weight is shared
+    among the parts that do have data. Otherwise an unlisted factor would give
+    every student the same free points. Weights that do not add up to 1.00 are
+    normalised, and a factor weighted 0 or less is ignored.
+    """
+    live = [(name, max(num(weight), 0.0), float(s)) for name, weight, s in parts if s is not None]
+    total_w = sum(weight for _, weight, _ in live)
+    if total_w <= 0:
+        live = [(name, 1.0, float(s)) for name, _, s in parts if s is not None]
+        total_w = float(len(live))
+    if not live:
+        return 0.0, {}
+    return (min(100.0, max(0.0, sum(w * s for _, w, s in live) / total_w)),
+            {name: w / total_w for name, w, _ in live})
+
+
+def compute_match(student, vac):
+    """Score a student against a vacancy (0-100 per part) and combine with the vacancy's weights.
+
+    The total is the weighted average of the parts, so a part that could not be
+    checked (see combine) does not count. ``weights_used`` reports the weight
+    each part actually had in the total.
+    """
+    w_cgpa, w_skill, w_prog, w_exp = vac["weights"]
+
+    # skills: each vacancy skill counts by its weight, and the student's skill counts by proficiency
+    total_w = got = 0.0
+    matched, missing, missing_required, similar = [], [], [], []
+    for s in vac["skills"]:
+        weight = max(num(s["weight"], 1.0 if s["required"] else 0.5), 0.0)
+        total_w += weight
+        level = student["skills"].get(s["skill_id"])
+        if level:
+            got += weight * PROF_CREDIT.get(level, PROF_CREDIT["basic"])
+            matched.append(s["name"])
+            continue
+
+        # Not on the profile: a skill the AI layer finds close to it still counts,
+        # in proportion to the similarity (see skillmatch.py). A close skill earns
+        # that fraction of what knowing the exact skill would have earned.
+        near = skillmatch.best_match(s["skill_id"], student["skills"], PROF_CREDIT)
+        if near:
+            got += weight * near["credit"]
+            similar.append({"wanted": s["name"], "have": near["name"],
+                            "similarity": near["similarity"],
+                            "credit": near["credit"]})
+            continue
+
+        missing.append(s["name"])
+        if s["required"]:
+            missing_required.append(s["name"])
+    # nothing listed means there is nothing to score, so the part carries no weight
+    skill = min(100.0, got / total_w * 100) if total_w else None
+
+    cgpa = cgpa_score(student["cgpa"], vac["min_cgpa"])
+    prog = programme_score(student["programme"], vac["programme"])
+
+    # experience: 6 months or more = 100
+    exp = min(100.0, experience_months(student["experience"]) / 6 * 100)
+
+    total, used = combine([
+        ("cgpa", w_cgpa, cgpa),
+        ("skills", w_skill, skill),
+        ("programme", w_prog, prog),
+        ("experience", w_exp, exp),
+    ])
+
+    return {
+        "total_score": round(total, 1),
+        "skill_score": round(skill, 1) if skill is not None else None,
+        "cgpa_score": round(cgpa, 1),
+        "programme_score": round(prog, 1) if prog is not None else None,
+        "experience_score": round(exp, 1),
+        "matched_skills": matched, "similar_skills": similar,
+        "missing_skills": missing, "missing_required": missing_required,
+        "weights_used": used, "computed_at": datetime.now(),
+    }
+
+
+def match_from_row(m, vacancy=None):
+    """A stored match in the same shape compute_match returns.
+
+    missing_required is not a column, so pass the vacancy to rebuild it from
+    the required skills the stored row lists as missing.
+    """
+    missing = as_list(m["missing_skills"])
+    required = {s["name"] for s in vacancy["skills"] if s["required"]} if vacancy else set()
+    return {"total_score": num(m["total_score"]), "skill_score": maybe_num(m["skill_score"]),
+            "cgpa_score": maybe_num(m["cgpa_score"]), "programme_score": maybe_num(m["programme_score"]),
+            "experience_score": maybe_num(m["experience_score"]), "matched_skills": as_list(m["matched_skills"]),
+            "similar_skills": [], "missing_skills": missing,
+            "missing_required": [n for n in missing if n in required],
+            "computed_at": m["computed_at"]}
+
+
+def pref_fit(vac, pref):
+    """Which of the student's LI preferences this vacancy satisfies."""
+    if not pref:
+        return {}
+    fit = {}
+    if pref["pref_location"]:
+        fit["Location"] = vac["location"] == pref["pref_location"] or vac["location"].startswith("Remote")
+    if pref["pref_industry"]:
+        fit["Industry"] = vac["industry"] == pref["pref_industry"]
+    if pref["pref_duration_months"]:
+        fit["Duration"] = vac["duration_months"] == pref["pref_duration_months"]
+    if pref["min_allowance"]:
+        fit["Allowance"] = vac["allowance"] >= pref["min_allowance"]
+    return fit
+
+
+# ===================================================================
+#  APPLICATIONS
+# ===================================================================
+def accepted_offer(student_id):
+    """The vacancy behind this student's accepted offer, or None.
 
-_SKILL_TAXONOMY = None
-
-
-
-def _ensure_skill_taxonomy():
-    """Fetch the skill table once; cached globally after the first call."""
-    global _SKILL_TAXONOMY
-    if _SKILL_TAXONOMY is not None:
-        return _SKILL_TAXONOMY
-    with _cache_lock:
-        if _SKILL_TAXONOMY is not None:
-            return _SKILL_TAXONOMY
-        _SKILL_TAXONOMY = query("SELECT skill_id, skill_name, category FROM skill "
-                                "ORDER BY category, skill_name")
-    return _SKILL_TAXONOMY
-
-
-
-
-
-bp = Blueprint("module3", __name__, url_prefix="/module3")
-
-PROF_CREDIT = {"basic": 0.60, "inter": 0.85, "adv": 1.00}      # how much a skill counts
-PROF_LABEL = {"basic": "Basic", "inter": "Intermediate", "adv": "Advanced"}
-
-# programmes that count as "related" (half marks) for the programme score
-RELATED_GROUPS = [
-    {"Software Engineering", "Computer Science", "Information Systems", "Database Management"},
-    {"Artificial Intelligence", "Data Science", "Computer Science"},
-    {"Computer Networking", "Cyber Security", "Computer Science"},
-    {"Multimedia / Interactive Media", "Software Engineering"},
-]
-
-EVENT_TITLE = {"applied": "Application submitted", "shortlisted": "Shortlisted by the employer",
-               "interview": "Moved to the interview stage", "offered": "Offer issued",
-               "accepted": "You accepted the offer", "rejected": "Application was not successful",
-               "closed": "Vacancy closed"}
-
-
-# ---------- small helpers ----------
-def num(x, default=0.0):
-    return float(x) if x is not None else default
-
-
-def maybe_num(x):
-    """A stored score, or None when the factor could not be checked."""
-    return None if x is None else float(x)
-
-
-def as_list(value):
-    """JSON columns come back as lists; tolerate text just in case."""
-    if isinstance(value, str):
-        try:
-            value = json.loads(value)
-        except ValueError:
-            return []
-    return list(value) if value else []
-
-
-def future(dt):
-    return dt is not None and dt >= datetime.now(dt.tzinfo)
-
-
-def months_between(a, b):
-    return max(0, (b.year - a.year) * 12 + b.month - a.month)
-
-
-def transaction(work):
-    """Run work(cursor) in one transaction."""
-    with connection() as conn, conn.cursor() as cur:
-        return work(cur)
-
-
-def notify(cur, user_id, application_id, message):
-    cur.execute("INSERT INTO notification (user_id, application_id, message) VALUES (%s,%s,%s)",
-                (user_id, application_id, message))
-
-
-# ===================================================================
-#  LOADING DATA
-# ===================================================================
-def load_student(user_id):
-    s = query("SELECT * FROM student WHERE user_id=%s", (user_id,), one=True)
-    if not s:
-        return None
-    sid = s["student_id"]
-    # The taxonomy is fetched once at import time and reused across all
-    # requests, so this path no longer opens a pooled connection per call.
-    _ensure_skill_taxonomy()
-    # Read the profile straight from the database. A process-wide per-student
-    # cache is deliberately not used: Module 1 edits these rows, so a cache
-    # would serve stale skills to the very pages that match a student against a
-    # vacancy. (The earlier attempt also held a global lock across four network
-    # round trips, which serialised every request, and it raised
-    # UnboundLocalError on every call because the name was never declared
-    # global.)
-    skills = query("SELECT skill_id, proficiency FROM student_skill WHERE student_id=%s AND is_confirmed", (sid,))
-    experience = query("""SELECT title, organisation, start_date, end_date, description FROM student_experience
-                          WHERE student_id=%s AND is_confirmed ORDER BY start_date DESC NULLS LAST""", (sid,))
-    pref = query("SELECT * FROM li_preference WHERE student_id=%s", (sid,), one=True)
-    cvs = query("""SELECT cv_id, file_path, file_type, is_active, uploaded_at FROM student_cv
-                           WHERE student_id=%s ORDER BY is_active DESC, uploaded_at DESC""", (sid,))
-    return {
-        "student_id": sid, "user_id": user_id, "full_name": s["full_name"] or "Student",
-        "matric_no": s["matric_no"], "programme": s["programme"], "cgpa": num(s["cgpa"]),
-        "phone": s["phone"],
-        # num() turns a missing CGPA into 0.0 for the score; the dashboard
-        # shows the real value (or nothing) from this one.
-        "cgpa_value": s["cgpa"],
-        "profile_status": s.get("profile_status"),
-        "skills": {r["skill_id"]: r["proficiency"] or "basic" for r in skills},
-        "experience": experience,
-        "preference": ({"pref_location": pref["pref_location"], "pref_industry": pref["pref_industry"],
-                        "pref_duration_months": pref["pref_duration_months"],
-                        "min_allowance": num(pref["min_allowance"])} if pref else None),
-        "cvs": [{**c, "file_name": os.path.basename(c["file_path"] or "") or "CV"} for c in cvs],
-    }
-
-
-def priority_label(weights):
-    for p in options.PRIORITIES.values():
-        if all(abs(a - b) < 0.005 for a, b in zip(p["weights"], weights)):
-            return p["label"]
-    return "Custom"
-
-
-def load_vacancies(vacancy_ids=None, published_only=False, include_deleted=False,
-                   qualification_level=None):
-    """Vacancies with company, required skills and the employer's match weights.
-
-    ``qualification_level`` ('diploma' or 'degree') filters in SQL, so an
-    ineligible vacancy never reaches the page or the matching engine. A
-    vacancy marked 'both' matches either level.
+    An accepted offer is a confirmed placement. A *pending* offer is not: a
+    student may hold several offers and accept only one, so pending offers do
+    not close the vacancy list.
     """
-    sql = """SELECT v.vacancy_id, v.title, v.description, v.programme, v.min_cgpa, v.location, v.duration_months,
-                    v.start_date, v.end_date, v.allowance, v.quota, v.status, v.published_at,
-                    v.deleted_at, v.eligible_qualification::text AS eligible_qualification,
-                    c.company_name, c.industry, c.user_id AS company_user
-             FROM vacancy v JOIN company c ON c.company_id = v.company_id WHERE TRUE"""
-    params = []
-    if not include_deleted:
-        sql += " AND v.deleted_at IS NULL"
-    if published_only:
-        sql += " AND v.status='published'"
-    if qualification_level:
-        sql += " AND (v.eligible_qualification::text = 'both' OR v.eligible_qualification::text = %s)"
-        params.append(qualification_level)
-    if vacancy_ids is not None:
-        sql += " AND v.vacancy_id = ANY(%s)"
-        params.append(list(vacancy_ids))
-    rows = query(sql, params)
-    if not rows:
-        return []
-    ids = [r["vacancy_id"] for r in rows]
-    skills = defaultdict(list)
-    for r in query("""SELECT vs.vacancy_id, vs.skill_id, sk.skill_name, vs.is_required, vs.weight
-                      FROM vacancy_skill vs JOIN skill sk ON sk.skill_id = vs.skill_id
-                      WHERE vs.vacancy_id = ANY(%s)""", (ids,)):
-        wt = num(r["weight"], 1.0 if r["is_required"] else 0.5)
-        skills[r["vacancy_id"]].append({"skill_id": r["skill_id"], "name": r["skill_name"],
-                                        "required": bool(r["is_required"]), "weight": wt})
-    configs = {c["vacancy_id"]: c for c in query("SELECT * FROM match_config WHERE vacancy_id = ANY(%s)", (ids,))}
-    out = []
-    for r in rows:
-        c = configs.get(r["vacancy_id"])
-        weights = ((num(c["cgpa_weight"]), num(c["skill_weight"]), num(c["programme_weight"]),
-                    num(c["experience_weight"])) if c else (0.25, 0.25, 0.25, 0.25))
-        out.append({
-            "vacancy_id": r["vacancy_id"], "title": r["title"], "description": r["description"] or "",
-            "programme": r["programme"], "min_cgpa": num(r["min_cgpa"]), "location": r["location"] or "-",
-            "duration_months": r["duration_months"], "start_date": r["start_date"], "end_date": r["end_date"],
-            "allowance": num(r["allowance"]), "quota": r["quota"], "status": r["status"],
-            "eligible_qualification": r["eligible_qualification"],
-            "eligible_label": qualification.label(r["eligible_qualification"]),
-            "published_at": r["published_at"], "company_name": r["company_name"],
-            "industry": r["industry"] or "-", "company_user": r["company_user"],
-            "skills": sorted(skills[r["vacancy_id"]], key=lambda s: (not s["required"], s["name"])),
-            "weights": weights, "priority_label": priority_label(weights),
-        })
-    return out
+    return query(
+        """
+        SELECT a.application_id, v.vacancy_id, v.title, c.company_name
+        FROM application a
+        JOIN offer o ON o.application_id = a.application_id
+        JOIN vacancy v ON v.vacancy_id = a.vacancy_id
+        JOIN company c ON c.company_id = v.company_id
+        WHERE a.student_id=%s AND o.offer_status='accepted'
+        ORDER BY o.responded_at DESC NULLS LAST
+        LIMIT 1
+        """,
+        (student_id,), one=True,
+    )
 
 
-# ===================================================================
-#  MATCHING ENGINE
-# ===================================================================
-def programme_key(programme):
-    """Programme names compare ignoring case and stray spaces (CSV imports)."""
-    return (programme or "").strip().casefold()
-
-
-RELATED_KEYS = [{programme_key(p) for p in group} for group in RELATED_GROUPS]
-
-
-def programme_score(student_programme, vacancy_programme):
-    """Same programme 100, related 50, other 0. None when the vacancy asks for none."""
-    wanted = programme_key(vacancy_programme)
-    if not wanted:
-        return None
-    mine = programme_key(student_programme)
-    if mine == wanted:
-        return 100.0
-    if any(mine in group and wanted in group for group in RELATED_KEYS):
-        return 50.0
-    return 0.0
-
-
-def cgpa_score(cgpa, minimum):
-    """0-100: 70 at the vacancy minimum, rising to 100 at 4.00; below it, under 50.
-
-    A vacancy without a minimum scores the whole 0-4.00 scale, instead of
-    giving everyone the 70 that "met the minimum" would hand out.
-    """
-    c = min(max(num(cgpa), 0.0), 4.0)
-    mn = num(minimum)
-    if mn <= 0:
-        return c / 4.0 * 100
-    if mn >= 4.0:
-        return 100.0 if c >= mn else 50 * c / mn
-    if c >= mn:
-        return 70 + 30 * (c - mn) / (4.0 - mn)
-    return 50 * c / mn
-
-
-def experience_months(entries, today=None):
-    """Confirmed months, counted up to today at the latest.
-
-    A future end date (an internship that is still running, or one not started
-    yet) only earns the months served so far, so nobody is credited early.
-    """
-    today = today or date.today()
-    months = 0
-    for e in entries:
-        if not e["start_date"]:
-            continue
-        end = min(e["end_date"], today) if e["end_date"] else today
-        months += months_between(e["start_date"], end)
-    return months
-
-
-def combine(parts):
-    """Weighted average of (name, weight, score) parts, 0-100.
-
-    A part scored None could not be checked - the vacancy lists no skills, or
-    names no preferred programme - so it is left out and its weight is shared
-    among the parts that do have data. Otherwise an unlisted factor would give
-    every student the same free points. Weights that do not add up to 1.00 are
-    normalised, and a factor weighted 0 or less is ignored.
-    """
-    live = [(name, max(num(weight), 0.0), float(s)) for name, weight, s in parts if s is not None]
-    total_w = sum(weight for _, weight, _ in live)
-    if total_w <= 0:
-        live = [(name, 1.0, float(s)) for name, _, s in parts if s is not None]
-        total_w = float(len(live))
-    if not live:
-        return 0.0, {}
-    return (min(100.0, max(0.0, sum(w * s for _, w, s in live) / total_w)),
-            {name: w / total_w for name, w, _ in live})
-
-
-def compute_match(student, vac):
-    """Score a student against a vacancy (0-100 per part) and combine with the vacancy's weights.
-
-    The total is the weighted average of the parts, so a part that could not be
-    checked (see combine) does not count. ``weights_used`` reports the weight
-    each part actually had in the total.
-    """
-    w_cgpa, w_skill, w_prog, w_exp = vac["weights"]
-
-    # skills: each vacancy skill counts by its weight, and the student's skill counts by proficiency
-    total_w = got = 0.0
-    matched, missing, missing_required, similar = [], [], [], []
-    for s in vac["skills"]:
-        weight = max(num(s["weight"], 1.0 if s["required"] else 0.5), 0.0)
-        total_w += weight
-        level = student["skills"].get(s["skill_id"])
-        if level:
-            got += weight * PROF_CREDIT.get(level, PROF_CREDIT["basic"])
-            matched.append(s["name"])
-            continue
-
-        # Not on the profile: a skill the AI layer finds close to it still counts,
-        # in proportion to the similarity (see skillmatch.py). A close skill earns
-        # that fraction of what knowing the exact skill would have earned.
-        near = skillmatch.best_match(s["skill_id"], student["skills"], PROF_CREDIT)
-        if near:
-            got += weight * near["credit"]
-            similar.append({"wanted": s["name"], "have": near["name"],
-                            "similarity": near["similarity"],
-                            "credit": near["credit"]})
-            continue
-
-        missing.append(s["name"])
-        if s["required"]:
-            missing_required.append(s["name"])
-    # nothing listed means there is nothing to score, so the part carries no weight
-    skill = min(100.0, got / total_w * 100) if total_w else None
-
-    cgpa = cgpa_score(student["cgpa"], vac["min_cgpa"])
-    prog = programme_score(student["programme"], vac["programme"])
-
-    # experience: 6 months or more = 100
-    exp = min(100.0, experience_months(student["experience"]) / 6 * 100)
-
-    total, used = combine([
-        ("cgpa", w_cgpa, cgpa),
-        ("skills", w_skill, skill),
-        ("programme", w_prog, prog),
-        ("experience", w_exp, exp),
-    ])
-
-    return {
-        "total_score": round(total, 1),
-        "skill_score": round(skill, 1) if skill is not None else None,
-        "cgpa_score": round(cgpa, 1),
-        "programme_score": round(prog, 1) if prog is not None else None,
-        "experience_score": round(exp, 1),
-        "matched_skills": matched, "similar_skills": similar,
-        "missing_skills": missing, "missing_required": missing_required,
-        "weights_used": used, "computed_at": datetime.now(),
-    }
-
-
-def match_from_row(m, vacancy=None):
-    """A stored match in the same shape compute_match returns.
-
-    missing_required is not a column, so pass the vacancy to rebuild it from
-    the required skills the stored row lists as missing.
-    """
-    missing = as_list(m["missing_skills"])
-    required = {s["name"] for s in vacancy["skills"] if s["required"]} if vacancy else set()
-    return {"total_score": num(m["total_score"]), "skill_score": maybe_num(m["skill_score"]),
-            "cgpa_score": maybe_num(m["cgpa_score"]), "programme_score": maybe_num(m["programme_score"]),
-            "experience_score": maybe_num(m["experience_score"]), "matched_skills": as_list(m["matched_skills"]),
-            "similar_skills": [], "missing_skills": missing,
-            "missing_required": [n for n in missing if n in required],
-            "computed_at": m["computed_at"]}
-
-
-def pref_fit(vac, pref):
-    """Which of the student's LI preferences this vacancy satisfies."""
-    if not pref:
-        return {}
-    fit = {}
-    if pref["pref_location"]:
-        fit["Location"] = vac["location"] == pref["pref_location"] or vac["location"].startswith("Remote")
-    if pref["pref_industry"]:
-        fit["Industry"] = vac["industry"] == pref["pref_industry"]
-    if pref["pref_duration_months"]:
-        fit["Duration"] = vac["duration_months"] == pref["pref_duration_months"]
-    if pref["min_allowance"]:
-        fit["Allowance"] = vac["allowance"] >= pref["min_allowance"]
-    return fit
-
-
-# ===================================================================
-#  APPLICATIONS
-# ===================================================================
-def view_app(a, v, m, interviews, offer, student):
-    """An application plus what the pages need: vacancy, match, tag text and colour, next interview."""
-    # Scored from the profile as it is now, so a skill or CV confirmed after
-    # applying shows up. The stored row only says when it was last saved.
-    match = compute_match(student, v)
-    match["computed_at"] = m["computed_at"] if m else None
-    label = cls = a["status"]
-    if a["status"] == "closed":
-        label, cls = "vacancy closed", "closed"
-    elif a["status"] == "offered" and offer:
-        if offer["offer_status"] == "declined":
-            label, cls = "offer declined", "rejected"
-        elif offer["offer_status"] == "expired":
-            label, cls = "offer expired", "closed"
-    elif v.get("deleted_at") and a["status"] in ("applied", "shortlisted", "interview", "offered"):
-        # An older row whose vacancy was removed before the status was closed.
-        label, cls = "vacancy closed", "closed"
-    upcoming = [i for i in interviews if i["interview_status"] == "scheduled" and future(i["scheduled_at"])]
-    return {**a, "vacancy": v, "match": match, "label": label, "cls": cls, "offer": offer,
-            "interviews": interviews, "next_interview": upcoming[0] if upcoming else None}
-
-
-def load_applications(student, application_id=None):
-    """This student's applications (newest first), each with vacancy, match, interviews and offer."""
-    sql = """SELECT application_id, vacancy_id, cv_id, status, applied_at, updated_at
-             FROM application WHERE student_id=%s"""
-    params = [student["student_id"]]
-    if application_id is not None:
-        sql += " AND application_id=%s"
-        params.append(application_id)
-    rows = query(sql + " ORDER BY applied_at DESC", params)
-    if not rows:
-        return []
-    ids = [r["application_id"] for r in rows]
-    vacs = {v["vacancy_id"]: v for v in load_vacancies({r["vacancy_id"] for r in rows}, include_deleted=True)}
-    matches = {m["application_id"]: m for m in query("SELECT * FROM match_result WHERE application_id = ANY(%s)", (ids,))}
-    interviews = defaultdict(list)
-    for i in query("SELECT * FROM interview WHERE application_id = ANY(%s) ORDER BY scheduled_at", (ids,)):
-        interviews[i["application_id"]].append(i)
-    offers = {o["application_id"]: o for o in query("SELECT * FROM offer WHERE application_id = ANY(%s)", (ids,))}
-    return [view_app(dict(r), vacs[r["vacancy_id"]], matches.get(r["application_id"]),
-                     interviews.get(r["application_id"], []), offers.get(r["application_id"]), student)
-            for r in rows]
-
-
-def group_of(view):
-    if view["cls"] in ("rejected", "closed"):
-        return "closed"
-    if view["status"] in ("offered", "accepted"):
-        return "offers"
-    return "active"
-
-
-def timeline(a):
-    """Status history from application_status_log, plus the student's answer to an offer."""
-    log = query("""SELECT old_status, new_status, changed_by, changed_at FROM application_status_log
-                   WHERE application_id=%s ORDER BY changed_at""", (a["application_id"],))
-    me = g.student["user_id"]
-    events = [{"when": e["changed_at"], "title": EVENT_TITLE.get(e["new_status"], e["new_status"].title()),
-               "by": "You" if e["changed_by"] == me else (a["vacancy"]["company_name"] if e["changed_by"] else "System"),
-               "cls": e["new_status"]} for e in log]
-    if not events:
-        events = [{"when": a["applied_at"], "title": EVENT_TITLE["applied"], "by": "You", "cls": "applied"}]
-    offer = a["offer"]
-    if offer and offer["offer_status"] == "declined" and offer["responded_at"]:
-        events.append({"when": offer["responded_at"], "title": "You declined the offer", "by": "You", "cls": "rejected"})
-    if offer and offer["offer_status"] == "expired" and offer["expiry_date"]:
-        events.append({"when": datetime.combine(offer["expiry_date"], datetime.max.time().replace(microsecond=0)),
-                       "title": "Offer expired without a response", "by": "System", "cls": "closed"})
-    return events
-
-
-def vacancy_row(v, applications):
-    return {"v": v, "match": compute_match(g.student, v), "fit": pref_fit(v, g.student["preference"]),
-            "application": applications.get(v["vacancy_id"])}
-
-
-# ---------- template helpers ----------
+def view_app(a, v, m, interviews, offer, student):
+    """An application plus what the pages need: vacancy, match, tag text and colour, next interview."""
+    # Scored from the profile as it is now, so a skill or CV confirmed after
+    # applying shows up. The stored row only says when it was last saved.
+    match = compute_match(student, v)
+    match["computed_at"] = m["computed_at"] if m else None
+    label = cls = a["status"]
+    if a["status"] == "closed":
+        label, cls = "vacancy closed", "closed"
+    elif a["status"] == "offered" and offer:
+        if offer["offer_status"] == "declined":
+            label, cls = "offer declined", "rejected"
+        elif offer["offer_status"] == "expired":
+            label, cls = "offer expired", "closed"
+    elif v.get("deleted_at") and a["status"] in ("applied", "shortlisted", "interview", "offered"):
+        # An older row whose vacancy was removed before the status was closed.
+        label, cls = "vacancy closed", "closed"
+    upcoming = [i for i in interviews if i["interview_status"] == "scheduled" and future(i["scheduled_at"])]
+    return {**a, "vacancy": v, "match": match, "label": label, "cls": cls, "offer": offer,
+            "interviews": interviews, "next_interview": upcoming[0] if upcoming else None}
+
+
+def load_applications(student, application_id=None):
+    """This student's applications (newest first), each with vacancy, match, interviews and offer."""
+    sql = """SELECT application_id, vacancy_id, cv_id, status, applied_at, updated_at
+             FROM application WHERE student_id=%s"""
+    params = [student["student_id"]]
+    if application_id is not None:
+        sql += " AND application_id=%s"
+        params.append(application_id)
+    rows = query(sql + " ORDER BY applied_at DESC", params)
+    if not rows:
+        return []
+    ids = [r["application_id"] for r in rows]
+    vacs = {v["vacancy_id"]: v for v in load_vacancies({r["vacancy_id"] for r in rows}, include_deleted=True)}
+    matches = {m["application_id"]: m for m in query("SELECT * FROM match_result WHERE application_id = ANY(%s)", (ids,))}
+    interviews = defaultdict(list)
+    for i in query("SELECT * FROM interview WHERE application_id = ANY(%s) ORDER BY scheduled_at", (ids,)):
+        interviews[i["application_id"]].append(i)
+    offers = {o["application_id"]: o for o in query("SELECT * FROM offer WHERE application_id = ANY(%s)", (ids,))}
+    return [view_app(dict(r), vacs[r["vacancy_id"]], matches.get(r["application_id"]),
+                     interviews.get(r["application_id"], []), offers.get(r["application_id"]), student)
+            for r in rows]
+
+
+def group_of(view):
+    if view["cls"] in ("rejected", "closed"):
+        return "closed"
+    if view["status"] in ("offered", "accepted"):
+        return "offers"
+    return "active"
+
+
+def timeline(a):
+    """Status history from application_status_log, plus the student's answer to an offer."""
+    log = query("""SELECT old_status, new_status, changed_by, changed_at FROM application_status_log
+                   WHERE application_id=%s ORDER BY changed_at""", (a["application_id"],))
+    me = g.student["user_id"]
+    events = [{"when": e["changed_at"], "title": EVENT_TITLE.get(e["new_status"], e["new_status"].title()),
+               "by": "You" if e["changed_by"] == me else (a["vacancy"]["company_name"] if e["changed_by"] else "System"),
+               "cls": e["new_status"]} for e in log]
+    if not events:
+        events = [{"when": a["applied_at"], "title": EVENT_TITLE["applied"], "by": "You", "cls": "applied"}]
+    offer = a["offer"]
+    if offer and offer["offer_status"] == "declined" and offer["responded_at"]:
+        events.append({"when": offer["responded_at"], "title": "You declined the offer", "by": "You", "cls": "rejected"})
+    if offer and offer["offer_status"] == "expired" and offer["expiry_date"]:
+        events.append({"when": datetime.combine(offer["expiry_date"], datetime.max.time().replace(microsecond=0)),
+                       "title": "Offer expired without a response", "by": "System", "cls": "closed"})
+    return events
+
+
+def vacancy_row(v, applications):
+    return {"v": v, "match": compute_match(g.student, v), "fit": pref_fit(v, g.student["preference"]),
+            "application": applications.get(v["vacancy_id"])}
+
+
+# ---------- template helpers ----------
 @bp.app_template_filter("fdate")
 def fdate(d):
-    return d.strftime("%d %b %Y") if d else "-"
+    if d is None:
+        return "-"
+    try:
+        return d.astimezone(timezone.utc).astimezone(tz).strftime("%d %b %Y")
+    except Exception:
+        return d.strftime("%d %b %Y")
 
 
 @bp.app_template_filter("fdt")
 def fdt(d):
-    return d.strftime("%d %b %Y, %I:%M %p") if d else "-"
-
-
-@bp.context_processor
-def inject():
-    student = getattr(g, "student", None)
-    return {"student": student, "unread": getattr(g, "unread", 0), "proficiency": PROF_LABEL} if student else {}
-
-
-# A pending offer past its expiry date becomes 'expired'. This used to be a
-# write statement on every page load - the slowest statement on the dashboard,
-# paid by every request whether or not the student even had an offer, and on
-# the same read pool the pages themselves use. It now runs at most once every
-# few minutes, which is all the freshness this needs.
-_OFFER_EXPIRY_AT = {"at": 0.0}
-OFFER_EXPIRY_EVERY = 300
-
-
-def expire_offers():
-    """Mark expired pending offers once every OFFER_EXPIRY_EVERY seconds."""
-    now = time.time()
-    if now - _OFFER_EXPIRY_AT["at"] < OFFER_EXPIRY_EVERY:
-        return
-    _OFFER_EXPIRY_AT["at"] = now
-    query("""UPDATE offer SET offer_status='expired'
-             WHERE offer_status='pending' AND expiry_date < current_date""")
-
-
-def student_only(f):
-    """Signed in (through login.py) and has a student profile."""
-    @wraps(f)
-    def wrapper(*args, **kwargs):
-        if "user_id" not in session:
-            return redirect(url_for("login.login"))
-        g.student = load_student(session["user_id"])
-        if not g.student:
-            return "Your student profile has not been created yet. Please contact the administrator.", 403
-        expire_offers()
-        g.unread = query("SELECT COUNT(*) AS n FROM notification WHERE user_id=%s AND NOT is_read",
-                         (session["user_id"],), one=True)["n"]
-        return f(*args, **kwargs)
-    return wrapper
-
-
-# ===================================================================
-#  ROUTES
-# ===================================================================
-def profile_summary(student):
-    """Everything the dashboard says about the profile, read from the database.
-
-    The completion figure comes from MODULE1.completion, the same function the
-    Module 1 overview uses, so the two pages agree item by item instead of
-    drifting apart.
-    """
-    sid = student["student_id"]
-
-    education = query(
-        """SELECT institution, qualification, qualification_level, field_of_study,
-                  start_date, end_date
-           FROM student_education WHERE student_id=%s
-           ORDER BY (start_date IS NULL), start_date DESC, education_id""",
-        (sid,),
-    )
-
-    skills = query(
-        """SELECT sk.skill_name, sk.category, ss.proficiency, ss.source
-           FROM student_skill ss JOIN skill sk USING (skill_id)
-           WHERE ss.student_id=%s AND ss.is_confirmed
-           ORDER BY sk.category, sk.skill_name""",
-        (sid,),
-    )
-
-    cvs = query(
-        """SELECT c.cv_id, c.file_path, c.file_type, c.parse_status, c.is_active,
-                  c.uploaded_at, e.review_status
-           FROM student_cv c
-           LEFT JOIN LATERAL (
-               SELECT review_status FROM cv_extraction x
-               WHERE x.cv_id = c.cv_id
-               ORDER BY extraction_id DESC LIMIT 1
-           ) e ON TRUE
-           WHERE c.student_id=%s
-           ORDER BY c.is_active DESC, c.uploaded_at DESC""",
-        (sid,),
-    )
-
-    counts = query(
-        """SELECT (SELECT count(*) FROM student_project WHERE student_id=%s) AS projects,
-                  (SELECT count(*) FROM student_certification WHERE student_id=%s)
-                      AS certifications""",
-        (sid, sid), one=True,
-    )
-
-    completion = MODULE1.completion({
-        "row": {**student, "cgpa": student["cgpa_value"]},
-        "preference": student["preference"],
-        "skills": student["skills"],
-        "education": education,
-        "experience": student["experience"],
-        "projects": [True] * counts["projects"],
-    })
-
-    categories = defaultdict(int)
-    for row in skills:
-        categories[options.SKILL_CATEGORIES.get(row["category"], row["category"])] += 1
-
-    return {
-        "completion": completion,
-        "education": education,
-        "skills": skills,
-        "skill_categories": sorted(categories.items()),
-        "cvs": cvs,
-        "latest_cv": (cvs or [None])[0],
-        "projects": counts["projects"],
-        "certifications": counts["certifications"],
-    }
-
-
-@bp.route("/")
-@student_only
-def dashboard():
-    views = load_applications(g.student)
-    applied = {a["vacancy_id"]: a for a in views}
-    qual = qualification.of_student(g.student["student_id"], g.student["programme"])
-    # Only vacancies this student may apply to reach the recommendations.
-    recs = sorted((vacancy_row(v, applied)
-                   for v in load_vacancies(published_only=True,
-                                           qualification_level=qual["level"])
-                   if v["vacancy_id"] not in applied),
-                  key=lambda r: r["match"]["total_score"], reverse=True)[:3]
-    interviews = sorted(({"a": a, "i": a["next_interview"]} for a in views if a["next_interview"]),
-                        key=lambda x: x["i"]["scheduled_at"])
-    pending_offers = [a for a in views if a["offer"] and a["offer"]["offer_status"] == "pending"]
-    stats = {
-        "total": len(views),
-        "review": sum(1 for a in views if a["status"] in ("applied", "shortlisted")),
-        "interviews": len(interviews),
-        "offers": len(pending_offers),
-        "avg": round(sum(a["match"]["total_score"] for a in views) / len(views)) if views else 0,
-    }
-    notes = query("""SELECT notification_id, application_id, message, is_read, sent_at FROM notification
-                     WHERE user_id=%s ORDER BY sent_at DESC LIMIT 4""", (session["user_id"],))
-    return render_template("module3/dashboard.html", views=views[:5], recs=recs, interviews=interviews,
-                           pending_offers=pending_offers, stats=stats, notes=notes,
-                           qual=qual, qual_levels=qualification.LEVELS,
-                           profile=profile_summary(g.student))
-
-
-# ---------- vacancies and matching ----------
-@bp.route("/vacancies")
-@student_only
-def vacancies():
-    q = request.args.get("q", "").strip().lower()
-    loc = request.args.get("location", "")
-    sort = request.args.get("sort", "match")
-    applied = {a["vacancy_id"]: a for a in load_applications(g.student)}
-    qual = qualification.of_student(g.student["student_id"], g.student["programme"])
-    # The filter is in the query, not hidden with JavaScript, so a vacancy a
-    # student cannot apply to is never sent to the page at all.
-    all_rows = [vacancy_row(v, applied)
-                for v in load_vacancies(published_only=True,
-                                        qualification_level=qual["level"])]
-    rows = all_rows
-    if q:
-        rows = [r for r in rows if q in r["v"]["title"].lower() or q in r["v"]["company_name"].lower()]
-    if loc:
-        rows = [r for r in rows if r["v"]["location"] == loc]
-    keys = {"match": lambda r: -r["match"]["total_score"], "allowance": lambda r: -r["v"]["allowance"],
-            "newest": lambda r: -(r["v"]["published_at"].timestamp() if r["v"]["published_at"] else 0)}
-    rows = sorted(rows, key=keys.get(sort, keys["match"]))
-    locations = sorted({r["v"]["location"] for r in all_rows})
+    if d is None:
+        return "-"
+    try:
+        return d.astimezone(timezone.utc).astimezone(tz).strftime("%d %b %Y, %I:%M %p")
+    except Exception:
+        return d.strftime("%d %b %Y, %I:%M %p")
+
+
+@bp.context_processor
+def inject():
+    student = getattr(g, "student", None)
+    return {"student": student, "unread": getattr(g, "unread", 0), "proficiency": PROF_LABEL} if student else {}
+
+
+# A pending offer past its expiry date becomes 'expired'. This used to be a
+# write statement on every page load - the slowest statement on the dashboard,
+# paid by every request whether or not the student even had an offer, and on
+# the same read pool the pages themselves use. It now runs at most once every
+# few minutes, which is all the freshness this needs.
+_OFFER_EXPIRY_AT = {"at": 0.0}
+OFFER_EXPIRY_EVERY = 300
+
+
+def expire_offers():
+    """Mark expired pending offers once every OFFER_EXPIRY_EVERY seconds."""
+    now = time.time()
+    if now - _OFFER_EXPIRY_AT["at"] < OFFER_EXPIRY_EVERY:
+        return
+    _OFFER_EXPIRY_AT["at"] = now
+    query("""UPDATE offer SET offer_status='expired'
+             WHERE offer_status='pending' AND expiry_date < current_date""")
+
+
+def student_only(f):
+    """Signed in (through login.py) and has a student profile."""
+    @wraps(f)
+    def wrapper(*args, **kwargs):
+        if "user_id" not in session:
+            return redirect(url_for("login.login"))
+        g.student = load_student(session["user_id"])
+        if not g.student:
+            return "Your student profile has not been created yet. Please contact the administrator.", 403
+        expire_offers()
+        g.unread = query("SELECT COUNT(*) AS n FROM notification WHERE user_id=%s AND NOT is_read",
+                         (session["user_id"],), one=True)["n"]
+        return f(*args, **kwargs)
+    return wrapper
+
+
+# ===================================================================
+#  ROUTES
+# ===================================================================
+def profile_summary(student):
+    """Everything the dashboard says about the profile, read from the database.
+
+    The completion figure comes from MODULE1.completion, the same function the
+    Module 1 overview uses, so the two pages agree item by item instead of
+    drifting apart.
+    """
+    sid = student["student_id"]
+
+    education = query(
+        """SELECT institution, qualification, qualification_level, field_of_study,
+                  start_date, end_date
+           FROM student_education WHERE student_id=%s
+           ORDER BY (start_date IS NULL), start_date DESC, education_id""",
+        (sid,),
+    )
+
+    skills = query(
+        """SELECT sk.skill_name, sk.category, ss.proficiency, ss.source
+           FROM student_skill ss JOIN skill sk USING (skill_id)
+           WHERE ss.student_id=%s AND ss.is_confirmed
+           ORDER BY sk.category, sk.skill_name""",
+        (sid,),
+    )
+
+    cvs = query(
+        """SELECT c.cv_id, c.file_path, c.file_type, c.parse_status, c.is_active,
+                  c.uploaded_at, e.review_status
+           FROM student_cv c
+           LEFT JOIN LATERAL (
+               SELECT review_status FROM cv_extraction x
+               WHERE x.cv_id = c.cv_id
+               ORDER BY extraction_id DESC LIMIT 1
+           ) e ON TRUE
+           WHERE c.student_id=%s
+           ORDER BY c.is_active DESC, c.uploaded_at DESC""",
+        (sid,),
+    )
+
+    counts = query(
+        """SELECT (SELECT count(*) FROM student_project WHERE student_id=%s) AS projects,
+                  (SELECT count(*) FROM student_certification WHERE student_id=%s)
+                      AS certifications""",
+        (sid, sid), one=True,
+    )
+
+    completion = MODULE1.completion({
+        "row": {**student, "cgpa": student["cgpa_value"]},
+        "preference": student["preference"],
+        "skills": student["skills"],
+        "education": education,
+        "experience": student["experience"],
+        "projects": [True] * counts["projects"],
+    })
+
+    categories = defaultdict(int)
+    for row in skills:
+        categories[options.SKILL_CATEGORIES.get(row["category"], row["category"])] += 1
+
+    return {
+        "completion": completion,
+        "education": education,
+        "skills": skills,
+        "skill_categories": sorted(categories.items()),
+        "cvs": cvs,
+        "latest_cv": (cvs or [None])[0],
+        "projects": counts["projects"],
+        "certifications": counts["certifications"],
+    }
+
+
+@bp.route("/")
+@student_only
+def dashboard():
+    views = load_applications(g.student)
+    applied = {a["vacancy_id"]: a for a in views}
+    qual = qualification.of_student(g.student["student_id"], g.student["programme"])
+    # Only vacancies this student may apply to reach the recommendations.
+    recs = sorted((vacancy_row(v, applied)
+                   for v in load_vacancies(published_only=True,
+                                           qualification_level=qual["level"])
+                   if v["vacancy_id"] not in applied),
+                  key=lambda r: r["match"]["total_score"], reverse=True)[:3]
+    interviews = sorted(({"a": a, "i": a["next_interview"]} for a in views if a["next_interview"]),
+                        key=lambda x: x["i"]["scheduled_at"])
+    pending_offers = [a for a in views if a["offer"] and a["offer"]["offer_status"] == "pending"]
+    stats = {
+        "total": len(views),
+        "review": sum(1 for a in views if a["status"] in ("applied", "shortlisted")),
+        "interviews": len(interviews),
+        "offers": len(pending_offers),
+        "avg": round(sum(a["match"]["total_score"] for a in views) / len(views)) if views else 0,
+    }
+    notes = query("""SELECT notification_id, application_id, message, is_read, sent_at FROM notification
+                     WHERE user_id=%s ORDER BY sent_at DESC LIMIT 4""", (session["user_id"],))
+    return render_template("module3/dashboard.html", views=views[:5], recs=recs, interviews=interviews,
+                           pending_offers=pending_offers, stats=stats, notes=notes,
+                           qual=qual, qual_levels=qualification.LEVELS,
+                           profile=profile_summary(g.student))
+
+
+# ---------- vacancies and matching ----------
+@bp.route("/vacancies")
+@student_only
+def vacancies():
+    q = request.args.get("q", "").strip().lower()
+    loc = request.args.get("location", "")
+    sort = request.args.get("sort", "match")
+    applied = {a["vacancy_id"]: a for a in load_applications(g.student)}
+    qual = qualification.of_student(g.student["student_id"], g.student["programme"])
+    # The filter is in the query, not hidden with JavaScript, so a vacancy a
+    # student cannot apply to is never sent to the page at all.
+    all_rows = [vacancy_row(v, applied)
+                for v in load_vacancies(published_only=True,
+                                        qualification_level=qual["level"])]
+    rows = all_rows
+    if q:
+        rows = [r for r in rows if q in r["v"]["title"].lower() or q in r["v"]["company_name"].lower()]
+    if loc:
+        rows = [r for r in rows if r["v"]["location"] == loc]
+    keys = {"match": lambda r: -r["match"]["total_score"], "allowance": lambda r: -r["v"]["allowance"],
+            "newest": lambda r: -(r["v"]["published_at"].timestamp() if r["v"]["published_at"] else 0)}
+    rows = sorted(rows, key=keys.get(sort, keys["match"]))
+    locations = sorted({r["v"]["location"] for r in all_rows})
     return render_template("module3/vacancies.html", rows=rows, q=request.args.get("q", ""),
-                           loc=loc, sort=sort, locations=locations, qual=qual)
-
-
-@bp.route("/vacancies/<int:vacancy_id>")
-@student_only
-def vacancy(vacancy_id):
-    found = load_vacancies([vacancy_id], include_deleted=True)
-    applied = {a["vacancy_id"]: a for a in load_applications(g.student)}
-    if not found or (found[0]["status"] != "published" and found[0].get("deleted_at") is None and vacancy_id not in applied) or found[0].get("deleted_at"):
-        abort(404)
-    v = found[0]
-    row = vacancy_row(v, applied)
-    reqs = [{"name": s["name"], "required": s["required"], "level": g.student["skills"].get(s["skill_id"])}
-            for s in v["skills"]]
-    qual = qualification.of_student(g.student["student_id"], g.student["programme"])
-    allowed = qualification.eligible(v["eligible_qualification"], qual["level"])
+                           loc=loc, sort=sort, locations=locations, qual=qual,
+                           placed=accepted_offer(g.student["student_id"]))
+
+
+@bp.route("/vacancies/<int:vacancy_id>")
+@student_only
+def vacancy(vacancy_id):
+    found = load_vacancies([vacancy_id], include_deleted=True)
+    applied = {a["vacancy_id"]: a for a in load_applications(g.student)}
+    if not found or (found[0]["status"] != "published" and found[0].get("deleted_at") is None and vacancy_id not in applied) or found[0].get("deleted_at"):
+        abort(404)
+    v = found[0]
+    row = vacancy_row(v, applied)
+    reqs = [{"name": s["name"], "required": s["required"], "level": g.student["skills"].get(s["skill_id"])}
+            for s in v["skills"]]
+    qual = qualification.of_student(g.student["student_id"], g.student["programme"])
+    allowed = qualification.eligible(v["eligible_qualification"], qual["level"])
     return render_template("module3/vacancy.html", row=row, v=v, reqs=reqs, cvs=g.student["cvs"],
                            qual=qual, allowed=allowed,
+                           placed=accepted_offer(g.student["student_id"]),
                            ineligible=qualification.ineligible_message(
-                               v["eligible_qualification"], qual["label"]))
-
-
-# ---------- CVs ----------
-@bp.route("/cvs", methods=["POST"])
-@student_only
-def upload_cv():
-    """Store a CV a student uploads, and make it the active one."""
-    path, error = store_cv(g.student["student_id"], request.files.get("cv"))
-
-    if error:
-        flash(error, "error")
-    else:
-        query("UPDATE student_cv SET is_active=FALSE WHERE student_id=%s",
-              (g.student["student_id"],))
-        saved = query(
-            """
-            INSERT INTO student_cv (student_id, file_path, file_type, parse_status,
-                                    is_active, uploaded_at)
-            VALUES (%s, %s, %s, 'pending', TRUE, now())
-            RETURNING cv_id
-            """,
-            (g.student["student_id"], path,
-             "DOCX" if path.endswith(".docx") else "PDF"),
-            one=True,
-        )
-        # Read the CV now, so the employer's evidence panel can quote it.
-        cvtext.parse_and_store(saved["cv_id"], cv_full_path(path))
-        flash("CV uploaded. You can now use it on your applications.", "success")
-
-    back = request.form.get("next") or ""
-
-    # Only a path on this site, never a full address someone typed into the form.
-    if not back.startswith("/") or back.startswith("//"):
-        back = url_for("module3.dashboard")
-
-    return redirect(back)
-
-
-@bp.route("/cvs/<int:cv_id>")
-@student_only
-def cv_file(cv_id):
-    """Open one of the signed-in student's own CVs."""
-    row = next((c for c in g.student["cvs"] if c["cv_id"] == cv_id), None)
-    full = cv_full_path(row["file_path"]) if row else None
-
-    if not full:
-        flash("That CV file is no longer stored on the server.", "error")
-        return redirect(url_for("module3.dashboard"))
-
-    return send_file(full, download_name=row["file_name"])
-
-
-@bp.route("/vacancies/<int:vacancy_id>/apply", methods=["POST"])
-@student_only
-def apply(vacancy_id):
-    found = load_vacancies([vacancy_id])
-    if not found:
-        abort(404)
-    v = found[0]
-    back = redirect(url_for("module3.vacancy", vacancy_id=vacancy_id))
-    if v["status"] != "published":
-        flash("This vacancy is closed and no longer accepts applications.", "error")
-        return back
+                               v["eligible_qualification"], qual["label"]))
+
+
+# ---------- CVs ----------
+@bp.route("/cvs", methods=["POST"])
+@student_only
+def upload_cv():
+    """Store a CV a student uploads, and make it the active one."""
+    path, error = store_cv(g.student["student_id"], request.files.get("cv"))
+
+    if error:
+        flash(error, "error")
+    else:
+        # Clearing the old flag and inserting the new row is one transaction,
+        # under the same per-student lock the Module 1 upload takes, so two
+        # simultaneous uploads cannot both leave a CV marked active.
+        with connection() as conn, conn.cursor() as cur:
+            lock_active_cv(cur, g.student["student_id"])
+            cur.execute("UPDATE student_cv SET is_active=FALSE WHERE student_id=%s",
+                        (g.student["student_id"],))
+            cur.execute(
+                """
+                INSERT INTO student_cv (student_id, file_path, file_type,
+                                        parse_status, is_active, uploaded_at)
+                VALUES (%s, %s, %s, 'pending', TRUE, now())
+                RETURNING cv_id
+                """,
+                (g.student["student_id"], path,
+                 "DOCX" if path.endswith(".docx") else "PDF"),
+            )
+            saved = cur.fetchone()
+        # Read the CV now, so the employer's evidence panel can quote it.
+        cvtext.parse_and_store(saved["cv_id"], cv_full_path(path))
+        flash("CV uploaded. You can now use it on your applications.", "success")
+
+    back = request.form.get("next") or ""
+
+    # Only a path on this site, never a full address someone typed into the form.
+    if not back.startswith("/") or back.startswith("//"):
+        back = url_for("module3.dashboard")
+
+    return redirect(back)
+
+
+@bp.route("/cvs/<int:cv_id>")
+@student_only
+def cv_file(cv_id):
+    """Open one of the signed-in student's own CVs."""
+    row = next((c for c in g.student["cvs"] if c["cv_id"] == cv_id), None)
+    full = cv_full_path(row["file_path"]) if row else None
+
+    if not full:
+        flash("That CV file is no longer stored on the server.", "error")
+        return redirect(url_for("module3.dashboard"))
+
+    return send_file(full, download_name=row["file_name"])
+
+
+@bp.route("/vacancies/<int:vacancy_id>/apply", methods=["POST"])
+@student_only
+def apply(vacancy_id):
+    found = load_vacancies([vacancy_id])
+    if not found:
+        abort(404)
+    v = found[0]
+    back = redirect(url_for("module3.vacancy", vacancy_id=vacancy_id))
+    if v["status"] != "published":
+        flash("This vacancy is closed and no longer accepts applications.", "error")
+        return back
     existing = query("SELECT application_id FROM application WHERE student_id=%s AND vacancy_id=%s",
                      (g.student["student_id"], vacancy_id), one=True)
     if existing:
         flash("You have already applied for this vacancy.", "notice")
         return redirect(url_for("module3.application", application_id=existing["application_id"]))
 
-    # The qualification check is repeated here, on the server, because the
-    # vacancy URL can be typed by hand and the form is not a guarantee. An
-    # ineligible application is never inserted.
-    qual = qualification.of_student(g.student["student_id"], g.student["programme"])
-
-    if not qualification.eligible(v["eligible_qualification"], qual["level"]):
-        flash(qualification.ineligible_message(v["eligible_qualification"], qual["label"]), "error")
-        return back
-    cv_id = request.form.get("cv_id", type=int)
-    if cv_id not in {c["cv_id"] for c in g.student["cvs"]}:
-        flash("Please choose one of your CVs." if g.student["cvs"] else
-              "Upload a CV to your profile before applying.", "error")
-        return back
-
-    match = compute_match(g.student, v)
-
-    def save(cur):
-        cur.execute("""INSERT INTO application (student_id, vacancy_id, cv_id, status, applied_at, updated_at)
-                       VALUES (%s,%s,%s,'applied', now(), now()) RETURNING application_id""",
-                    (g.student["student_id"], vacancy_id, cv_id))
-        aid = cur.fetchone()["application_id"]
-        cur.execute("""INSERT INTO match_result (application_id, total_score, skill_score, cgpa_score,
-                           programme_score, experience_score, matched_skills, missing_skills, computed_at)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s, now())""",
-                    (aid, match["total_score"], match["skill_score"], match["cgpa_score"],
-                     match["programme_score"], match["experience_score"],
-                     Json(match["matched_skills"]), Json(match["missing_skills"])))
-        cur.execute("""INSERT INTO application_status_log (application_id, old_status, new_status, changed_by)
-                       VALUES (%s, NULL, 'applied', %s)""", (aid, session["user_id"]))
-        notify(cur, session["user_id"], aid,
-               'Your application for "%s" was submitted. Match score: %.0f%%.' % (v["title"], match["total_score"]))
-        return aid
-
-    try:
-        aid = transaction(save)
-    except Exception as e:
-        flash("Could not submit the application: " + str(e).splitlines()[0], "error")
-        return back
-    flash("Application submitted. Your match score is %.0f%%." % match["total_score"], "success")
-    return redirect(url_for("module3.application", application_id=aid))
-
-
-# ---------- applications ----------
-@bp.route("/applications")
-@student_only
-def applications():
-    group = request.args.get("group", "all")
-    views = load_applications(g.student)
-    counts = {"all": len(views)}
-    for k in ("active", "offers", "closed"):
-        counts[k] = sum(1 for a in views if group_of(a) == k)
-    if group in counts and group != "all":
-        views = [a for a in views if group_of(a) == group]
-    return render_template("module3/applications.html", views=views, group=group, counts=counts)
-
-
-def own_application(application_id):
-    found = load_applications(g.student, application_id)
-    return found[0] if found else abort(404)
-
-
-@bp.route("/applications/<int:application_id>")
-@student_only
-def application(application_id):
-    a = own_application(application_id)
-    cv = next((c for c in g.student["cvs"] if c["cv_id"] == a["cv_id"]), None)
-    return render_template("module3/application.html", a=a, v=a["vacancy"], cv=cv,
-                           events=sorted(timeline(a), key=lambda e: e["when"]), interviews=a["interviews"])
-
-
-@bp.route("/applications/<int:application_id>/offer", methods=["POST"])
-@student_only
-def respond_offer(application_id):
-    a = own_application(application_id)
-    offer, v = a["offer"], a["vacancy"]
-    choice = request.form.get("response")
-    if a["status"] != "offered" or not offer or offer["offer_status"] != "pending" or choice not in ("accept", "decline"):
-        abort(400)
-    if offer["expiry_date"] and offer["expiry_date"] < date.today():
-        flash("This offer has expired.", "error")
-        return redirect(url_for("module3.application", application_id=application_id))
-    accept = choice == "accept"
-    who = g.student["full_name"]
-
-    def save(cur):
-        cur.execute("""UPDATE offer SET offer_status=%s, responded_at=now()
-                       WHERE application_id=%s AND offer_status='pending'""",
-                    ("accepted" if accept else "declined", application_id))
-        if cur.rowcount != 1:                       # answered already (e.g. double click)
-            raise ValueError("This offer has already been answered.")
-        if accept:
-            cur.execute("UPDATE application SET status='accepted', updated_at=now() WHERE application_id=%s",
-                        (application_id,))
-            cur.execute("""INSERT INTO application_status_log (application_id, old_status, new_status, changed_by)
-                           VALUES (%s,'offered','accepted',%s)""", (application_id, session["user_id"]))
-        notify(cur, session["user_id"], application_id,
-               'You %s the offer for "%s".' % ("accepted" if accept else "declined", v["title"]))
-        if v["company_user"]:
-            notify(cur, v["company_user"], application_id,
-                   '%s %s your offer for "%s".' % (who, "accepted" if accept else "declined", v["title"]))
-
-    try:
-        transaction(save)
-    except ValueError as e:
-        flash(str(e), "error")
-    else:
-        flash("Offer accepted. Congratulations!" if accept else "Offer declined.", "success" if accept else "notice")
-    return redirect(url_for("module3.application", application_id=application_id))
-
-
-# ---------- notifications ----------
-@bp.route("/notifications")
-@student_only
-def notifications():
-    notes = query("""SELECT notification_id, application_id, message, is_read, sent_at FROM notification
-                     WHERE user_id=%s ORDER BY sent_at DESC LIMIT 100""", (session["user_id"],))
-    return render_template("module3/notifications.html", notes=notes)
-
-
-@bp.route("/notifications/read", methods=["POST"])
-@student_only
-def read_notifications():
-    query("UPDATE notification SET is_read=TRUE WHERE user_id=%s AND NOT is_read", (session["user_id"],))
-    return redirect(url_for("module3.notifications"))
+    # A confirmed placement is the end of the search: no new application may
+    # be started behind it. The check is here as well as on the pages because
+    # the route can be called directly.
+    placed = accepted_offer(g.student["student_id"])
+    if placed:
+        flash('You have already accepted the offer for "%s", so new applications '
+              'are closed. Decline that placement first if you want to apply '
+              'again.' % placed["title"], "error")
+        return redirect(url_for("module3.applications"))
+
+    # The qualification check is repeated here, on the server, because the
+    # vacancy URL can be typed by hand and the form is not a guarantee. An
+    # ineligible application is never inserted.
+    qual = qualification.of_student(g.student["student_id"], g.student["programme"])
+
+    if not qualification.eligible(v["eligible_qualification"], qual["level"]):
+        flash(qualification.ineligible_message(v["eligible_qualification"], qual["label"]), "error")
+        return back
+    cv_id = request.form.get("cv_id", type=int)
+    if cv_id not in {c["cv_id"] for c in g.student["cvs"]}:
+        flash("Please choose one of your CVs." if g.student["cvs"] else
+              "Upload a CV to your profile before applying.", "error")
+        return back
+
+    match = compute_match(g.student, v)
+
+    def save(cur):
+        cur.execute("""INSERT INTO application (student_id, vacancy_id, cv_id, status, applied_at, updated_at)
+                       VALUES (%s,%s,%s,'applied', now(), now()) RETURNING application_id""",
+                    (g.student["student_id"], vacancy_id, cv_id))
+        aid = cur.fetchone()["application_id"]
+        cur.execute("""INSERT INTO match_result (application_id, total_score, skill_score, cgpa_score,
+                           programme_score, experience_score, matched_skills, missing_skills, computed_at)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s, now())""",
+                    (aid, match["total_score"], match["skill_score"], match["cgpa_score"],
+                     match["programme_score"], match["experience_score"],
+                     Json(match["matched_skills"]), Json(match["missing_skills"])))
+        cur.execute("""INSERT INTO application_status_log (application_id, old_status, new_status, changed_by)
+                       VALUES (%s, NULL, 'applied', %s)""", (aid, session["user_id"]))
+        notify(cur, session["user_id"], aid,
+               'Your application for "%s" was submitted. Match score: %.0f%%.' % (v["title"], match["total_score"]))
+        return aid
+
+    try:
+        aid = transaction(save)
+    except Exception as e:
+        flash("Could not submit the application: " + str(e).splitlines()[0], "error")
+        return back
+    flash("Application submitted. Your match score is %.0f%%." % match["total_score"], "success")
+    return redirect(url_for("module3.application", application_id=aid))
+
+
+# ---------- applications ----------
+@bp.route("/applications")
+@student_only
+def applications():
+    group = request.args.get("group", "all")
+    views = load_applications(g.student)
+    counts = {"all": len(views)}
+    for k in ("active", "offers", "closed"):
+        counts[k] = sum(1 for a in views if group_of(a) == k)
+    if group in counts and group != "all":
+        views = [a for a in views if group_of(a) == group]
+    return render_template("module3/applications.html", views=views, group=group, counts=counts)
+
+
+def own_application(application_id):
+    found = load_applications(g.student, application_id)
+    return found[0] if found else abort(404)
+
+
+@bp.route("/applications/<int:application_id>")
+@student_only
+def application(application_id):
+    a = own_application(application_id)
+    cv = next((c for c in g.student["cvs"] if c["cv_id"] == a["cv_id"]), None)
+    return render_template("module3/application.html", a=a, v=a["vacancy"], cv=cv,
+                           events=sorted(timeline(a), key=lambda e: e["when"]), interviews=a["interviews"])
+
+
+@bp.route("/applications/<int:application_id>/offer", methods=["POST"])
+@student_only
+def respond_offer(application_id):
+    a = own_application(application_id)
+    offer, v = a["offer"], a["vacancy"]
+    choice = request.form.get("response")
+    if a["status"] != "offered" or not offer or offer["offer_status"] != "pending" or choice not in ("accept", "decline"):
+        message = "This offer has already been answered."
+        if not offer:
+            message = "There is no offer for this application."
+        elif offer["offer_status"] == "expired":
+            message = "This offer has expired."
+        elif choice not in ("accept", "decline"):
+            message = "Choose accept or decline."
+        flash(message, "error")
+        return redirect(url_for("module3.application", application_id=application_id))
+    if offer["expiry_date"] and offer["expiry_date"] < date.today():
+        flash("This offer has expired.", "error")
+        return redirect(url_for("module3.application", application_id=application_id))
+    accept = choice == "accept"
+    if accept:
+        # One accepted placement per student: accepting a second offer
+        # would leave the student placed twice. The earlier placement
+        # has to be declined first, so every record stays truthful.
+        placed = query(
+            """SELECT v.title FROM application a2
+                      JOIN offer o2 ON o2.application_id = a2.application_id
+                      JOIN vacancy v ON v.vacancy_id = a2.vacancy_id
+                      WHERE a2.student_id=%s AND a2.application_id<>%s
+                        AND o2.offer_status='accepted' LIMIT 1""",
+            (g.student["student_id"], application_id), one=True,
+        )
+        if placed:
+            flash('You have already accepted the offer for "%s". Decline '
+                  'that placement before accepting another.' % placed["title"],
+                  "error")
+            return redirect(url_for("module3.application",
+                                    application_id=application_id))
+    who = g.student["full_name"]
+
+    def save(cur):
+        cur.execute("""UPDATE offer SET offer_status=%s, responded_at=now()
+                       WHERE application_id=%s AND offer_status='pending'""",
+                    ("accepted" if accept else "declined", application_id))
+        if cur.rowcount != 1:                       # answered already (e.g. double click)
+            raise ValueError("This offer has already been answered.")
+        if accept:
+            cur.execute("UPDATE application SET status='accepted', updated_at=now() WHERE application_id=%s",
+                        (application_id,))
+            cur.execute("""INSERT INTO application_status_log (application_id, old_status, new_status, changed_by)
+                           VALUES (%s,'offered','accepted',%s)""", (application_id, session["user_id"]))
+        notify(cur, session["user_id"], application_id,
+               'You %s the offer for "%s".' % ("accepted" if accept else "declined", v["title"]))
+        if v["company_user"]:
+            notify(cur, v["company_user"], application_id,
+                   '%s %s your offer for "%s".' % (who, "accepted" if accept else "declined", v["title"]))
+
+    try:
+        transaction(save)
+    except ValueError as e:
+        flash(str(e), "error")
+    else:
+        flash("Offer accepted. Congratulations!" if accept else "Offer declined.", "success" if accept else "notice")
+    return redirect(url_for("module3.application", application_id=application_id))
+
+
+# ---------- notifications ----------
+@bp.route("/notifications")
+@student_only
+def notifications():
+    notes = query("""SELECT notification_id, application_id, message, is_read, sent_at FROM notification
+                     WHERE user_id=%s ORDER BY sent_at DESC LIMIT 100""", (session["user_id"],))
+    return render_template("module3/notifications.html", notes=notes)
+
+
+@bp.route("/notifications/read", methods=["POST"])
+@student_only
+def read_notifications():
+    query("UPDATE notification SET is_read=TRUE WHERE user_id=%s AND NOT is_read", (session["user_id"],))
+    return redirect(url_for("module3.notifications"))

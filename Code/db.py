@@ -385,6 +385,29 @@ def _return(pool_obj, conn):
     pool_obj.release(conn)
 
 
+# Advisory-lock namespace for "which CV is this student's active one". Any
+# constant works as long as nothing else in the database uses it.
+ACTIVE_CV_LOCK = 7301
+
+
+def lock_active_cv(cur, student_id):
+    """Serialise "this upload becomes the student's active CV".
+
+    Making an upload active is two statements: clear the old flag, then insert
+    the new row with the flag set. Two uploads arriving together (a double
+    click, a retried request, two open tabs) could both clear and both insert,
+    which left the student with two CVs marked "in use" - the employer's
+    evidence page then quoted the wrong file.
+
+    A transaction-scoped advisory lock on the student makes the pair run one
+    after the other. It is released when the transaction ends, and it costs
+    nothing at all when nobody else is uploading for the same student.
+    PostgreSQL only, which is what this application uses.
+    """
+    cur.execute("SELECT pg_advisory_xact_lock(%s, %s)",
+                (ACTIVE_CV_LOCK, int(student_id)))
+
+
 def warm():
     """Run one cheap statement so the pooled connection and the Neon compute
     stay usable across idle minutes.

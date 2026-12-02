@@ -45,6 +45,27 @@ def valid_email(email):
     return bool(EMAIL_PATTERN.match(email or ""))
 
 
+def password_problem(password):
+    """The first rule a chosen password breaks, or None.
+
+    The same five rules the password pages list, checked on the server so the
+    browser hint is not the only thing enforcing them.
+    """
+    password = password or ""
+
+    if len(password) < 8:
+        return "Use at least 8 characters."
+    if not re.search(r"[A-Z]", password):
+        return "Add an uppercase letter."
+    if not re.search(r"[a-z]", password):
+        return "Add a lowercase letter."
+    if not re.search(r"[0-9]", password):
+        return "Add a number."
+    if not re.search(r"[^A-Za-z0-9]", password):
+        return "Add a special character, for example ! @ # $ % ^ & *."
+    return None
+
+
 def transaction(work):
     """Run work(cursor) in one transaction."""
     with connection() as conn, conn.cursor() as cur:
@@ -197,8 +218,8 @@ def register_employer():
             error = "Enter a valid work email address."
         elif query("SELECT 1 FROM users WHERE email=%s", (email,), one=True):
             error = "An account with this email already exists. Try signing in instead."
-        elif len(password) < 8:
-            error = "Use a password with at least 8 characters."
+        elif password_problem(password):
+            error = password_problem(password)
         elif password != confirm:
             error = "The two passwords do not match."
         elif not company_name:
@@ -296,8 +317,8 @@ def change_password():
 
         if not matches:
             error = "Your current password is incorrect."
-        elif len(new) < 8:
-            error = "Use at least 8 characters."
+        elif password_problem(new):
+            error = password_problem(new)
         elif new != confirm:
             error = "The new passwords do not match."
         elif new == current:

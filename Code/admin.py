@@ -27,6 +27,7 @@ from werkzeug.security import generate_password_hash
 import matching
 import options
 from db import connection, query
+from login import password_problem
 from uploads import (cv_full_path, discard_ssm_document, ssm_full_path,
                      store_ssm_document)
 
@@ -160,9 +161,18 @@ def tell(cur, user_id, message):
 
 
 def temporary_password():
-    """A short password the administrator passes on to a new user."""
-    alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789"
-    return "".join(secrets.choice(alphabet) for _ in range(10))
+    """A random password that already meets the sign-in password policy.
+
+    One character from each class guarantees the rules hold; the rest come
+    from all of them so the value is still random.
+    """
+    classes = ("abcdefghjkmnpqrstuvwxyz", "ABCDEFGHJKMNPQRSTUVWXYZ",
+               "23456789", "!@#$%^&*")
+    alphabet = "".join(classes)
+    chars = [secrets.choice(group) for group in classes]
+    chars += [secrets.choice(alphabet) for _ in range(8)]
+    secrets.SystemRandom().shuffle(chars)
+    return "".join(chars)
 
 
 def valid_email(email):
@@ -578,8 +588,8 @@ def new_account():
             error = "An account with this email already exists."
         elif not full_name:
             error = "Enter the person's full name."
-        elif len(password) < 8:
-            error = "The temporary password needs at least 8 characters."
+        elif password_problem(password):
+            error = password_problem(password)
 
         if not error and role == "student":
             details["matric_no"] = (form.get("matric_no") or "").strip().upper()
@@ -847,8 +857,6 @@ def import_rows(role, rows):
             error = "The email address is not valid."
         elif email in emails:
             error = "An account with this email already exists."
-        elif len(password) < 8:
-            error = "Could not generate a temporary password."
 
         if not error and role == "student":
             details["matric_no"] = (row.get("matric_no") or "").upper()

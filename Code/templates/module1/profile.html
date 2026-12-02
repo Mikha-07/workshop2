@@ -3,6 +3,7 @@
 
 {% block body %}
 {% set active = 'profile' %}
+{% from "module1/_entry_edit.html" import edit_form with context %}
 {% include "module1/_tabs.html" %}
 {% include "module3/_flash.html" %}
 
@@ -23,13 +24,17 @@
           {% if s.row.cgpa is not none %}&middot; CGPA {{ '%.2f'|format(s.row.cgpa) }}{% endif %}
           &middot;
           <span class="tag {{ status_cls.get(s.row.profile_status, 'draft') }}">{{ status_labels.get(s.row.profile_status, s.row.profile_status) }}</span>
+          {% if s.row.profile_confirmed_at %}
+          <span class="muted">&middot; confirmed {{ s.row.profile_confirmed_at|fdate }}</span>
+          {% endif %}
         </p>
       </div>
     </div>
     <div class="actions">
       <a class="btn gray small" href="{{ url_for('profiles.profile') }}">Photo &amp; personal details</a>
       <a class="btn gray small" href="{{ url_for('module1.cv') }}">CV intelligence</a>
-      <a class="btn small" href="{{ url_for('module1.portfolio') }}">View portfolio</a>
+      <a class="btn small gray" href="{{ url_for('module1.portfolio') }}">View portfolio</a>
+      <a class="btn small" href="{{ url_for('module1.profile_review') }}">Review &amp; confirm</a>
     </div>
   </div>
 </section>
@@ -52,11 +57,15 @@
         <option value="">Choose a programme</option>
         {% for group_label, group in programme_groups %}
         <optgroup label="{{ group_label }}">
-          {% for programme in group %}
-          <option value="{{ programme }}" {{ 'selected' if v.programme == programme }}>{{ programme }}</option>
+          {# Each entry is a (value, label) pair, so both parts are used. #}
+          {% for code, name in group %}
+          <option value="{{ code }}" {{ 'selected' if v.programme == code }}>{{ name }}</option>
           {% endfor %}
         </optgroup>
         {% endfor %}
+        {% if v.programme and not options_known_programme %}
+        <option value="{{ v.programme }}" selected>{{ v.programme }} (not on the list)</option>
+        {% endif %}
       </select>
     </label>
 
@@ -108,32 +117,87 @@
   <button class="btn" type="submit">Save details</button>
 </form>
 
-<form method="post" action="{{ url_for('module1.profile_skills') }}" class="section" id="skills">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<section id="skills">
   <div class="row">
     <h2>Skills</h2>
-    <span class="hint">Choose a level for each skill you have. Leave the rest on “&mdash;”.</span>
+    <span class="hint">{{ saved_skills|length }} on your profile</span>
   </div>
 
-  {% for label, rows in taxonomy %}
-  <p class="cat">{{ label }}</p>
-  <div class="skills-grid">
-    {% for skill in rows %}
-    <div class="skill-row">
-      <span>{{ skill.skill_name }}</span>
-      <select name="skill_{{ skill.skill_id }}" aria-label="{{ skill.skill_name }}">
-        <option value="">&mdash;</option>
-        {% for code, level in levels.items() %}
-        <option value="{{ code }}" {{ 'selected' if chosen.get(skill.skill_id) == code }}>{{ level }}</option>
-        {% endfor %}
-      </select>
+  {% if saved_skills %}
+  <form method="post" action="{{ url_for('module1.profile_skills') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="wide"><table>
+      <tr><th>Skill</th><th>Level</th><th>Remove</th></tr>
+      {% for skill in saved_skills %}
+      <tr>
+        <td>{{ skill.skill_name }}</td>
+        <td>
+          <select name="skill_{{ skill.skill_id }}" aria-label="Level for {{ skill.skill_name }}">
+            {% for code, level in levels.items() %}
+            <option value="{{ code }}" {{ 'selected' if skill.proficiency == code }}>{{ level }}</option>
+            {% endfor %}
+          </select>
+        </td>
+        <td><input type="checkbox" name="remove_{{ skill.skill_id }}" value="1"
+                   aria-label="Remove {{ skill.skill_name }}"></td>
+      </tr>
+      {% endfor %}
+    </table></div>
+    <p class="actions"><button class="btn small" type="submit">Save skill levels</button></p>
+  </form>
+  {% else %}
+  <p class="empty">No skills on your profile yet. Add them below, or upload a CV.</p>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('module1.add_skills') }}" style="margin-top:1rem">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <h3>Add skills</h3>
+    <div class="grid">
+      <label class="full">Skills
+        <select name="skill_id" multiple size="10" aria-label="Skills to add">
+          {% for label, rows in taxonomy %}
+          <optgroup label="{{ label }}">
+            {% for skill in rows %}<option value="{{ skill.skill_id }}">{{ skill.skill_name }}</option>{% endfor %}
+          </optgroup>
+          {% endfor %}
+        </select>
+        <span class="hint">Choose one or more (hold Ctrl, or Cmd on a Mac). The full list is here; only what you pick is added.</span>
+      </label>
+      <label>Level for the skills you add
+        <select name="proficiency">
+          {% for code, level in levels.items() %}<option value="{{ code }}">{{ level }}</option>{% endfor %}
+        </select>
+      </label>
     </div>
-    {% endfor %}
-  </div>
-  {% endfor %}
+    <p class="actions"><button class="btn small" type="submit">Add selected skills</button></p>
+  </form>
+</section>
 
-  <button class="btn" type="submit" style="margin-top:1rem">Save skills</button>
-</form>
+<section class="section" id="offers">
+  <div class="row">
+    <h2>Offers received</h2>
+    <span class="hint">{{ offers|length }} total</span>
+  </div>
+
+  {% if offers %}
+  <div class="wide"><table>
+    <tr><th>Vacancy</th><th>Company</th><th>Start</th><th>End</th><th>Allowance</th><th>Expires</th><th>Status</th></tr>
+    {% for o in offers %}
+    <tr>
+      <td>{{ o.vacancy_title }}</td>
+      <td>{{ o.company_name }}</td>
+      <td>{{ o.start_date or '-' }}</td>
+      <td>{{ o.end_date or '-' }}</td>
+      <td>{% if o.allowance %}RM {{ '%.0f'|format(o.allowance) }}{% else %}-{% endif %}</td>
+      <td>{{ o.expiry_date or '-' }}</td>
+      <td><span class="tag {{ o.offer_status }}">{{ o.offer_status.replace('_', ' ') | title }}</span></td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% else %}
+  <p class="empty">No offers yet. When an employer sends one, it appears here.</p>
+  {% endif %}
+</section>
 
 <section class="section" id="education">
   <div class="row">
@@ -149,8 +213,9 @@
         <p class="muted" style="margin:0">
           {{ item.qualification or 'Qualification not set' }}
           {% if item.field_of_study %}&middot; {{ item.field_of_study }}{% endif %}
-          {% if item.start_date %}&middot; {{ item.start_date.strftime('%b %Y') }}{% endif %}
-          {% if item.end_date %}&ndash; {{ item.end_date.strftime('%b %Y') }}{% endif %}
+          {# A year-only date is stored as 1 January; show it as the year. #}
+          {% if item.start_date %}&middot; {{ item.start_date.strftime('%Y') if item.start_date.month == 1 and item.start_date.day == 1 else item.start_date.strftime('%b %Y') }}{% endif %}
+          {% if item.end_date %}&ndash; {{ item.end_date.strftime('%Y') if item.end_date.month == 1 and item.end_date.day == 1 else item.end_date.strftime('%b %Y') }}{% endif %}
         </p>
       </div>
       <form method="post" action="{{ url_for('module1.delete_entry', kind='education', entry_id=item.education_id) }}">
@@ -158,6 +223,8 @@
         <button class="link" type="submit">Remove</button>
       </form>
     </div>
+
+    {{ edit_form('education', item) }}
 
     <form method="post" class="row" style="margin-top:.5rem"
           action="{{ url_for('module1.set_education_level', education_id=item.education_id) }}">
@@ -208,11 +275,11 @@
         <label>Field of study
           <input type="text" name="field_of_study" maxlength="120">
         </label>
-        <label>Start date
-          <input type="date" name="start_date">
+        <label>Start year
+          <input type="number" name="start_date" min="1950" max="2100" placeholder="e.g. 2021" inputmode="numeric">
         </label>
-        <label>End date
-          <input type="date" name="end_date">
+        <label>End year
+          <input type="number" name="end_date" min="1950" max="2100" placeholder="e.g. 2024" inputmode="numeric">
         </label>
         <label class="full">Notes
           <textarea name="description" rows="2"></textarea>
@@ -239,12 +306,15 @@
           {% if item.start_date %}&middot; {{ item.start_date.strftime('%b %Y') }}{% endif %}
           {% if item.end_date %}&ndash; {{ item.end_date.strftime('%b %Y') }}{% endif %}
         </p>
+        {% if item.contact_person %}<p class="muted" style="margin:0">Contact: {{ item.contact_person }}</p>{% endif %}
       </div>
       <form method="post" action="{{ url_for('module1.delete_entry', kind='experience', entry_id=item.experience_id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="link" type="submit">Remove</button>
       </form>
     </div>
+
+    {{ edit_form('experience', item) }}
     {% if item.description %}<p class="muted">{{ item.description }}</p>{% endif %}
   </div>
   {% else %}
@@ -261,6 +331,9 @@
         </label>
         <label>Organisation
           <input type="text" name="organisation" maxlength="120">
+        </label>
+        <label>Contact person
+          <input type="text" name="contact_person" maxlength="120" placeholder="e.g. Ms. Tan, supervisor">
         </label>
         <label>Start date
           <input type="date" name="start_date">
@@ -298,6 +371,8 @@
         <button class="link" type="submit">Remove</button>
       </form>
     </div>
+
+    {{ edit_form('projects', item) }}
     {% if item.description %}<p class="muted">{{ item.description }}</p>{% endif %}
     {% if item.project_url %}<p><a href="{{ item.project_url }}" target="_blank" rel="noopener">Project link</a></p>{% endif %}
   </div>
@@ -352,6 +427,8 @@
         <button class="link" type="submit">Remove</button>
       </form>
     </div>
+
+    {{ edit_form('certifications', item) }}
     {% if item.description %}<p class="muted">{{ item.description }}</p>{% endif %}
   </div>
   {% else %}

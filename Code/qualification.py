@@ -17,14 +17,17 @@ Eligibility is a filter applied before the matching engine runs; it is never
 turned into a score, so the matching weights and thresholds are untouched.
 """
 
+import re
+
 from db import query
 
 DEGREE = "degree"
 DIPLOMA = "diploma"
+SECONDARY = "secondary"
 BOTH = "both"
 
 # Level of one education record, and the label shown for it.
-LEVELS = {DIPLOMA: "Diploma", DEGREE: "Degree"}
+LEVELS = {SECONDARY: "Secondary School", DIPLOMA: "Diploma", DEGREE: "Degree"}
 
 # What an employer may choose for a vacancy.
 VACANCY_CHOICES = {
@@ -34,7 +37,10 @@ VACANCY_CHOICES = {
 }
 
 # Higher ranks first: a student with a degree and a diploma counts as a degree.
-_RANK = {DIPLOMA: 1, DEGREE: 2}
+# Secondary school ranks below a diploma. It is recorded, but it never
+# decides placement eligibility on its own: a student whose only record is
+# secondary still falls back to the programme rule they had before.
+_RANK = {SECONDARY: 0, DIPLOMA: 1, DEGREE: 2}
 
 # The order the three vacancy choices are shown in.
 VACANCY_ORDER = (DEGREE, DIPLOMA, BOTH)
@@ -49,6 +55,8 @@ def from_text(text):
     """The level stated in a free-text qualification, or None when unclear."""
     low = (text or "").lower()
 
+    if "secondary" in low or "high school" in low or re.search(r"\bspm\b", low):
+        return SECONDARY
     if "diploma" in low:
         return DIPLOMA
     if "degree" in low or "bachelor" in low or "degree" in low.replace(" ", ""):
@@ -66,7 +74,9 @@ def from_education(rows):
     found = [row.get("qualification_level") or from_text(row.get("qualification"))
              for row in rows or []]
 
-    levels = [level for level in found if level in _RANK]
+    # Secondary school is not a placement level, so it never becomes the
+    # student's level on its own; it only loses to a diploma or a degree.
+    levels = [level for level in found if _RANK.get(level, 0) > 0]
     return max(levels, key=lambda level: _RANK[level]) if levels else None
 
 
