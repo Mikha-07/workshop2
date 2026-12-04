@@ -90,6 +90,18 @@ def _ensure_skills():
         _TAXONOMY = taxonomy
 
 
+def clear_skill_cache():
+    """Forget the cached skill names after the skill table gained a row.
+
+    The maps are built once per process, so a skill a student typed is invisible
+    to the matching engine until they are dropped. Called after a save that
+    created a skill; the next caller reloads the table.
+    """
+    global _SKILL_IDS, _SKILL_NAMES, _SKILL_BY_NAME, _TAXONOMY
+    with _cache_lock:
+        _SKILL_IDS = _SKILL_NAMES = _SKILL_BY_NAME = _TAXONOMY = None
+
+
 # The four parts, in the order the breakdown is shown.
 PARTS = (
     ("skill_score", "Skills", "skill_weight"),

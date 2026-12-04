@@ -1,7 +1,7 @@
 import calendar
 import os
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from functools import wraps
 
 from flask import (
@@ -1538,6 +1538,16 @@ def set_status(application_id):
 
 
 # ---------- interviews ----------
+# Interviews are arranged in Malaysia time: that is what the employer types into
+# the form and what every page shows. They are stored as UTC like every other
+# timestamp (MODULE3.fdt converts them back for display).
+PORTAL_TZ = timezone(timedelta(hours=8), "Asia/Kuala_Lumpur")
+
+# Advisory-lock namespace for "these two submissions are one interview".
+# Distinct from db.ACTIVE_CV_LOCK.
+INTERVIEW_LOCK = 7302
+
+
 @bp.route(
     "/applications/<int:application_id>/interview",
     methods=["GET", "POST"]
@@ -1553,33 +1563,58 @@ def schedule_interview(application_id):
         f = request.form
         scheduled_at = (f.get("scheduled_at") or "").strip()
         mode = (f.get("mode") or "").strip()
+        venue = (f.get("venue_or_link") or "").strip()
+
+        def invalid(message):
+            return page("interview_form.html", a=a, error=message), 400
 
         if not scheduled_at or not mode:
-            return page(
-                "interview_form.html",
-                a=a,
-                error="Choose a date, a time and an interview mode.",
-            ), 400
+            return invalid("Choose a date, a time and an interview mode.")
 
         try:
-            when_dt = datetime.fromisoformat(scheduled_at)
+            entered = datetime.fromisoformat(scheduled_at)
         except ValueError:
-            return page(
-                "interview_form.html",
-                a=a,
-                error="Enter a valid interview date and time.",
-            ), 400
+            return invalid("Enter a valid interview date and time.")
 
         if mode not in ("online", "onsite"):
-            return page(
-                "interview_form.html",
-                a=a,
-                error="Choose either an online or an on-site interview.",
-            ), 400
+            return invalid("Choose either an online or an on-site interview.")
 
-        when = scheduled_at.replace("T", " ")
+        # The venue field is required in the form; check it here too, because a
+        # request can arrive without the browser's own validation.
+        if not venue:
+            return invalid("Enter the venue or the meeting link.")
+
+        # A value from datetime-local carries no zone. It is Malaysia time.
+        if entered.tzinfo is None:
+            when_dt = entered.replace(tzinfo=PORTAL_TZ).astimezone(timezone.utc)
+        else:
+            when_dt = entered.astimezone(timezone.utc)
+
+        when = when_dt.astimezone(PORTAL_TZ).strftime("%d %b %Y, %I:%M %p")
 
         def save(cur):
+            notes = (f.get("notes") or "").strip() or None
+
+            # A double click, or a form submitted again by the browser, must
+            # not book the same interview twice. The transaction-scoped lock
+            # serialises two submissions for this application, so the second
+            # one sees the row the first one committed.
+            cur.execute("SELECT pg_advisory_xact_lock(%s, %s)",
+                        (INTERVIEW_LOCK, int(application_id)))
+            cur.execute(
+                """
+                SELECT 1 FROM interview
+                WHERE application_id=%s
+                  AND scheduled_at=%s
+                  AND mode=%s
+                  AND COALESCE(venue_or_link, '')=%s
+                  AND interview_status='scheduled'
+                """,
+                (application_id, when_dt, mode, venue)
+            )
+            if cur.fetchone() is not None:
+                return
+
             cur.execute(
                 """
                 INSERT INTO interview (
@@ -1591,18 +1626,9 @@ def schedule_interview(application_id):
                 )
                 VALUES (%s,%s,%s,%s,%s)
                 """,
-                (
-                    application_id,
-                    scheduled_at,
-                    mode,
-                    venue_or_link,
-                    when_dt.strftime("%Y-%m-%d %H:%M"),
-                    mode,
-                    f.get("venue_or_link") or "",
-                    f.get("notes") if (f.get("notes") or "").strip() else None
-                )
-            )
-
+                (application_id, when_dt, mode, venue, notes)
+            )
+
             if a["status"] == "shortlisted":
                 change_status(
                     cur,
@@ -1613,17 +1639,9 @@ def schedule_interview(application_id):
                         f'on {when}.'
                     )
                 )
-
             else:
-                # Notify only when the student has actually received first interview
-                # (INTERVIEW_NOTIFICATION only fires once, when the first interview
-                # is booked); subsequent interviews from the same employer send a quieter
-                # "another interview" notice instead.
-                first_interview = query(
-                    "SELECT 1 FROM interview WHERE application_id=%s AND interview_status='scheduled' LIMIT 1",
-                    (application_id,),
-                    one=True,
-                )
+                # The student already has at least one interview, so this is a
+                # quieter "another interview" notice.
                 cur.execute(
                     """
                     INSERT INTO notification (

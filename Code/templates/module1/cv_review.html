@@ -63,7 +63,7 @@
       </label>
 
       <label>Matric number
-        <input type="text" name="matric_no" value="{{ data.matric_no }}" maxlength="40" required>
+        <input type="text" name="matric_no" value="{{ data.matric_no }}" maxlength="20" required>
         {% if data.sources.matric_no == 'profile' %}<span class="hint">from your profile</span>{% endif %}
       </label>
 
@@ -101,7 +101,7 @@
       </label>
 
       <label>Phone number
-        <input type="text" name="phone" value="{{ data.phone }}" maxlength="30">
+        <input type="text" name="phone" value="{{ data.phone }}" maxlength="20">
         {% if data.sources.phone == 'profile' %}<span class="hint">from your profile</span>{% endif %}
       </label>
 
@@ -134,24 +134,15 @@
     {% endif %}
 
     <div class="grid" style="margin-top:1rem">
-      <label class="full">Add other skills
-        <input type="text" name="extra_skills" list="skill-names"
+      <label class="full">Add skills
+        <input type="text" name="extra_skills" list="skill-names" maxlength="400"
+               value="{{ data.extra_skills or '' }}"
                placeholder="One or more, separated by commas - e.g. Python, Figma">
         <span class="hint">
-          Start typing to pick a name from the list. Only names on the LI-Match AI
-          skill list are stored, because those are the ones the matching engine can score.
+          Start typing to pick a name from the LI-Match AI skill list, or type a
+          skill of your own. A skill the list does not have yet is added with this
+          section, so nothing you type is quietly dropped.
         </span>
-      </label>
-
-      <label class="full">Or pick from the skill list
-        <select name="more_skills" multiple size="8" aria-label="Skills to add from the list">
-          {% for label, rows in taxonomy %}
-          <optgroup label="{{ label }}">
-            {% for skill in rows %}<option value="{{ skill.skill_id }}">{{ skill.skill_name }}</option>{% endfor %}
-          </optgroup>
-          {% endfor %}
-        </select>
-        <span class="hint">Choose one or more (hold Ctrl, or Cmd on a Mac). They are added when you save this section.</span>
       </label>
     </div>
     <datalist id="skill-names">
@@ -160,7 +151,7 @@
       {% endfor %}
     </datalist>
     <p class="actions"><button class="btn small gray" type="submit"
-       name="section" value="skills">Save this section</button></p>
+       name="section" value="skills">Add skills</button></p>
   </section>
 
   {% macro remove_button() %}
@@ -181,9 +172,9 @@
       <div class="repeat-row">
         <div class="repeat-head"><b>Education</b>{{ remove_button() }}</div>
         <div class="grid">
-          <label>Institution<input type="text" name="edu_institution" value="{{ item.institution }}" maxlength="120"></label>
-          <label>Qualification<input type="text" name="edu_qualification" value="{{ item.qualification }}" maxlength="120"></label>
-          <label>Field of study<input type="text" name="edu_field_of_study" value="{{ item.field_of_study }}" maxlength="120"></label>
+          <label>Institution<input type="text" name="edu_institution" value="{{ item.institution }}" maxlength="150"></label>
+          <label>Qualification<input type="text" name="edu_qualification" value="{{ item.qualification }}" maxlength="100"></label>
+          <label>Field of study<input type="text" name="edu_field_of_study" value="{{ item.field_of_study }}" maxlength="150"></label>
           <label>Start year<input type="number" name="edu_start_date" min="1950" max="2100" value="{{ item.start_date[:4] if item.start_date and item.start_date.endswith('-01-01') else item.start_date }}" inputmode="numeric"></label>
           <label>End year<input type="number" name="edu_end_date" min="1950" max="2100" value="{{ item.end_date[:4] if item.end_date and item.end_date.endswith('-01-01') else item.end_date }}" inputmode="numeric"></label>
           <label class="full">Notes<textarea name="edu_description" rows="2">{{ item.description }}</textarea></label>
@@ -198,9 +189,9 @@
       <div class="repeat-row">
         <div class="repeat-head"><b>Education</b>{{ remove_button() }}</div>
         <div class="grid">
-          <label>Institution<input type="text" name="edu_institution" maxlength="120"></label>
-          <label>Qualification<input type="text" name="edu_qualification" maxlength="120"></label>
-          <label>Field of study<input type="text" name="edu_field_of_study" maxlength="120"></label>
+          <label>Institution<input type="text" name="edu_institution" maxlength="150"></label>
+          <label>Qualification<input type="text" name="edu_qualification" maxlength="100"></label>
+          <label>Field of study<input type="text" name="edu_field_of_study" maxlength="150"></label>
           <label>Start year<input type="number" name="edu_start_date" min="1950" max="2100" placeholder="e.g. 2021" inputmode="numeric"></label>
           <label>End year<input type="number" name="edu_end_date" min="1950" max="2100" placeholder="e.g. 2024" inputmode="numeric"></label>
           <label class="full">Notes<textarea name="edu_description" rows="2"></textarea></label>
@@ -222,8 +213,8 @@
       <div class="repeat-row">
         <div class="repeat-head"><b>Experience</b>{{ remove_button() }}</div>
         <div class="grid">
-          <label>Job title<input type="text" name="exp_title" value="{{ item.title }}" maxlength="120"></label>
-          <label>Organisation<input type="text" name="exp_organisation" value="{{ item.organisation }}" maxlength="120"></label>
+          <label>Job title<input type="text" name="exp_title" value="{{ item.title }}" maxlength="100"></label>
+          <label>Organisation<input type="text" name="exp_organisation" value="{{ item.organisation }}" maxlength="100"></label>
           <label>Contact person<input type="text" name="exp_contact_person" value="{{ item.contact_person }}" maxlength="120" placeholder="e.g. Ms. Tan, supervisor"></label>
           <label>Start date<input type="date" name="exp_start_date" value="{{ item.start_date }}"></label>
           <label>End date<input type="date" name="exp_end_date" value="{{ item.end_date }}"></label>
@@ -239,8 +230,8 @@
       <div class="repeat-row">
         <div class="repeat-head"><b>Experience</b>{{ remove_button() }}</div>
         <div class="grid">
-          <label>Job title<input type="text" name="exp_title" maxlength="120"></label>
-          <label>Organisation<input type="text" name="exp_organisation" maxlength="120"></label>
+          <label>Job title<input type="text" name="exp_title" maxlength="100"></label>
+          <label>Organisation<input type="text" name="exp_organisation" maxlength="100"></label>
           <label>Contact person<input type="text" name="exp_contact_person" maxlength="120" placeholder="e.g. Ms. Tan, supervisor"></label>
           <label>Start date<input type="date" name="exp_start_date"></label>
           <label>End date<input type="date" name="exp_end_date"></label>
@@ -263,10 +254,10 @@
       <div class="repeat-row">
         <div class="repeat-head"><b>Project</b>{{ remove_button() }}</div>
         <div class="grid">
-          <label>Project name<input type="text" name="proj_project_name" value="{{ item.project_name }}" maxlength="120"></label>
-          <label>Your role<input type="text" name="proj_role" value="{{ item.role }}" maxlength="120"></label>
+          <label>Project name<input type="text" name="proj_project_name" value="{{ item.project_name }}" maxlength="150"></label>
+          <label>Your role<input type="text" name="proj_role" value="{{ item.role }}" maxlength="100"></label>
           <label>Technologies<input type="text" name="proj_technologies" value="{{ item.technologies }}" maxlength="200"></label>
-          <label>Project link<input type="url" name="proj_project_url" value="{{ item.project_url }}" maxlength="200"></label>
+          <label>Project link<input type="url" name="proj_project_url" value="{{ item.project_url }}" maxlength="255"></label>
           <label class="full">Description<textarea name="proj_description" rows="2">{{ item.description }}</textarea></label>
         </div>
       </div>
@@ -279,10 +270,10 @@
       <div class="repeat-row">
         <div class="repeat-head"><b>Project</b>{{ remove_button() }}</div>
         <div class="grid">
-          <label>Project name<input type="text" name="proj_project_name" maxlength="120"></label>
-          <label>Your role<input type="text" name="proj_role" maxlength="120"></label>
+          <label>Project name<input type="text" name="proj_project_name" maxlength="150"></label>
+          <label>Your role<input type="text" name="proj_role" maxlength="100"></label>
           <label>Technologies<input type="text" name="proj_technologies" maxlength="200"></label>
-          <label>Project link<input type="url" name="proj_project_url" maxlength="200"></label>
+          <label>Project link<input type="url" name="proj_project_url" maxlength="255"></label>
           <label class="full">Description<textarea name="proj_description" rows="2"></textarea></label>
         </div>
       </div>
@@ -302,8 +293,8 @@
       <div class="repeat-row">
         <div class="repeat-head"><b>Certification</b>{{ remove_button() }}</div>
         <div class="grid">
-          <label>Certification name<input type="text" name="cert_certification_name" value="{{ item.certification_name }}" maxlength="120"></label>
-          <label>Issued by<input type="text" name="cert_issuing_organisation" value="{{ item.issuing_organisation }}" maxlength="120"></label>
+          <label>Certification name<input type="text" name="cert_certification_name" value="{{ item.certification_name }}" maxlength="150"></label>
+          <label>Issued by<input type="text" name="cert_issuing_organisation" value="{{ item.issuing_organisation }}" maxlength="150"></label>
           <label>Issue date<input type="date" name="cert_issue_date" value="{{ item.issue_date }}"></label>
           <label class="full">Notes<textarea name="cert_description" rows="2">{{ item.description }}</textarea></label>
         </div>
@@ -317,8 +308,8 @@
       <div class="repeat-row">
         <div class="repeat-head"><b>Certification</b>{{ remove_button() }}</div>
         <div class="grid">
-          <label>Certification name<input type="text" name="cert_certification_name" maxlength="120"></label>
-          <label>Issued by<input type="text" name="cert_issuing_organisation" maxlength="120"></label>
+          <label>Certification name<input type="text" name="cert_certification_name" maxlength="150"></label>
+          <label>Issued by<input type="text" name="cert_issuing_organisation" maxlength="150"></label>
           <label>Issue date<input type="date" name="cert_issue_date"></label>
           <label class="full">Notes<textarea name="cert_description" rows="2"></textarea></label>
         </div>

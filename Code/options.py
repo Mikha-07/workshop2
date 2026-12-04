@@ -35,6 +35,9 @@ SKILL_CATEGORIES = {
     "DESIGN": "Design and Multimedia",
     "SOFT": "Communication and Soft Skills",
     "BIZ": "Business and Management",
+    # A skill a student typed that the seed list did not have. It is stored
+    # like any other skill so it is shown, counted and scored.
+    "OTHER": "Other skills",
 }
 
 # "What matters most?"  weights = (cgpa, skills, programme, experience), each set adds up to 1.00

@@ -20,11 +20,7 @@
   {% for n in notes %}
   <tr>
             <td>
-          {% if 'offer' in n.message|lower or 'offer for' in n.message|lower %}
-            <span class="offer-notification">You received an offer. Open the application to accept or decline it.</span>
-          {% else %}
-            {{ n.message }}
-          {% endif %}
+{{ n.message }}
         </td>
     <td>{{ n.sent_at|fdt }}</td>
     <td>

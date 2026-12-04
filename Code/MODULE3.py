@@ -461,22 +461,28 @@ def group_of(view):
     return "active"
 
 
-def timeline(a):
-    """Status history from application_status_log, plus the student's answer to an offer."""
-    log = query("""SELECT old_status, new_status, changed_by, changed_at FROM application_status_log
-                   WHERE application_id=%s ORDER BY changed_at""", (a["application_id"],))
-    me = g.student["user_id"]
-    events = [{"when": e["changed_at"], "title": EVENT_TITLE.get(e["new_status"], e["new_status"].title()),
-               "by": "You" if e["changed_by"] == me else (a["vacancy"]["company_name"] if e["changed_by"] else "System"),
-               "cls": e["new_status"]} for e in log]
-    if not events:
-        events = [{"when": a["applied_at"], "title": EVENT_TITLE["applied"], "by": "You", "cls": "applied"}]
-    offer = a["offer"]
-    if offer and offer["offer_status"] == "declined" and offer["responded_at"]:
-        events.append({"when": offer["responded_at"], "title": "You declined the offer", "by": "You", "cls": "rejected"})
-    if offer and offer["offer_status"] == "expired" and offer["expiry_date"]:
-        events.append({"when": datetime.combine(offer["expiry_date"], datetime.max.time().replace(microsecond=0)),
-                       "title": "Offer expired without a response", "by": "System", "cls": "closed"})
+def timeline(a):
+    """Status history from application_status_log, plus the student's answer to an offer."""
+    log = query("""SELECT old_status, new_status, changed_by, changed_at FROM application_status_log
+                   WHERE application_id=%s ORDER BY changed_at""", (a["application_id"],))
+    me = g.student["user_id"]
+    events = [{"when": e["changed_at"].astimezone(tz) if e["changed_at"].tzinfo else e["changed_at"],
+               "title": EVENT_TITLE.get(e["new_status"], e["new_status"].title()),
+               "by": "You" if e["changed_by"] == me else (a["vacancy"]["company_name"] if e["changed_by"] else "System"),
+               "cls": e["new_status"]} for e in log]
+    if not events:
+        events = [{"when": a["applied_at"].astimezone(tz) if a["applied_at"].tzinfo else a["applied_at"],
+                   "title": EVENT_TITLE["applied"], "by": "You", "cls": "applied"}]
+    offer = a["offer"]
+    if offer and offer["offer_status"] == "declined" and offer["responded_at"]:
+        when = offer["responded_at"].astimezone(tz) if offer["responded_at"].tzinfo else offer["responded_at"]
+        events.append({"when": when, "title": "You declined the offer", "by": "You", "cls": "rejected"})
+    if offer and offer["offer_status"] == "expired" and offer["expiry_date"]:
+        when = datetime.combine(offer["expiry_date"], datetime.max.time().replace(microsecond=0))
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc).astimezone(tz)
+        events.append({"when": when,
+                       "title": "Offer expired without a response", "by": "System", "cls": "closed"})
     return events
 
 
@@ -853,45 +859,56 @@ def application(application_id):
 
 @bp.route("/applications/<int:application_id>/offer", methods=["POST"])
 @student_only
-def respond_offer(application_id):
-    a = own_application(application_id)
-    offer, v = a["offer"], a["vacancy"]
-    choice = request.form.get("response")
-    if a["status"] != "offered" or not offer or offer["offer_status"] != "pending" or choice not in ("accept", "decline"):
-        message = "This offer has already been answered."
-        if not offer:
-            message = "There is no offer for this application."
-        elif offer["offer_status"] == "expired":
-            message = "This offer has expired."
-        elif choice not in ("accept", "decline"):
-            message = "Choose accept or decline."
-        flash(message, "error")
-        return redirect(url_for("module3.application", application_id=application_id))
-    if offer["expiry_date"] and offer["expiry_date"] < date.today():
-        flash("This offer has expired.", "error")
-        return redirect(url_for("module3.application", application_id=application_id))
-    accept = choice == "accept"
-    if accept:
-        # One accepted placement per student: accepting a second offer
-        # would leave the student placed twice. The earlier placement
-        # has to be declined first, so every record stays truthful.
-        placed = query(
-            """SELECT v.title FROM application a2
-                      JOIN offer o2 ON o2.application_id = a2.application_id
-                      JOIN vacancy v ON v.vacancy_id = a2.vacancy_id
-                      WHERE a2.student_id=%s AND a2.application_id<>%s
-                        AND o2.offer_status='accepted' LIMIT 1""",
-            (g.student["student_id"], application_id), one=True,
-        )
-        if placed:
-            flash('You have already accepted the offer for "%s". Decline '
-                  'that placement before accepting another.' % placed["title"],
-                  "error")
-            return redirect(url_for("module3.application",
-                                    application_id=application_id))
-    who = g.student["full_name"]
+def respond_offer(application_id):
+    a = own_application(application_id)
+    offer, v = a["offer"], a["vacancy"]
+    choice = request.form.get("response")
+    accept = choice == "accept"
+    if a["status"] != "offered" or not offer or offer["offer_status"] != "pending" or choice not in ("accept", "decline"):
+        message = "This offer has already been answered."
+        if not offer:
+            message = "There is no offer for this application."
+        elif offer["offer_status"] == "expired":
+            message = "This offer has expired."
+        elif choice not in ("accept", "decline"):
+            message = "Choose accept or decline."
+        flash(message, "error")
+        return redirect(url_for("module3.application", application_id=application_id))
+    if offer["expiry_date"] and offer["expiry_date"] < date.today():
+        flash("This offer has expired.", "error")
+        return redirect(url_for("module3.application", application_id=application_id))
+    who = g.student["full_name"]
+
+    def save(cur):
+        if accept:
+            # One accepted placement per student: accepting a second offer
+            # would leave the student placed twice. The earlier placement
+            # has to be declined first, so every record stays truthful.
+            # Lock this student's offer rows first so concurrent acceptances
+            # serialize: the second transaction waits behind the first and then
+            # sees the accepted offer the first committed.
+            cur.execute(
+                """SELECT o.offer_id FROM offer o
+                          JOIN application a ON a.application_id = o.application_id
+                          WHERE a.student_id=%s FOR UPDATE""",
+                (g.student["student_id"],))
+            # Read on this transaction's own cursor. query() borrowed a second
+            # pooled connection while the write transaction was still open: on a
+            # busy pool that waits for a connection it does not need, and a
+            # refusal would abort an accept whose rows were already locked.
+            cur.execute(
+                """SELECT v.title FROM application a2
+                          JOIN offer o2 ON o2.application_id = a2.application_id
+                          JOIN vacancy v ON v.vacancy_id = a2.vacancy_id
+                          WHERE a2.student_id=%s AND a2.application_id<>%s
+                            AND o2.offer_status='accepted' LIMIT 1""",
+                (g.student["student_id"], application_id),
+            )
+            placed = cur.fetchone()
+            if placed:
+                raise ValueError('You have already accepted the offer for "%s". '
+                                 'Decline that placement before accepting another.' % placed["title"])
 
-    def save(cur):
         cur.execute("""UPDATE offer SET offer_status=%s, responded_at=now()
                        WHERE application_id=%s AND offer_status='pending'""",
                     ("accepted" if accept else "declined", application_id))

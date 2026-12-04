@@ -163,6 +163,11 @@
         </select>
         <span class="hint">Choose one or more (hold Ctrl, or Cmd on a Mac). The full list is here; only what you pick is added.</span>
       </label>
+      <label class="full">Or type a skill
+        <input type="text" name="new_skills" maxlength="400"
+               placeholder="e.g. Figma, Kubernetes - separate several with commas">
+        <span class="hint">A skill the list does not have yet is added with the ones you picked.</span>
+      </label>
       <label>Level for the skills you add
         <select name="proficiency">
           {% for code, level in levels.items() %}<option value="{{ code }}">{{ level }}</option>{% endfor %}
