@@ -52,7 +52,7 @@ class DatasetPreparationTests(unittest.TestCase):
             "cv_id": 10,
             "student_id": 7,
             "parsed_text": (
-                "Aina Example\\nEmail: aina@example.com\\n"
+                "Aina Example\nEmail: aina@example.com\n"
                 "Built a Python application. Used SQL for reporting."
             ),
             "extracted_name": "Aina Example",
