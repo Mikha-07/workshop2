@@ -63,9 +63,9 @@ def programme_group(programme):
     if direct:
         return direct
     # Some legacy imports store a programme code followed by its full title.
-    if re.search(r"\\bbaxi\\b", label):
+    if re.search(r"\bbaxi\b", label):
         return "ai"
-    if re.search(r"\\bbaxz\\b", label):
+    if re.search(r"\bbaxz\b", label):
         return "cyber_security"
     return None
 
