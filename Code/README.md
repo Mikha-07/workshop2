@@ -157,3 +157,17 @@ refuses a new application and the vacancy pages say why; this is enforced in
 the backend, not only by hiding the button. Pending offers do not close the
 list: a student may hold several offers, accept only one, and keep applying
 until one is accepted. Accepting a second offer is still refused.
+
+## TUAH Index matching factor
+
+LI-Match accepts a **student-reported TUAH Index score**; it does not calculate or verify the university's Index. The value is stored in `student.tuah_score` and is shown as self-reported.
+
+Apply the additive database migration before running the updated application:
+
+```powershell
+psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/2026-12-08_tuah_score.sql
+```
+
+The reported score is retained unchanged. For matching only, LI-Match converts it to a 0–100 contribution using `min(reported_score, 400) / 400 * 100`. A missing score is unavailable and its factor weight is redistributed by the existing weighted-average logic. The 400-point reference ceiling follows the TUAH five-star threshold; scores above 400 remain visible in the profile but do not add more matching points.
+
+The fourth matching weight continues to use the legacy database column name `match_config.experience_weight` so existing installations and stored vacancy configurations remain compatible. In the application UI and matching explanations, that factor is labelled **TUAH Index**; work-experience records remain in the student's profile but no longer contribute to the match score.
