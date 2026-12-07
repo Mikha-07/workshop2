@@ -32,6 +32,7 @@ from psycopg2.extras import Json
 
 import cvtext
 import cv_evidence
+import committee_assignment
 import options
 import qualification
 from db import connection, lock_active_cv, query
@@ -833,6 +834,31 @@ def profile(student):
                                  student_id=row["student_id"]),
                          row["student_id"]),
                     )
+                    if row.get("committee_id") is None:
+                        committee_id = committee_assignment.find_committee_id(
+                            cur, values["programme"]
+                        )
+                        if committee_id is not None:
+                            cur.execute(
+                                """
+                                UPDATE student
+                                SET committee_id=%s
+                                WHERE student_id=%s AND committee_id IS NULL
+                                RETURNING user_id
+                                """,
+                                (committee_id, row["student_id"]),
+                            )
+                            assigned = cur.fetchone()
+                            if assigned:
+                                cur.execute(
+                                    """
+                                    INSERT INTO notification (user_id, application_id, message)
+                                    VALUES (%s, NULL, %s)
+                                    """,
+                                    (assigned["user_id"],
+                                     "You were automatically assigned to your programme's committee group."),
+                                )
+
                     cur.execute(
                         """
                         INSERT INTO li_preference
