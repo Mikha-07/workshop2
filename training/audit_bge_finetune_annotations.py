@@ -13,7 +13,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 
-IDENTITY_FIELDS = ("task_id", "skill1_id", "skill2_id", "skill1", "skill2")
+IDENTITY_FIELDS = ("task_id", "skill1_id", "skill2_id", "skill1", "skill2", "sentence1", "sentence2")
 
 
 def read_jsonl(path: Path) -> list[dict]:
@@ -160,7 +160,7 @@ def main(argv=None) -> int:
     print(rendered)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(rendered + "\\n", encoding="utf-8")
+        args.out.write_text(rendered + "\n", encoding="utf-8")
         print(f"Audit saved to: {args.out}")
     return 0
 
