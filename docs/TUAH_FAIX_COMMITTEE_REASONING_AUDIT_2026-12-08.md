@@ -13,7 +13,7 @@ This is an initial read-only code and official-programme audit. No production lo
 
 - Searched the repository code for `TUAH`; GitHub code search returned zero matches.
 - No calculation, input fields, weights, or output field named TUAH could be located in the current repository snapshot.
-- **Blocked:** the intended TUAH index definition is not documented in the repository. A formula should not be invented.
+- **Initial status superseded by follow-up research:** the repository itself has no TUAH implementation, but an official UTeM handbook containing the scoring rubric has now been located. See the research addendum below.
 
 ## 2. FAIX programme-to-committee assignment
 
@@ -89,3 +89,138 @@ Official sources:
 1. What exact formula and inputs define the **TUAH index**? It is not present in the repository.
 2. Which existing committee account/staff member should be the one AI committee and which should be the one Cybersecurity committee?
 3. Should postgraduate FAIX students be assigned to those same two programme-family committees, or handled separately?
+
+
+## 5. Deep research addendum — official TUAH scoring rubric
+
+### Primary source located
+
+UTeM's official HEPA-hosted 2023 publication, *Menjuarai Khidmat Insani, Mengundang Kesejahteraan*, contains a section titled **Indeks TUAH** on printed pages 14–15 (PDF pages around 14–15). This is the strongest primary source found:
+- https://hep.utem.edu.my/wp-content/uploads/Tuah-2023_SF-2.pdf
+- Supporting UTeM press release: https://news.utem.edu.my/index.php/academics/184-press-releases/1174-pemerkasaan-mahasiswa-secara-holistik-menerusi-formula-tuah-index
+
+The handbook says the six indicator scores are added cumulatively by year. It also describes eight TUAH dimensions, and the UTeM press release says each of the eight dimensions is assessed using the six indicators.
+
+### Six scoring indicators
+
+**E1 — Programme participation by role**
+| Role | Points |
+|---|---:|
+| Participant | 2 |
+| Committee member (AJK) | 6 |
+| Treasurer | 7 |
+| Secretary | 7 |
+| Deputy director | 8 |
+| Director | 10 |
+
+**E2 — Programme level**
+| Level | Points |
+|---|---:|
+| Faculty | 2 |
+| Residential college | 2 |
+| University | 3 |
+| State | 5 |
+| National | 8 |
+| International | 15 |
+
+**E3 — Recognition / competition achievement**
+| Placement | Points |
+|---|---:|
+| 1st | 10 |
+| 2nd | 7 |
+| 3rd | 6 |
+| 4th | 5 |
+| 5th | 4 |
+| Top 10 | 2 |
+
+**E4 — Expertise / being a reference, judge, coach, facilitator, mentor, editor, emcee or media influencer (including writing)**
+| Scope | Points |
+|---|---:|
+| Faculty / college | 5 |
+| University | 10 |
+| State | 12 |
+| National | 15 |
+| International | 20 |
+
+**E5 — Recognised organisation / club / society participation**
+| Organisation | AJK | Bureau | Treasurer | Secretary | Deputy chair | Chair |
+|---|---:|---:|---:|---:|---:|---:|
+| Recognised external agency | 4 | 5 | 7 | 7 | 9 | 12 |
+| JAKSIS | 4 | 5 | 7 | 7 | 9 | 12 |
+| Club / society / uniformed body | 3 | 4 | 6 | 6 | 8 | 11 |
+| Student Representative Council (MPP) | 6 | 8 | 10 | 10 | 12 | 15 |
+| Faculty society | 4 | 5 | 7 | 7 | 9 | 12 |
+
+**E6 — Academic achievement and awards**
+CGPA points:
+| CGPA | Points |
+|---|---:|
+| 2.00–2.49 | 4 |
+| 2.50–2.99 | 6 |
+| 3.00–3.49 | 8 |
+| 3.50 and above | 10 |
+
+Award points:
+| Award scope | Points |
+|---|---:|
+| University | 5 |
+| State | 7 |
+| National | 10 |
+| International | Not specified in the handbook table |
+
+### Overall score and competency bands
+
+The handbook states that the six indicator scores are **summed cumulatively by year**. It does not describe a weighted average or percentage normalisation.
+
+| Total score | Competency level |
+|---|---|
+| Minimum 20 (wording in the table) | Level 1 — Novice |
+| 21–50 | Level 2 — Intermediate |
+| 51–80 | Level 3 — Advanced |
+| Above 80 | Level 4 — Distinguished / Cemerlang (Ikon) |
+
+The handbook also shows star tiers within the top band:
+- 81–100: 1 star
+- 101–200: 2 stars
+- 201–300: 3 stars
+- 301–400: 4 stars
+- Above 400: 5 stars
+
+### Eight dimensions
+
+1. Academic and Career
+2. Management and Leadership
+3. Sports and Recreation
+4. Culture and National Identity
+5. Volunteering
+6. Technical and Innovation
+7. Entrepreneurship
+8. Ethics and Spirituality
+
+The eight dimensions classify the areas of student development/activity. The press release says the six indicators are applied within each dimension. The handbook's score table lists the six indicators but does not fully spell out the database aggregation model (for example, whether the university stores six subtotals under each of eight dimensions, how cross-dimensional events are handled, or whether a single event can earn E1+E2+E3 simultaneously).
+
+### Important ambiguities — do not silently guess
+
+1. The rubric labels E1 and E2 separately. It is plausible that one programme participation can earn both role points and programme-level points, with E3 added if there is a placing/award, but the document does not give worked examples explicitly confirming stacking rules.
+2. The score-band text has a boundary inconsistency: one table says “minimum 20” for Novice while another rendered table header is garbled. The press release says minimum score 20, then 21–50, 51–80 and above 80. Implement bands as 20, 21–50, 51–80, >80 only after confirming the intended treatment of scores below 20.
+3. The E6 international award row has no point value in the published table.
+4. The handbook does not state a cap on repeat activities, a deduplication policy, or a maximum annual score.
+5. The handbook says scores are cumulative by year but does not clearly specify whether CGPA points are re-awarded each semester/year or counted once per academic year.
+6. The handbook does not state whether all eight dimensions must be populated or whether a student can reach a competency level through activity concentrated in fewer dimensions.
+7. The source is a 2023 publication. A current 2026 operational rubric or HEPA circular may supersede it.
+
+### Implementation recommendation
+
+Build TUAH as a transparent, auditable merit ledger:
+- Store each approved activity/achievement as a source record with student, academic year, dimension, indicator, role/level/placement, evidence/verification status, points awarded, source/rubric version and approver.
+- Calculate totals from approved ledger rows; do not store a manually editable total as the source of truth.
+- Preserve indicator and dimension subtotals and show the points breakdown to students.
+- Prevent duplicate claims for the same evidence/event/indicator.
+- Keep rubric values versioned so future HEPA changes do not rewrite historical scores.
+- Do not auto-award points from unverified CV text or inferred participation.
+- Keep the international E6 award value and scoring boundary questions configurable/unreleased until HEPA confirms them.
+
+### Research conclusion
+
+A defensible first implementation can reproduce the published point tables and cumulative-sum concept, but it cannot claim exact parity with UTeM's live myUTeM/SMP implementation until the unresolved stacking, yearly CGPA, duplicate/cap, below-20, and international-award rules are confirmed. The official myUTeM FAQ confirms that students can view “TUAH TEJA INDEX Information”, but it does not publish the calculation details.
+
