@@ -67,11 +67,11 @@ Allowed evidence labels for human annotation:
 
 Every generated task has gold_label=null and label_status=needs_human_review. Even a CV extraction with review_status=confirmed is not automatically a passage-level evidence label. Confirmed extraction status is preserved as provenance metadata only.
 
-All passages for the same student are assigned to the same train, validation, or test split using a local HMAC secret. This avoids the most obvious leakage from multiple CVs belonging to one student.
+All passages for the same student are assigned to the same train, validation, or test split using a local HMAC secret. All CVs belonging to the same student stay together. The exporter balances both the number of students and the number of annotation tasks across the three splits. Exact repeated (skill, passage) examples are retained in the earliest split only; duplicates in validation or test are excluded if that same evidence already appears in an earlier split. The summary reports how many tasks were excluded. This reduces direct evaluation leakage without splitting a student's CVs across datasets.
 
 ## 5. Important current limitations
 
-- The current database is small (33 parsed CVs in the audit). This is suitable for a pilot annotation workflow, not for claiming a reliable trained CV model.
+- The current database is small (33 parsed CVs in the audit, with tasks from only a subset of students). This is suitable for a pilot annotation workflow, not for claiming a reliable trained CV model. A larger independently labelled test set will still be needed.
 - The extractor currently creates skill entries with name and skill_id. The structured experience object also contains direct identifiers; this first exporter intentionally does not export that JSON object.
 - Skill evidence passages are generated only where a catalogue skill name can be matched exactly in the sanitised CV text. Paraphrases and aliases may be missed; annotators should be able to add missing skill candidates.
 - The script does not create synthetic positive pairs from students who happen to possess multiple skills.
