@@ -266,3 +266,26 @@ The mapping needs real committee IDs (and a decision on postgraduate cohorts) be
 - GitHub commits created for the TUAH reference module, its unit tests and the reasoning evidence fix.
 - Tests have **not** been executed in the application's runtime; no configured database or local project environment was available through this GitHub-only workflow.
 - No production database, student records, environment secrets or `main` branch were changed.
+
+
+## 7. Product direction correction — TUAH is externally calculated
+
+The project owner clarified that LI-Match must **not calculate the official TUAH Index**. Students should be asked to provide their existing TUAH score, and LI-Match should use that self-reported value as the replacement for the current work-experience factor in matching.
+
+Accordingly:
+- Removed the experimental `Code/tuah.py` scoring module and its unit tests. The earlier scoring reference is not part of the intended product.
+- Do not collect activity evidence or calculate E1–E6 in LI-Match.
+- Add a student profile field for the student's reported TUAH score, with clear wording that it is self-reported and not verified/calculated by LI-Match.
+- Replace the experience factor with TUAH in the match configuration and score explanation; do not continue to count work-experience months in the total.
+- Preserve the existing fourth-factor weight initially, so employer weight configurations still have four factors. The TUAH score must be converted to a documented 0–100 matching input; a sensible first implementation is to accept the reported numeric score and cap the matching input at 100, while retaining the original reported value for display. This cap/normalisation should be confirmed before production because official TUAH scores can exceed 100 (star tiers continue above 100).
+- Missing TUAH score should be treated as unavailable and excluded/renormalised by the existing `combine` function, rather than silently treated as zero.
+
+### Two programme committees
+
+The intended committee structure is two programme-family committees:
+1. Artificial Intelligence — BAXI and its approved programme-name aliases.
+2. Cyber Security / Computer Security — BAXZ and its approved programme-name aliases.
+
+The current schema models a committee login as an individual staff account (`users` + `committee`), not as a standalone programme group. Therefore two actual committee accounts cannot safely be fabricated. The accounts must be created for the nominated staff through the existing administrator committee-account workflow (or bulk import), with department/group values identifying AI and Cyber Security. Then the programme-to-group assignment can target those two configured groups. Never create fake staff names, emails, staff numbers or passwords.
+
+Postgraduate programme coverage remains to be confirmed; until then, the mapping should only cover the two confirmed undergraduate programmes.
