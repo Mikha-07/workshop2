@@ -330,8 +330,10 @@ def compute_match(student, vac):
     cgpa = cgpa_score(student["cgpa"], vac["min_cgpa"])
     prog = programme_score(student["programme"], vac["programme"])
 
-    # experience: 6 months or more = 100
-    exp = min(100.0, experience_months(student["experience"]) / 6 * 100)
+    # TUAH is calculated outside LI-Match and reported by the student.
+    # 400 points is the five-star reference ceiling for the matching scale.
+    # Keep the raw value on the profile; a missing score remains unavailable.
+    tuah_score = tuah.matching_score(student.get("tuah_score"))
 
     total, used = combine([
         ("cgpa", w_cgpa, cgpa),
