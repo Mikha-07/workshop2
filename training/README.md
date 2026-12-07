@@ -238,3 +238,22 @@ py training/diagnose_cv_evidence_models.py --validation training/exports/run-...
 ```
 
 The script accepts validation tasks only and rejects training or test rows. It writes local per-task predictions and a report with predicted-label counts and pairwise agreement rates. Agreement is a consistency diagnostic only: without independent gold labels it is not accuracy, does not prove correctness, and must not be used to declare a winning model. The test split remains untouched. These predictions are experimental evidence-only outputs and do not affect matching scores.
+
+## 14. Show experimental evidence suggestions in the student CV review
+
+The application can optionally load the **gold-only** CV evidence classifiers from the local training output. This is a student-facing review aid, not a production matching feature.
+
+1. Keep the generated model folder local; it is ignored by Git and must not be committed.
+2. In `Code/.env`, set `CV_EVIDENCE_MODEL_DIR` to the model folder. From the `Code/` directory, a typical relative value is:
+
+   ```dotenv
+   CV_EVIDENCE_MODEL_DIR=../training/exports/run-YYYYMMDDTHHMMSSZ/cv_evidence_models
+   ```
+
+3. Start the Flask app and open the student's CV review page.
+
+The page shows a category only when the gold-only Logistic Regression and Linear SVM models agree. When they disagree, it says so and does not choose a prediction. The app does not use the weak/provisional model, does not produce confidence or proficiency scores, and does not discover skills that spaCy missed. The student can review the quoted CV passage and separately mark that they reviewed the suggestions. The existing skill checkbox remains the student's decision to include or remove a CV-extracted skill.
+
+The model was not evaluated against labelled validation/test data. Its suggestions are experimental and may be wrong. The gold-only model only learned three categories represented in the user-reviewed training rows; it cannot currently classify work evidence or false positives. Students must still check the CV passages and can untick incorrect skills. Evidence-review metadata is stored with the CV extraction, not in `student_skill`, and does not affect the matching score. These suggestions are not shared with employers by this feature.
+
+If the environment variable is unset or the model files are missing, the CV review page works normally and simply shows no experimental suggestions. No database schema migration is required.
