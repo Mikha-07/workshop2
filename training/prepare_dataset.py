@@ -210,8 +210,9 @@ def fetch_database() -> dict[str, list[dict[str, Any]]]:
             ORDER BY vacancy_count DESC, s.skill_name
         """,
         "cvs": """
-            SELECT c.cv_id, c.student_id, c.parsed_text,
-                   e.extracted_skills, e.review_status::text AS review_status
+            SELECT c.cv_id, c.student_id, c.parsed_text, e.extracted_name,
+                   e.extracted_skills, e.extracted_experience,
+                   e.review_status::text AS review_status
             FROM student_cv c
             LEFT JOIN LATERAL (
                 SELECT extracted_skills, review_status, extraction_id
@@ -321,9 +322,13 @@ def build_cv_annotations(
                 if sid in skill_by_id and sid not in candidate_ids:
                     candidate_ids.append(sid)
 
+        structured = cv.get("extracted_experience") or {}
+        if not isinstance(structured, dict):
+            structured = {}
         sensitive = [
-            cv.get("extracted_name"), cv.get("email"), cv.get("phone"),
-            cv.get("matric_no"), cv.get("location"),
+            cv.get("extracted_name"), structured.get("name"),
+            structured.get("email"), structured.get("phone"),
+            structured.get("matric_no"), structured.get("location"),
         ]
         safe_text = redact_text(cv.get("parsed_text", ""), sensitive)
         passages = split_passages(safe_text)
