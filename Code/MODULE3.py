@@ -214,27 +214,11 @@ def load_vacancies(vacancy_ids=None, published_only=False, include_deleted=False
 # ===================================================================
 #  MATCHING ENGINE
 # ===================================================================
-def programme_key(programme):
-    """Programme names compare ignoring case and stray spaces (CSV imports)."""
-    return (programme or "").strip().casefold()
-
-
-RELATED_KEYS = [{programme_key(p) for p in group} for group in RELATED_GROUPS]
-
-
-def programme_score(student_programme, vacancy_programme):
-    """Same programme 100, related 50, other 0. None when the vacancy asks for none."""
-    wanted = programme_key(vacancy_programme)
-    if not wanted:
-        return None
-    mine = programme_key(student_programme)
-    if mine == wanted:
-        return 100.0
-    if any(mine in group and wanted in group for group in RELATED_KEYS):
-        return 50.0
-    return 0.0
-
-
+def programme_score(student_programme, vacancy_programme):
+    """Canonical programme family: same 100, reviewed related 50, other 0."""
+    return programmematch.score(student_programme, vacancy_programme)
+
+
 def cgpa_score(cgpa, minimum):
     """0-100: 70 at the vacancy minimum, rising to 100 at 4.00; below it, under 50.
 
