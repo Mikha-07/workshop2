@@ -194,6 +194,35 @@ def remove_cross_split_duplicate_evidence(
     return kept, excluded
 
 
+def deduplicate_within_split(
+    tasks: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
+    """Keep one annotation row per split/skill/passage and retain every occurrence."""
+    unique: dict[tuple[str, str, str], dict[str, Any]] = {}
+    occurrences: list[dict[str, Any]] = []
+    for task in tasks:
+        key = (
+            str(task["split"]),
+            str(task["skill_id"]),
+            normalise_passage(task["passage"]),
+        )
+        if key not in unique:
+            unique[key] = {**task, "occurrence_count": 0}
+        annotation = unique[key]
+        annotation["occurrence_count"] += 1
+        occurrences.append({
+            "annotation_task_id": annotation["task_id"],
+            "original_task_id": task["task_id"],
+            "split": task["split"],
+            "student_group": task["student_group"],
+            "cv_group": task["cv_group"],
+            "candidate_source": task["candidate_source"],
+            "extraction_review_status": task["extraction_review_status"],
+        })
+    deduplicated = list(unique.values())
+    return deduplicated, occurrences, len(tasks) - len(deduplicated)
+
+
 def redact_text(text: str, sensitive_values: list[Any] | None = None) -> str:
     """Remove direct identifiers and invisible control/format characters."""
     cleaned = unicodedata.normalize("NFKC", str(text or ""))
@@ -526,26 +555,51 @@ def build_cv_annotations(
         task["split"] = split_by_student[str(task["student_group"])]
 
     counts["cv_annotation_tasks_before_eval_dedup"] = len(tasks)
+    assigned_students_by_split = {
+        split_name: {
+            student for student, assigned_split in split_by_student.items()
+            if assigned_split == split_name
+        }
+        for split_name in ("train", "validation", "test")
+    }
     tasks, excluded_duplicates = remove_cross_split_duplicate_evidence(tasks)
-    counts["cv_tasks_excluded_duplicate_evidence"] = excluded_duplicates
+    counts["cv_tasks_excluded_cross_split_duplicates"] = excluded_duplicates
+    tasks, occurrences, within_split_duplicates = deduplicate_within_split(tasks)
+    counts["cv_tasks_deduplicated_within_split"] = within_split_duplicates
+    counts["cv_evidence_occurrences"] = len(occurrences)
     counts["cv_annotation_tasks"] = len(tasks)
+    represented_students_by_split = {
+        split_name: {
+            row["student_group"] for row in occurrences if row["split"] == split_name
+        }
+        for split_name in ("train", "validation", "test")
+    }
     counts["cv_unique_student_groups"] = len(split_by_student)
+    counts["cv_student_groups_removed_by_cross_split_dedup"] = sum(
+        len(assigned_students_by_split[name] - represented_students_by_split[name])
+        for name in assigned_students_by_split
+    )
     counts["cv_unique_passages"] = len({normalise_passage(task["passage"]) for task in tasks})
     counts["cv_unique_skill_passage_pairs"] = len({
         (str(task["skill_id"]), normalise_passage(task["passage"])) for task in tasks
     })
     counts["cv_tasks_with_control_chars"] = sum(
-        any(unicodedata.category(char) in {"Cc", "Cf", "Cs"} and char not in "\n\r\t"
+        any(unicodedata.category(char) in {"Cc", "Cf", "Cs"} and char not in "\\n\\r\\t"
             for char in task["passage"])
         for task in tasks
     )
     for split_name in ("train", "validation", "test"):
+        counts[f"cv_students_assigned_{split_name}"] = len(assigned_students_by_split[split_name])
+        counts[f"cv_students_{split_name}"] = len(represented_students_by_split[split_name])
+        counts[f"cv_students_removed_{split_name}"] = len(
+            assigned_students_by_split[split_name] - represented_students_by_split[split_name]
+        )
         counts[f"cv_tasks_{split_name}"] = sum(task["split"] == split_name for task in tasks)
-        counts[f"cv_students_{split_name}"] = len({
-            task["student_group"] for task in tasks if task["split"] == split_name
-        })
+        counts[f"cv_occurrences_{split_name}"] = sum(
+            row["split"] == split_name for row in occurrences
+        )
     validate_cv_annotations(tasks)
-    return tasks, counts
+    return tasks, occurrences, counts
 
 
 def write_outputs(data, output: Path, secret: bytes):
@@ -555,12 +609,13 @@ def write_outputs(data, output: Path, secret: bytes):
     bge_labelled, bge_unlabelled, missing, demand = build_bge_data(
         data["skills"], data["vacancy_skill_demand"], seed_pairs, aliases
     )
-    cv_tasks, cv_counts = build_cv_annotations(data["cvs"], data["skills"], secret)
+    cv_tasks, cv_occurrences, cv_counts = build_cv_annotations(data["cvs"], data["skills"], secret)
 
     jsonl_write(output / "bge_seed_pairs.jsonl", bge_labelled)
     jsonl_write(output / "bge_pairs_needing_review.jsonl", bge_unlabelled)
     validate_cv_annotations(cv_tasks)
     jsonl_write(output / "cv_evidence_annotation_tasks.jsonl", cv_tasks)
+    jsonl_write(output / "cv_evidence_occurrences.jsonl", cv_occurrences)
     jsonl_write(output / "vacancy_skill_demand_context.jsonl", demand)
 
     summary = {
@@ -596,6 +651,7 @@ def write_outputs(data, output: Path, secret: bytes):
             "CV extraction review status is metadata, not a passage-level evidence label.",
             "All CVs belonging to a student stay in one split; allocation balances student counts and task counts approximately.",
             "Exact repeated skill/passage evidence is excluded from validation/test when it already appears in an earlier split.",
+            "Within each split, identical skill/passage evidence is represented by one annotation task; cv_evidence_occurrences.jsonl preserves pseudonymous student/CV provenance and occurrence counts.",
             "Split allocation is deterministic for the current student groups and local HMAC secret; a changed dataset can change allocations.",
             "Review and correct redactions before sharing any export outside the project.",
         ],
