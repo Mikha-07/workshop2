@@ -64,17 +64,27 @@ def split_by_unordered_pair(annotations: list[dict], seed: int = 20261208,
         if directions != {(pair[0], pair[1]), (pair[1], pair[0])}:
             raise ValueError(f"Both directions are required for pair {pair}")
 
-    keys = sorted(grouped)
-    random.Random(seed).shuffle(keys)
-    n_train = max(1, int(len(keys) * train_fraction))
-    n_val = max(1, int(len(keys) * validation_fraction))
-    if n_train + n_val >= len(keys):
-        raise ValueError("Not enough unordered pairs for train/validation/test")
+    # Stratify by the two directional labels as a group signature. This
+    # preserves reverse-direction pairs while distributing label patterns.
+    buckets = defaultdict(list)
+    for key, rows in grouped.items():
+        signature = tuple(sorted(row["label"] for row in rows))
+        buckets[signature].append(key)
+    rng = random.Random(seed)
     assignment = {}
-    for i, key in enumerate(keys):
-        assignment[key] = "train" if i < n_train else (
-            "validation" if i < n_train + n_val else "test"
-        )
+    for keys in buckets.values():
+        rng.shuffle(keys)
+        n_train = max(1, int(len(keys) * train_fraction))
+        n_val = max(1, int(len(keys) * validation_fraction)) if len(keys) >= 3 else 0
+        if n_train + n_val >= len(keys):
+            n_train = max(1, len(keys) - 1)
+            n_val = 0
+        for i, key in enumerate(keys):
+            assignment[key] = "train" if i < n_train else (
+                "validation" if i < n_train + n_val else "test"
+            )
+    if set(assignment.values()) != {"train", "validation", "test"}:
+        raise ValueError("Need enough unordered pairs across label patterns for all three splits")
     result = {name: [] for name in ("train", "validation", "test")}
     for key, rows in grouped.items():
         result[assignment[key]].extend(rows)
@@ -210,7 +220,7 @@ def main(argv=None) -> int:
                           "0": "student-held skill cannot satisfy vacancy-wanted skill"},
         "role_prefixes": {"left": "Vacancy requires:", "right": "Student has:"},
         "split_unordered_pair_counts": {
-            name: len({tuple(sorted((r["skill1_id"], r["skill2_id"])) for r in rows})
+            name: len({tuple(sorted((r["skill1_id"], r["skill2_id"]))) for r in rows})
             for name, rows in splits.items()
         },
         "split_directional_row_counts": {name: len(rows) for name, rows in splits.items()},
