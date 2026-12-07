@@ -1232,8 +1232,6 @@ def extraction_data(extraction, student, me):
                 "skill_id": skill_id,
                 "name": names.get(skill_id, name),
                 "checked": True,
-                "evidence_suggestions": (item.get("evidence_suggestions") or [] if isinstance(item, dict) else []),
-                "evidence_reviewed": (item.get("evidence_reviewed") is True if isinstance(item, dict) else False),
             })
 
     def rows(key, fields):
@@ -1302,11 +1300,6 @@ def review_from_form(form, student, me):
     """Read the review form back, so a validation error keeps the edits."""
     names, ids = skill_maps()
     chosen = []
-    reviewed_evidence = {
-        int(raw) for raw in form.getlist("evidence_reviewed")
-        if str(raw).isdigit()
-    }
-
     for raw in form.getlist("skills"):
         if raw.isdigit() and int(raw) in names:
             chosen.append(int(raw))
@@ -1334,8 +1327,6 @@ def review_from_form(form, student, me):
             "skill_id": skill_id,
             "name": names[skill_id],
             "checked": True,
-            "evidence_suggestions": [],
-            "evidence_reviewed": skill_id in reviewed_evidence,
         } for skill_id in chosen],
         "custom_skills": custom,
         # Echoed back when the page has to be shown again, so a rejected save
@@ -1459,23 +1450,6 @@ def cv_review(student, cv_id):
         sections = None if section == "all" else {section}
 
         data = review_from_form(request.form, student, g.me)
-        saved_evidence = {}
-        for item in (extraction["extracted_skills"] or []) if extraction else []:
-            if isinstance(item, dict) and item.get("skill_id"):
-                saved_evidence[int(item["skill_id"])] = item
-        for skill in data["skills"]:
-            previous = saved_evidence.get(skill["skill_id"], {})
-            skill["evidence_suggestions"] = previous.get("evidence_suggestions") or []
-        if section in ("all", "skills") and cv.get("parsed_text"):
-            try:
-                generated = cv_evidence.suggest_for_skills(
-                    data["skills"], cv["parsed_text"], SKILL_ALIASES
-                )
-                for skill in data["skills"]:
-                    if not skill["evidence_suggestions"]:
-                        skill["evidence_suggestions"] = generated.get(skill["skill_id"], [])
-            except Exception as exc:
-                log.warning("Experimental CV evidence suggestions unavailable: %s", exc)
         cgpa = as_cgpa(data["cgpa"])
 
         if section in ("all", "personal"):
@@ -1575,19 +1549,24 @@ def cv_review(student, cv_id):
                     "skill_id": row["skill_id"],
                     "name": row["skill_name"],
                     "checked": True,
-                    "evidence_suggestions": prior.get("evidence_suggestions") or [],
-                    "evidence_reviewed": prior.get("evidence_reviewed") is True,
                 })
+        # Suggest only catalogue skills explicitly named in the CV through
+        # conservative aliases the initial extractor does not recognise.
+        data["suggested_skills"] = []
         if cv.get("parsed_text"):
             try:
-                generated = cv_evidence.suggest_for_skills(
-                    data["skills"], cv["parsed_text"], SKILL_ALIASES
+                raw_extracted = extract_cv(cv["parsed_text"]).get("skills", [])
+                excluded_ids = {int(item["skill_id"]) for item in raw_extracted
+                                if item.get("skill_id")}
+                excluded_ids.update(int(item["skill_id"]) for item in data["skills"]
+                                    if item.get("skill_id"))
+                catalogue_rows = [row for _label, rows in skill_taxonomy()
+                                  for row in rows]
+                data["suggested_skills"] = cv_evidence.suggest_missing_skills(
+                    cv["parsed_text"], excluded_ids, catalogue_rows
                 )
-                for skill in data["skills"]:
-                    if not skill.get("evidence_suggestions"):
-                        skill["evidence_suggestions"] = generated.get(skill["skill_id"], [])
             except Exception as exc:
-                log.warning("Experimental CV evidence suggestions unavailable: %s", exc)
+                log.warning("CV missing-skill suggestions unavailable: %s", exc)
 
     return render_template(
         "module1/cv_review.html",
@@ -1602,7 +1581,6 @@ def cv_review(student, cv_id):
         locations=options.LOCATIONS,
         extraction_engine="spaCy + rules" if spacy_nlp() else "rules only",
         spacy_available=bool(spacy_nlp()),
-        evidence_model_available=cv_evidence.model_available(),
         review_status=(extraction["review_status"] if extraction else None),
         found={
             "skills": len(data["skills"]),
