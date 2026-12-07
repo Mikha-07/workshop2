@@ -291,6 +291,21 @@ def breakdown(student, vacancy, stored=None):
 
         note = PART_NOTES[key]
 
+        if match and key == "programme_score":
+            analysis = match.get("programme_analysis") or {}
+            suggestions = analysis.get("suggestions") or []
+            if suggestions:
+                top = suggestions[0]
+                engine = (analysis.get("engine") or "unknown").upper()
+                note += (" · curriculum analysis (%s, diagnostic only; not included "
+                         "in score) suggests %s (%.3f). Review the programme "
+                         "curriculum before treating this as a classification."
+                         % (engine, top["family"], top["similarity"]))
+            elif analysis.get("status") == "insufficient_curriculum":
+                note += (" · no curriculum description is available yet; add "
+                         "course/module details to the student's Education description "
+                         "to receive an AI suggestion.")
+
         # Say which skills were credited only because they are close to one the
         # vacancy asks for, so the score can still be defended line by line.
         if match and key == "skill_score" and match.get("similar_skills"):
