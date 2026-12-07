@@ -186,3 +186,44 @@ Outputs:
 - `cv_evidence_consolidation_audit.json`: aggregate counts and structural checks.
 
 The script does not claim semantic correctness. The combined experimental file must not be used for final evaluation, and the current V2 export contributes only one holdout task in total, which is insufficient for meaningful validation. Keep the original source files unchanged. All files remain local and should not be committed.
+
+
+## 12. Train the CV evidence classifier baseline (evidence-only)
+
+The agreed LI-Match architecture keeps three responsibilities separate:
+
+1. spaCy remains the initial CV skill-candidate extractor.
+2. The CV evidence classifier evaluates a candidate skill together with its supporting CV passage. It does not replace extraction, estimate actual proficiency, or decide whether a student is allowed to add a skill.
+3. Existing BGE semantic matching continues to compare confirmed student skills with vacancy requirements. The evidence classifier does not change the matching score.
+
+Students may confirm or add skills even when the CV contains no supporting passage. Evidence is supplementary context for the student and, subject to the product's sharing/consent rules, the employer.
+
+Train the first gold-only baseline from the consolidated file:
+
+\`\`\`powershell
+py training/train_cv_evidence_baseline.py --input training/exports/run-.../cv_consolidated/cv_evidence_train_combined_experimental.jsonl --out training/exports/run-.../cv_evidence_models
+\`\`\`
+
+The script downloads/caches BAAI/bge-small-en-v1.5 on first use, encodes each candidate-skill/passage pair, and fits Logistic Regression and Linear SVM classifiers. It writes model artifacts and a training report under the output folder. The gold-only run selects only the 245 user-reviewed examples; provisional AI suggestions are excluded.
+
+To run a separate weak-supervision experiment that includes the 106 provisional V2 suggestions at a lower sample weight:
+
+\`\`\`powershell
+py training/train_cv_evidence_baseline.py --input training/exports/run-.../cv_consolidated/cv_evidence_train_combined_experimental.jsonl --out training/exports/run-.../cv_evidence_models --include-provisional --provisional-weight 0.25
+\`\`\`
+
+This creates a separate experimental model directory. It does not overwrite the gold-only artifacts. The default provisional weight is deliberately conservative and is an experiment setting, not a validated optimum.
+
+Important limitations:
+- The user-reviewed dataset currently represents only three of the five evidence labels. The first baseline therefore cannot learn the missing work and false-positive classes from gold examples.
+- The 106 AI-suggested examples may be used only in the separately named weak-supervision experiment. They are not gold labels.
+- The validation and test files are unlabelled, so the script reports no accuracy, F1, or generalisation claim. Training-set fit is not a valid substitute for independent evaluation.
+- This classifier answers: given a candidate skill and a passage, what evidence category does the passage support? It does not discover every skill in a whole CV. A separate BGE-assisted skill-discovery benchmark would be needed to test whether spaCy misses additional catalogue skills.
+- The script trains local artifacts only. It does not change spaCy extraction, student skill confirmation, BGE vacancy matching, the matching formula, employer-facing screens, or production database records.
+- Model files and reports should remain in the ignored local training exports folder and must not be committed with private CV data.
+
+Run the unit tests:
+
+\`\`\`powershell
+py -m unittest discover -s training -p "test_*.py" -v
+\`\`\`
