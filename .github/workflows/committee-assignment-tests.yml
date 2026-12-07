@@ -1,0 +1,31 @@
+name: Committee assignment unit tests
+
+on:
+  pull_request:
+    paths:
+      - "Code/committee_assignment.py"
+      - "Code/test_committee_assignment.py"
+      - "Code/tuah.py"
+      - "Code/test_tuah.py"
+      - ".github/workflows/committee-assignment-tests.yml"
+  push:
+    paths:
+      - "Code/committee_assignment.py"
+      - "Code/test_committee_assignment.py"
+      - "Code/tuah.py"
+      - "Code/test_tuah.py"
+      - ".github/workflows/committee-assignment-tests.yml"
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Code
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run pure unit tests
+        run: python -m unittest test_committee_assignment test_tuah -v
