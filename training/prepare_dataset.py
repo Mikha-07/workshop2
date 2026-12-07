@@ -312,6 +312,7 @@ def build_cv_annotations(
         if not isinstance(extracted, list):
             extracted = []
 
+        extracted_candidate_ids = set()
         candidate_ids = []
         for item in extracted:
             if isinstance(item, dict):
@@ -319,8 +320,10 @@ def build_cv_annotations(
                     sid = int(item.get("skill_id"))
                 except (TypeError, ValueError):
                     continue
-                if sid in skill_by_id and sid not in candidate_ids:
-                    candidate_ids.append(sid)
+                if sid in skill_by_id:
+                    extracted_candidate_ids.add(sid)
+                    if sid not in candidate_ids:
+                        candidate_ids.append(sid)
 
         structured = cv.get("extracted_experience") or {}
         if not isinstance(structured, dict):
@@ -333,10 +336,15 @@ def build_cv_annotations(
         safe_text = redact_text(cv.get("parsed_text", ""), sensitive)
         passages = split_passages(safe_text)
 
-        if not candidate_ids:
-            for row in skills:
-                if any(contains_skill(p, row["skill_name"]) for p in passages):
-                    candidate_ids.append(int(row["skill_id"]))
+        # Add exact catalogue mentions even when the extraction supplied some
+        # candidates; this recovers additional skill evidence and paraphrase
+        # review opportunities without assigning any labels automatically.
+        for row in skills:
+            sid = int(row["skill_id"])
+            if sid not in candidate_ids and any(
+                contains_skill(p, row["skill_name"]) for p in passages
+            ):
+                candidate_ids.append(sid)
 
         for sid in candidate_ids:
             skill = skill_by_id[sid]
@@ -352,7 +360,8 @@ def build_cv_annotations(
                     "passage": passage,
                     "extraction_review_status": review_status,
                     "candidate_source": (
-                        "extraction_candidate" if extracted else "catalogue_mention_candidate"
+                        "extraction_candidate" if sid in extracted_candidate_ids
+                        else "catalogue_mention_candidate"
                     ),
                     "gold_label": None,
                     "label_status": "needs_human_review",
