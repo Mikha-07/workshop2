@@ -1536,11 +1536,13 @@ def cv_review(student, cv_id):
                ORDER BY sk.skill_name""",
             (student_id,),
         )
-        if saved_skills:            data["skills"] = []
-            for row in saved_skills:                data["skills"].append({
-                    "skill_id": row["skill_id"],
-                    "name": row["skill_name"],
-                    "checked": True,
+        if saved_skills:
+            data["skills"] = []
+            for row in saved_skills:
+                data["skills"].append({
+                    "skill_id": row["skill_id"],
+                    "name": row["skill_name"],
+                    "checked": True,
                 })
 
     # Suggest only catalogue skills explicitly named in the CV through
