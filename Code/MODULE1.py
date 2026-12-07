@@ -1550,23 +1550,24 @@ def cv_review(student, cv_id):
                     "name": row["skill_name"],
                     "checked": True,
                 })
-        # Suggest only catalogue skills explicitly named in the CV through
-        # conservative aliases the initial extractor does not recognise.
-        data["suggested_skills"] = []
-        if cv.get("parsed_text"):
-            try:
-                raw_extracted = extract_cv(cv["parsed_text"]).get("skills", [])
-                excluded_ids = {int(item["skill_id"]) for item in raw_extracted
-                                if item.get("skill_id")}
-                excluded_ids.update(int(item["skill_id"]) for item in data["skills"]
-                                    if item.get("skill_id"))
-                catalogue_rows = [row for _label, rows in skill_taxonomy()
-                                  for row in rows]
-                data["suggested_skills"] = cv_evidence.suggest_missing_skills(
-                    cv["parsed_text"], excluded_ids, catalogue_rows
-                )
-            except Exception as exc:
-                log.warning("CV missing-skill suggestions unavailable: %s", exc)
+
+    # Suggest only catalogue skills explicitly named in the CV through
+    # conservative aliases the initial extractor does not recognise.
+    data["suggested_skills"] = []
+    if cv.get("parsed_text"):
+        try:
+            raw_extracted = extract_cv(cv["parsed_text"]).get("skills", [])
+            excluded_ids = {int(item["skill_id"]) for item in raw_extracted
+                            if item.get("skill_id")}
+            excluded_ids.update(int(item["skill_id"]) for item in data["skills"]
+                                if item.get("skill_id"))
+            catalogue_rows = [row for _label, rows in skill_taxonomy()
+                              for row in rows]
+            data["suggested_skills"] = cv_evidence.suggest_missing_skills(
+                cv["parsed_text"], excluded_ids, catalogue_rows
+            )
+        except Exception as exc:
+            log.warning("CV missing-skill suggestions unavailable: %s", exc)
 
     return render_template(
         "module1/cv_review.html",
