@@ -41,6 +41,12 @@ GENERIC_ALIASES = {
     "database", "development", "frontend", "framework", "html", "http",
     "javascript", "json", "language", "model", "programming", "query",
     "server", "software", "sql", "web",
+    # High-frequency, low-specificity terms found in the first alias audit.
+    # These often occur in unrelated CV contexts and do not identify a skill.
+    "python", "application", "prototype", "project", "analysis", "learning",
+    "support", "management", "network", "design", "training", "requirements",
+    "machine", "testing", "native", "structured", "document", "interface",
+    "customer", "single", "page",
 }
 
 
@@ -169,11 +175,12 @@ def build_alias_expansion_tasks(
         "label_counts": {label: 0 for label in LABELS},
         "policy": [
             "All alias matches are unlabelled candidates, never automatic evidence labels.",
-            "Only distinctive aliases of at least four characters are considered; generic aliases are excluded.",
+            "Only distinctive aliases of at least four characters are considered; generic and empirically high-noise aliases are excluded.",
             "Existing exact-name tasks are excluded to avoid duplicate annotation work.",
             "Existing student train/validation/test assignments are preserved.",
             "Validation and test candidates remain unlabelled and are never included in training annotations.",
             "Alias matching may produce false positives; human review is mandatory.",
+            "High-noise terms identified by the first annotation audit are excluded from future candidate generation.",
         ],
         "limitations": [
             "This expands recall of candidate discovery, not the number of independently verified examples.",
