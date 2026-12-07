@@ -8,7 +8,7 @@ DO $$
 BEGIN
     ALTER TABLE student
         ADD CONSTRAINT student_tuah_score_nonnegative
-        CHECK (tuah_score IS NULL OR (tuah_score >= 0 AND tuah_score <> 'NaN'::numeric));
+        CHECK (tuah_score IS NULL OR (tuah_score >= 0 AND tuah_score <= 100000 AND tuah_score <> 'NaN'::numeric));
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 COMMENT ON COLUMN student.tuah_score IS
