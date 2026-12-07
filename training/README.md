@@ -106,3 +106,30 @@ py -m unittest discover -s training -p "test_*.py" -v
 ```
 
 These tests do not connect to PostgreSQL or require student data.
+
+
+## 8. Validate reviewed CV labels and prepare Colab files
+
+After the training-split annotations have been reviewed, run this local-only preparation step from the repository root (or use paths relative to your current directory):
+
+```powershell
+py training/validate_and_prepare_cv_dataset.py --tasks training/exports/run-.../cv_evidence_annotation_tasks.jsonl --annotations training/exports/run-.../cv_evidence_annotations.jsonl
+```
+
+By default, outputs are written to a `colab_ready` folder beside the annotation file. You can choose another output folder with `--out`.
+
+The script fails closed if task IDs are missing/duplicated, annotations are duplicated or refer to unknown tasks, labels are invalid, any training task is unannotated, or an annotation targets validation/test data. It does not modify the source task or annotation files.
+
+Outputs:
+- `cv_evidence_train.jsonl`: training passages with the reviewed label in `gold_label` and `label_status=human_reviewed`.
+- `cv_evidence_validation_unlabelled.jsonl`: validation passages, with no labels.
+- `cv_evidence_test_unlabelled.jsonl`: test passages, with no labels.
+- `cv_evidence_audit.json`: counts and validation results.
+
+Reviewer notes are preserved verbatim. If notes still contain AI-suggestion wording, the audit flags the count; it does not rewrite notes. This script verifies structural integrity and split boundaries, not the semantic correctness of every human judgement. Validation and test labels must be created independently before they can be used for model selection or final evaluation.
+
+Run tests:
+
+```powershell
+py -m unittest discover -s training -p "test_*.py" -v
+```
