@@ -18,6 +18,7 @@ import os
 import re
 import secrets
 import sys
+import unicodedata
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -106,16 +107,94 @@ def pseudonym(secret: bytes, kind: str, raw_id: Any) -> str:
     return digest[:20]
 
 
-def student_split(secret: bytes, student_id: Any) -> tuple[str, str]:
-    digest = hmac.new(secret, f"split:{student_id}".encode(), hashlib.sha256).digest()
-    bucket = int.from_bytes(digest[:4], "big") / 2**32
-    split = "train" if bucket < 0.8 else ("validation" if bucket < 0.9 else "test")
-    return pseudonym(secret, "student", student_id), split
+def normalise_passage(text: str) -> str:
+    """Stable comparison key for duplicate-evidence grouping."""
+    return " ".join(unicodedata.normalize("NFKC", str(text or "")).casefold().split())
+
+
+def _component_roots(tasks: list[dict[str, Any]]) -> set[str]:
+    students = {str(task["student_group"]) for task in tasks}
+    parent = {student: student for student in students}
+
+    def find(student: str) -> str:
+        if parent[student] != student:
+            parent[student] = find(parent[student])
+        return parent[student]
+
+    evidence_students: dict[tuple[str, str], list[str]] = {}
+    for task in tasks:
+        key = (str(task["skill_id"]), normalise_passage(task["passage"]))
+        evidence_students.setdefault(key, []).append(str(task["student_group"]))
+    for members in evidence_students.values():
+        for member in members[1:]:
+            left, right = find(members[0]), find(member)
+            if left != right:
+                parent[right] = left
+    return {find(student) for student in students}
+
+
+def assign_grouped_splits(tasks: list[dict[str, Any]], secret: bytes) -> dict[str, str]:
+    """Balance students while keeping identical skill/passage evidence in one split."""
+    students = {str(task["student_group"]) for task in tasks}
+    if len(students) < 3:
+        return {student: "train" for student in students}
+
+    parent = {student: student for student in students}
+
+    def find(student: str) -> str:
+        if parent[student] != student:
+            parent[student] = find(parent[student])
+        return parent[student]
+
+    def union(left: str, right: str) -> None:
+        root_left, root_right = find(left), find(right)
+        if root_left != root_right:
+            parent[root_right] = root_left
+
+    evidence_students: dict[tuple[str, str], list[str]] = {}
+    for task in tasks:
+        key = (str(task["skill_id"]), normalise_passage(task["passage"]))
+        evidence_students.setdefault(key, []).append(str(task["student_group"]))
+    for members in evidence_students.values():
+        for member in members[1:]:
+            union(members[0], member)
+
+    components: dict[str, list[str]] = {}
+    for student in students:
+        components.setdefault(find(student), []).append(student)
+
+    total = len(students)
+    train_target = max(1, round(total * 0.70))
+    validation_target = max(1, round(total * 0.15))
+    test_target = max(1, total - train_target - validation_target)
+    targets = {"train": train_target, "validation": validation_target, "test": test_target}
+    while sum(targets.values()) > total:
+        targets["train"] -= 1
+
+    def order(item: tuple[str, list[str]]) -> tuple[int, str]:
+        members = sorted(item[1])
+        digest = hmac.new(secret, ("component:" + "|".join(members)).encode(), hashlib.sha256).hexdigest()
+        return (-len(members), digest)
+
+    used = {name: 0 for name in targets}
+    assigned: dict[str, str] = {}
+    tie_order = {"train": 2, "validation": 1, "test": 0}
+    for _, members in sorted(components.items(), key=order):
+        split = max(targets, key=lambda name: (targets[name] - used[name], tie_order[name]))
+        for student in members:
+            assigned[student] = split
+        used[split] += len(members)
+    return assigned
 
 
 def redact_text(text: str, sensitive_values: list[Any] | None = None) -> str:
-    """Remove common direct identifiers before any passage is exported."""
-    cleaned = str(text or "")
+    """Remove direct identifiers and invisible control/format characters."""
+    cleaned = unicodedata.normalize("NFKC", str(text or ""))
+    cleaned = "".join(
+        char if char in "\\n\\r\\t" or unicodedata.category(char) not in {"Cc", "Cf", "Cs"}
+        else " "
+        for char in cleaned
+    )
     for value in sensitive_values or []:
         candidate = str(value or "").strip()
         if len(candidate) >= 3:
@@ -329,6 +408,32 @@ def build_bge_data(
     return labelled, unlabelled, missing, demand
 
 
+def validate_cv_annotations(tasks: list[dict[str, Any]]) -> None:
+    """Fail closed if labels, control characters, or split leakage are detected."""
+    ids = [task["task_id"] for task in tasks]
+    if len(ids) != len(set(ids)):
+        raise ValueError("Duplicate CV annotation task_id values detected.")
+    student_splits: dict[str, set[str]] = {}
+    evidence_splits: dict[tuple[str, str], set[str]] = {}
+    for task in tasks:
+        if task.get("gold_label") is not None:
+            raise ValueError("CV annotation tasks must remain unlabelled until human review.")
+        if not task.get("passage", "").strip():
+            raise ValueError("An empty CV passage was generated.")
+        if any(
+            unicodedata.category(char) in {"Cc", "Cf", "Cs"} and char not in "\\n\\r\\t"
+            for char in task["passage"]
+        ):
+            raise ValueError("A CV passage still contains an invisible control/format character.")
+        student_splits.setdefault(str(task["student_group"]), set()).add(task["split"])
+        key = (str(task["skill_id"]), normalise_passage(task["passage"]))
+        evidence_splits.setdefault(key, set()).add(task["split"])
+    if any(len(splits) > 1 for splits in student_splits.values()):
+        raise ValueError("A student's CV tasks were assigned to more than one split.")
+    if any(len(splits) > 1 for splits in evidence_splits.values()):
+        raise ValueError("Identical skill/passage evidence leaked across dataset splits.")
+
+
 def build_cv_annotations(
     cvs: list[dict[str, Any]],
     skills: list[dict[str, Any]],
@@ -340,7 +445,7 @@ def build_cv_annotations(
     counts: Counter = Counter()
 
     for cv in cvs:
-        student_key, split = student_split(secret, cv["student_id"])
+        student_key = pseudonym(secret, "student", cv["student_id"])
         cv_key = pseudonym(secret, "cv", cv["cv_id"])
         extracted = cv.get("extracted_skills") or []
         review_status = str(cv.get("review_status") or "no_extraction")
@@ -389,7 +494,6 @@ def build_cv_annotations(
                     "task_id": f"{cv_key}:{sid}:{index}",
                     "student_group": student_key,
                     "cv_group": cv_key,
-                    "split": split,
                     "skill_id": sid,
                     "skill_name": skill["skill_name"],
                     "passage": passage,
@@ -407,9 +511,31 @@ def build_cv_annotations(
                     ],
                 })
                 counts["cv_annotation_tasks"] += 1
-                counts[f"cv_tasks_{split}"] += 1
         counts["parsed_cvs"] += 1
         counts[f"cvs_{review_status}"] += 1
+
+    split_by_student = assign_grouped_splits(tasks, secret)
+    for task in tasks:
+        task["split"] = split_by_student[str(task["student_group"])]
+
+    counts["cv_annotation_tasks"] = len(tasks)
+    counts["cv_unique_student_groups"] = len(split_by_student)
+    counts["cv_leakage_components"] = len(_component_roots(tasks))
+    counts["cv_unique_passages"] = len({normalise_passage(task["passage"]) for task in tasks})
+    counts["cv_unique_skill_passage_pairs"] = len({
+        (str(task["skill_id"]), normalise_passage(task["passage"])) for task in tasks
+    })
+    counts["cv_tasks_with_control_chars"] = sum(
+        any(unicodedata.category(char) in {"Cc", "Cf", "Cs"} and char not in "\\n\\r\\t"
+            for char in task["passage"])
+        for task in tasks
+    )
+    for split_name in ("train", "validation", "test"):
+        counts[f"cv_tasks_{split_name}"] = sum(task["split"] == split_name for task in tasks)
+        counts[f"cv_students_{split_name}"] = len({
+            task["student_group"] for task in tasks if task["split"] == split_name
+        })
+    validate_cv_annotations(tasks)
     return tasks, counts
 
 
@@ -424,6 +550,7 @@ def write_outputs(data, output: Path, secret: bytes):
 
     jsonl_write(output / "bge_seed_pairs.jsonl", bge_labelled)
     jsonl_write(output / "bge_pairs_needing_review.jsonl", bge_unlabelled)
+    validate_cv_annotations(cv_tasks)
     jsonl_write(output / "cv_evidence_annotation_tasks.jsonl", cv_tasks)
     jsonl_write(output / "vacancy_skill_demand_context.jsonl", demand)
 
@@ -458,7 +585,8 @@ def write_outputs(data, output: Path, secret: bytes):
             "Catalogue pairs are unlabelled; no similarity labels are inferred from category or co-occurrence.",
             "Every CV passage has gold_label=null until a human annotator reviews it.",
             "CV extraction review status is metadata, not a passage-level evidence label.",
-            "Student-level train/validation/test grouping is deterministic only on this local machine's split secret.",
+            "CV splits keep each student together and also group students sharing identical skill/passage evidence to prevent leakage.",
+            "Split allocation is deterministic for the current student/evidence groups and local HMAC secret; a changed dataset can change allocations.",
             "Review and correct redactions before sharing any export outside the project.",
         ],
     }
