@@ -10,7 +10,7 @@ exactly one implementation of the formula:
     CGPA        70-100 when it meets the vacancy minimum, below 50 when it does
                 not
     programme   same programme 100, related programme 50, other 0
-    experience  100 once the student has six months or more
+    TUAH        student-reported score normalised to 0-100 against 400 points
 
 Those four 0-100 parts are combined with the weights the employer saved for
 that vacancy in match_config, so one student can rank differently for two
@@ -107,7 +107,7 @@ PARTS = (
     ("skill_score", "Skills", "skill_weight"),
     ("cgpa_score", "CGPA", "cgpa_weight"),
     ("programme_score", "Programme", "programme_weight"),
-    ("experience_score", "Experience", "experience_weight"),
+    ("experience_score", "TUAH Index", "experience_weight"),
 )
 
 
@@ -116,7 +116,7 @@ PARTS = (
 # ===================================================================
 STUDENT_SQL = """
     SELECT s.student_id, s.user_id, s.full_name, s.matric_no, s.programme,
-           s.cgpa, s.profile_status, s.committee_id
+           s.cgpa, s.tuah_score, s.profile_status, s.committee_id
     FROM student s
 """
 
@@ -186,6 +186,7 @@ def load_students(student_ids=None):
         "matric_no": r["matric_no"],
         "programme": r["programme"],
         "cgpa": MODULE3.num(r["cgpa"]),
+        "tuah_score": MODULE3.maybe_num(r["tuah_score"]),
         "profile_status": r["profile_status"],
         "committee_id": r["committee_id"],
         "skills": skills[r["student_id"]],
@@ -481,18 +482,17 @@ def explain(parts, total, match, vacancy, student):
                      % (programme or "any programme", student.get("programme") or "none",
                         fit, prog_part["score"], prog_part["points"] or 0))
 
-    months = MODULE3.experience_months(student.get("experience") or [])
-    exp_part = by_key["experience_score"]
-    if months >= 6:
-        lines.append("Experience: %d months confirmed, and 6 months is full marks, so "
-                     "100 of 100 and %.1f points."
-                     % (months, exp_part["points"] or 0))
-    elif months:
-        lines.append("Experience: %d months confirmed; 6 months is full marks, so %.1f "
-                     "of 100 and %.1f points."
-                     % (months, exp_part["score"], exp_part["points"] or 0))
+    raw_tuah = student.get("tuah_score")
+    tuah_part = by_key["experience_score"]
+    if raw_tuah is None:
+        lines.append("TUAH Index: the student has not reported a score, so this part is "
+                     "left out and its weight is shared among the other available parts.")
     else:
-        lines.append("Experience: nothing confirmed yet, so 0 of 100 and no points here.")
+        lines.append("TUAH Index: the student reported %.2f points. LI-Match scales "
+                     "the score against 400 points (maximum matching contribution 100), "
+                     "adding %.1f points to this match. The reported score is not "
+                     "independently verified."
+                     % (raw_tuah, tuah_part["points"] or 0))
 
     # --- the single part that costs the most ---------------------------------
     scored = [p for p in parts if p["score"] is not None and p["weight"] is not None]
