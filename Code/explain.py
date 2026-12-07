@@ -452,9 +452,10 @@ def build(student, vacancy, match, parts, total, cv_text=None, experience=()):
         "recommendations": recommendations(vacancy, match, rows),
         "cv_available": bool((cv_text or "").strip()),
         "signals_note": (
-            "Semantic and keyword signals describe how closely the CV text matches "
-            "the vacancy. They are shown for context and are not part of the "
-            "weighted total, which still uses the four parts and the weights saved "
-            "on this vacancy."
+            "BGE (or TF-IDF when BGE is unavailable) retrieves relevant CV passages "
+            "for each required skill. A passage is supporting context, not proof of "
+            "competence, and never creates a confirmed profile skill. Semantic and "
+            "keyword signals are diagnostic only; the weighted total still uses "
+            "the four existing parts and the weights saved on this vacancy."
         ),
     }
