@@ -218,7 +218,7 @@ def fetch_database() -> dict[str, list[dict[str, Any]]]:
                 SELECT extracted_skills, review_status, extraction_id
                 FROM cv_extraction
                 WHERE cv_id = c.cv_id
-                ORDER BY confirmed_at DESC NULLS LAST, extraction_id DESC
+                ORDER BY extraction_id DESC
                 LIMIT 1
             ) e ON TRUE
             WHERE c.parsed_text IS NOT NULL AND btrim(c.parsed_text) <> ''
