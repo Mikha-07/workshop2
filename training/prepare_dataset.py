@@ -211,6 +211,7 @@ def fetch_database() -> dict[str, list[dict[str, Any]]]:
         # CV extraction columns differ between deployed database revisions.
         # The exporter discovers the live schema and selects only columns that
         # actually exist; absent optional metadata is returned as NULL.
+        "cvs": None,
     }
 
     conn = connect_read_only()
