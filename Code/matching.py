@@ -235,7 +235,7 @@ PART_WEIGHT_KEYS = {
     "skill_weight": "skills",
     "cgpa_weight": "cgpa",
     "programme_weight": "programme",
-    "experience_weight": "experience",
+    "experience_weight": "tuah",
 }
 
 
@@ -245,7 +245,7 @@ PART_NOTES = {
                     "a skill credited through a close one earns its share of it"),
     "cgpa_score": "70 at the vacancy minimum, rising to 100 at 4.00; below it, under 50",
     "programme_score": "same programme 100 \u00b7 related 50 \u00b7 other 0",
-    "experience_score": "months of confirmed experience \u00f7 6 \u00d7 100, never more than 100",
+    "experience_score": "student-reported TUAH score ÷ 400 × 100, capped at 100; missing scores are excluded",
 }
 
 
@@ -611,7 +611,7 @@ def refresh_stored_matches(vacancy_id=None, student_id=None):
             continue
         m = MODULE3.compute_match(student, vacancy)
         updates.append((r["match_id"], m["total_score"], m["skill_score"], m["cgpa_score"],
-                        m["programme_score"], m["experience_score"],
+                        m["programme_score"], m["tuah_score"] if m.get("tuah_score") is not None else m["experience_score"],
                         Json(m["matched_skills"]), Json(m["missing_skills"])))
 
     if not updates:
@@ -657,7 +657,7 @@ def print_vacancy_ranking(vacancy, ranked, limit):
         return
 
     print("  %-3s %-28s %-6s %7s %7s %6s %6s %7s  %s" %
-          ("#", "Student", "CGPA", "Skills", "CGPA%", "Prog", "Exp", "Total", "Missing required"))
+          ("#", "Student", "CGPA", "Skills", "CGPA%", "Prog", "TUAH", "Total", "Missing required"))
     for position, row in enumerate(ranked[:limit], start=1):
         s, m = row["student"], row["match"]
         print("  %-3d %-28s %-6.2f %s %s %s %s %7.1f  %s" % (
@@ -691,7 +691,7 @@ def write_csv(path, rows):
         writer = csv.writer(fh)
         writer.writerow(["vacancy_id", "vacancy", "company", "student_id", "student",
                          "programme", "cgpa", "skill_score", "cgpa_score", "programme_score",
-                         "experience_score", "total_score", "missing_required"])
+                         "tuah_score", "total_score", "missing_required"])
         for v, ranked in rows:
             for row in ranked:
                 s, m = row["student"], row["match"]
