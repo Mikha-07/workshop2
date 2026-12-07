@@ -82,9 +82,14 @@ def _lines(text):
     return [line.strip() for line in (text or "").splitlines() if len(line.strip()) >= 3]
 
 
+def _contains_term(line, term):
+    """Match a phrase as a whole token sequence, not inside another word."""
+    pattern = r"(?<!\\w)" + re.escape(term) + r"(?!\\w)"
+    return re.search(pattern, line, flags=re.IGNORECASE) is not None
+
+
 def _mentions(line, terms):
-    low = line.lower()
-    return any(term in low for term in terms)
+    return any(_contains_term(line, term) for term in terms)
 
 
 def evidence(cv_text, names, experience=(), limit=300):
@@ -113,7 +118,7 @@ def _skills_quote(cv_text, names):
     terms = _terms(names)
     best = None
     for line in _lines(cv_text):
-        hits = sum(1 for term in terms if term in line.lower())
+        hits = sum(1 for term in terms if _contains_term(line, term))
         if hits and (best is None or hits > best[0]):
             best = (hits, line)
     return best[1][:300] if best else None
