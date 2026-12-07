@@ -473,11 +473,20 @@ def explain(parts, total, match, vacancy, student):
         lines.append("Programme: this vacancy names no preferred programme, so this "
                      "part is left out.")
     else:
-        fit = {100.0: "the same programme, which is full marks",
-               50.0: "a related programme, which counts half",
-               0.0: "not the programme asked for"}.get(prog_part["score"], "partly matching")
-        lines.append("Programme: the vacancy prefers %s and the student is on %s - %s, "
-                     "so %.1f of 100 and %.1f points."
+        programme_fit = MODULE3.programmematch.compare(
+            student.get("programme"), programme
+        )
+        if programme_fit["status"] == "unclassified":
+            fit = ("the programme title could not be mapped confidently to the "
+                   "recognised taxonomy; it receives no programme-fit points")
+        elif prog_part["score"] == 100:
+            fit = "the same recognised programme family, which earns full marks"
+        elif prog_part["score"] == 50:
+            fit = "a reviewed related programme family, which earns half marks"
+        else:
+            fit = "not recognised as the same or a reviewed related programme family"
+        lines.append("Programme: the vacancy prefers %s and the student is on %s - %s. "
+                     "This part scores %.1f of 100 and adds %.1f points."
                      % (programme or "any programme", student.get("programme") or "none",
                         fit, prog_part["score"], prog_part["points"] or 0))
 
