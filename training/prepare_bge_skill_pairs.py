@@ -31,7 +31,7 @@ def read_jsonl(path: Path) -> list[dict]:
 
 
 def write_jsonl(path: Path, rows: list[dict]) -> None:
-    with path.open("w", encoding="utf-8", newline="\\n") as handle:
+    with path.open("w", encoding="utf-8", newline=None) as handle:
         for row in rows:
             handle.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\\n")
 
@@ -102,7 +102,7 @@ def prepare(seed_rows: list[dict], unlabelled_rows: list[dict], output: Path) ->
         ],
     }
     (output / "bge_pair_audit.json").write_text(
-        json.dumps(summary, indent=2) + "\\n", encoding="utf-8"
+        json.dumps(summary, indent=2) + "\n", encoding="utf-8"
     )
     return summary
 
