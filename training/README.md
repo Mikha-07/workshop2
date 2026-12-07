@@ -39,7 +39,8 @@ The script creates a local-only training/.dataset_split_secret file. Keep it pri
 |---|---|
 | bge_seed_pairs.jsonl | Existing manually labelled related/unrelated pairs, enriched with the same aliases used by the runtime matcher |
 | bge_pairs_needing_review.jsonl | Catalogue pairs with a null label; human review required |
-| cv_evidence_annotation_tasks.jsonl | Sanitised CV passages linked to a candidate skill, with null gold labels |
+| cv_evidence_annotation_tasks.jsonl | One sanitised annotation task per unique skill/passage within each split, with null gold labels and occurrence_count |
+| cv_evidence_occurrences.jsonl | Pseudonymous student/CV provenance for every retained occurrence, linked to its annotation task |
 | vacancy_skill_demand_context.jsonl | Aggregated vacancy skill counts; context only, never a similarity label |
 | dataset_summary.json | Counts, privacy notes, exclusions and known limitations |
 
@@ -67,7 +68,7 @@ Allowed evidence labels for human annotation:
 
 Every generated task has gold_label=null and label_status=needs_human_review. Even a CV extraction with review_status=confirmed is not automatically a passage-level evidence label. Confirmed extraction status is preserved as provenance metadata only.
 
-All passages for the same student are assigned to the same train, validation, or test split using a local HMAC secret. All CVs belonging to the same student stay together. The exporter balances both the number of students and the number of annotation tasks across the three splits. Exact repeated (skill, passage) examples are retained in the earliest split only; duplicates in validation or test are excluded if that same evidence already appears in an earlier split. The summary reports how many tasks were excluded. This reduces direct evaluation leakage without splitting a student's CVs across datasets.
+All passages for the same student are assigned to the same train, validation, or test split using a local HMAC secret. All CVs belonging to the same student stay together. The exporter balances both the number of students and the number of annotation tasks across the three splits. Exact repeated (skill, passage) examples are retained in the earliest split only; duplicates in validation or test are excluded if that same evidence already appears in an earlier split. After that cross-split filter, identical skill/passage tasks within a split are collapsed to one annotation task. The task records occurrence_count, while cv_evidence_occurrences.jsonl preserves each retained pseudonymous student/CV occurrence and its candidate provenance. The summary separately reports groups assigned to each split, groups still represented after cross-split filtering, groups removed completely, cross-split exclusions, and within-split collapses.
 
 ## 5. Important current limitations
 
