@@ -115,7 +115,7 @@ def _cv_chunks(cv_text, limit=100):
     """Short, source-preserving CV passages for skill-level semantic search."""
     chunks = []
     for line in _lines(cv_text):
-        pieces = re.split(r"(?<=[.!?;])\\s+", line)
+        pieces = re.split(r"(?<=[.!?;])\s+", line)
         for piece in pieces:
             piece = piece.strip(" •-–—")
             if len(piece) >= 20:
