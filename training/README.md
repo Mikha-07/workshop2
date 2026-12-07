@@ -227,3 +227,14 @@ Run the unit tests:
 \`\`\`powershell
 py -m unittest discover -s training -p "test_*.py" -v
 \`\`\`
+
+
+## 13. Run non-evaluative diagnostics on unlabelled validation tasks
+
+If no further manual annotation is planned, run the four trained classifiers on the unlabelled validation split to inspect predicted-label distributions and model agreement:
+
+```powershell
+py training/diagnose_cv_evidence_models.py --validation training/exports/run-.../cv_consolidated/cv_evidence_validation_unlabelled.jsonl --models training/exports/run-.../cv_evidence_models --out training/exports/run-.../cv_evidence_models/validation_predictions.jsonl
+```
+
+The script accepts validation tasks only and rejects training or test rows. It writes local per-task predictions and a report with predicted-label counts and pairwise agreement rates. Agreement is a consistency diagnostic only: without independent gold labels it is not accuracy, does not prove correctness, and must not be used to declare a winning model. The test split remains untouched. These predictions are experimental evidence-only outputs and do not affect matching scores.
