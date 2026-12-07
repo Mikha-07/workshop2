@@ -27,5 +27,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Compile changed application modules
+        run: python -m py_compile committee_assignment.py login.py admin.py MODULE1.py MODULE3.py matching.py options.py tuah.py
       - name: Run pure unit tests
         run: python -m unittest test_committee_assignment test_tuah -v
