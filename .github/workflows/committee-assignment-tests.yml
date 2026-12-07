@@ -4,6 +4,10 @@ on:
   pull_request:
     paths:
       - "Code/committee_assignment.py"
+      - "Code/login.py"
+      - "Code/admin.py"
+      - "Code/MODULE1.py"
+      - "Code/options.py"
       - "Code/test_committee_assignment.py"
       - "Code/tuah.py"
       - "Code/test_tuah.py"
@@ -11,6 +15,10 @@ on:
   push:
     paths:
       - "Code/committee_assignment.py"
+      - "Code/login.py"
+      - "Code/admin.py"
+      - "Code/MODULE1.py"
+      - "Code/options.py"
       - "Code/test_committee_assignment.py"
       - "Code/tuah.py"
       - "Code/test_tuah.py"
