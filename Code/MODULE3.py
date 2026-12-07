@@ -331,7 +331,8 @@ def compute_match(student, vac):
     prog = programme_score(student["programme"], vac["programme"])
 
     # TUAH is calculated outside LI-Match and reported by the student.
-    # 400 points is the five-star reference ceiling for the matching scale.
+    # 400 is the upper edge of the bounded four-star band; scores above it
+    # enter the open-ended five-star band and saturate matching credit at 100.
     # Keep the raw value on the profile; a missing score remains unavailable.
     tuah_score = tuah.matching_score(student.get("tuah_score"))
 
