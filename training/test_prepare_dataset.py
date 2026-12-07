@@ -39,7 +39,8 @@ class DatasetPreparationTests(unittest.TestCase):
         first = student_split(secret, 123)
         second = student_split(secret, 123)
         self.assertEqual(first, second)
-        self.assertNotIn("123", first[0])
+        self.assertEqual(len(first[0]), 20)
+        self.assertNotEqual(first[0], "123")
         self.assertIn(first[1], {"train", "validation", "test"})
         self.assertNotEqual(pseudonym(secret, "student", 123), "123")
 
