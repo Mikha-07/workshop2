@@ -120,19 +120,26 @@
       <span class="hint">Untick anything that is not yours</span>
     </div>
     <p class="hint">
-      These are the skills recognised in your CV. If the system finds another
-      catalogue skill explicitly named in your CV but missed by the extractor,
-      it will appear below as an optional suggestion. Suggestions are not
-      added unless you select them.
+      These are the skills recognised in your CV. A level is filled only when
+      your CV explicitly describes it; otherwise choose one yourself or leave
+      it as Not stated. The system does not guess proficiency from project use.
     </p>
 
     {% if data.skills %}
     <div class="choices">
       {% for skill in data.skills %}
-      <label class="choice">
-        <input type="checkbox" name="skills" value="{{ skill.skill_id }}" checked>
-        <b>{{ skill.name }}</b>
-      </label>
+      <div class="choice">
+        <label>
+          <input type="checkbox" name="skills" value="{{ skill.skill_id }}" checked>
+          <b>{{ skill.name }}</b>
+        </label>
+        <select name="skill_level_{{ skill.skill_id }}" aria-label="Proficiency in {{ skill.name }}">
+          <option value="" {{ 'selected' if not skill.proficiency }}>Not stated</option>
+          {% for code, level in {'basic':'Beginner / Basic', 'inter':'Intermediate', 'adv':'Advanced'}.items() %}
+          <option value="{{ code }}" {{ 'selected' if skill.proficiency == code }}>{{ level }}</option>
+          {% endfor %}
+        </select>
+      </div>
       {% endfor %}
     </div>
     {% else %}
@@ -145,11 +152,19 @@
       <p class="hint">These names were found directly in your CV but were not recognised in the extracted list. Select only the ones you want to add.</p>
       <div class="choices">
         {% for skill in data.suggested_skills %}
-        <label class="choice">
-          <input type="checkbox" name="skills" value="{{ skill.skill_id }}">
-          <b>{{ skill.name }}</b>
-          <span class="hint">Mention found: {{ skill.matched_text }}</span>
-        </label>
+        <div class="choice">
+          <label>
+            <input type="checkbox" name="skills" value="{{ skill.skill_id }}">
+            <b>{{ skill.name }}</b>
+            <span class="hint">Mention found: {{ skill.matched_text }}</span>
+          </label>
+          <select name="skill_level_{{ skill.skill_id }}" aria-label="Proficiency in {{ skill.name }}">
+            <option value="" {{ 'selected' if not skill.proficiency }}>Not stated</option>
+            {% for code, level in {'basic':'Beginner / Basic', 'inter':'Intermediate', 'adv':'Advanced'}.items() %}
+            <option value="{{ code }}" {{ 'selected' if skill.proficiency == code }}>{{ level }}</option>
+            {% endfor %}
+          </select>
+        </div>
         {% endfor %}
       </div>
     </div>
