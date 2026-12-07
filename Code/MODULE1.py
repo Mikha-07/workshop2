@@ -335,6 +335,17 @@ def as_cgpa(value):
     return round(number, 2) if 0 <= number <= 4 else None
 
 
+def as_tuah_score(value):
+    """A non-negative student-reported TUAH score, or None when empty/invalid."""
+    if value is None or not str(value).strip():
+        return None
+    try:
+        number = float(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    return round(number, 2) if 0 <= number <= 100000 else None
+
+
 def as_money(value):
     try:
         number = float((value or "").strip())
@@ -361,6 +372,7 @@ def profile_values(student, preference):
         "matric_no": row["matric_no"] or "",
         "programme": row["programme"] or "",
         "cgpa": number(row["cgpa"]),
+        "tuah_score": number(row.get("tuah_score")),
         "phone": row["phone"] or "",
         "pref_location": pref.get("pref_location") or "",
         "pref_industry": pref.get("pref_industry") or "",
@@ -774,6 +786,7 @@ def profile(student):
             "matric_no": clip("matric_no", form.get("matric_no")),
             "programme": clip("programme", form.get("programme")),
             "cgpa": text(form.get("cgpa"), 10),
+            "tuah_score": text(form.get("tuah_score"), 16),
             "phone": clip("phone", form.get("phone")),
             "pref_location": clip("location", form.get("pref_location")),
             "pref_industry": text(form.get("pref_industry"), 80),
@@ -781,6 +794,7 @@ def profile(student):
             "min_allowance": text(form.get("min_allowance"), 12),
         }
         cgpa = as_cgpa(values["cgpa"])
+        tuah_score = as_tuah_score(values["tuah_score"])
         allowance = as_money(values["min_allowance"])
         duration = values["pref_duration_months"]
         duration = int(duration) if duration.isdigit() and int(duration) in options.DURATIONS else None
@@ -793,6 +807,8 @@ def profile(student):
             error = "Choose one of the listed programmes."
         elif values["cgpa"] and cgpa is None:
             error = "The CGPA must be a number between 0.00 and 4.00."
+        elif values["tuah_score"] and tuah_score is None:
+            error = "Enter a valid non-negative TUAH Index score, or leave it empty."
         elif values["min_allowance"] and allowance is None:
             error = "The minimum allowance must be a number, or left empty."
         elif values["pref_location"] and values["pref_location"] not in options.LOCATIONS:
@@ -806,11 +822,11 @@ def profile(student):
                         """
                         UPDATE student
                         SET full_name=%s, matric_no=%s, programme=%s,
-                            cgpa=%s, phone=%s, portfolio_url=%s
+                            cgpa=%s, tuah_score=%s, phone=%s, portfolio_url=%s
                         WHERE student_id=%s
                         """,
                         (values["full_name"], values["matric_no"],
-                         values["programme"] or None, cgpa,
+                         values["programme"] or None, cgpa, tuah_score,
                          values["phone"] or None,
                          url_for("module1.portfolio_public",
                                  student_id=row["student_id"]),
