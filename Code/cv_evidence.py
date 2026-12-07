@@ -36,6 +36,60 @@ def _contains_term(text: str, term: str) -> bool:
     return bool(re.search(pattern, text, re.I))
 
 
+def extract_skill_proficiency(parsed_text: str, skill_terms: list[str] | tuple[str, ...]) -> str | None:
+    """Return a level only when the CV explicitly labels a named skill.
+
+    Stored values match the existing profile taxonomy: basic, inter, and adv.
+    Years of use or project descriptions are not converted into guesses.
+    """
+    text = unicodedata.normalize("NFKC", str(parsed_text or ""))
+    found_levels = set()
+    levels = {
+        "basic": r"beginner|basic|elementary|novice|familiar",
+        "inter": r"intermediate|working[- ]knowledge|proficient",
+        "adv": r"advanced|expert|highly[- ]proficient|expertise",
+    }
+    for term in skill_terms:
+        term = str(term or "").strip()
+        if not term:
+            continue
+        pattern = re.compile(
+            r"(?<![a-z0-9+#])" + re.escape(term) + r"(?![a-z0-9+#])",
+            re.I,
+        )
+        for match in pattern.finditer(text):
+            left_start = max(
+                text.rfind(mark, 0, match.start())
+                for mark in (".", "!", "?", ";", "\n")
+            ) + 1
+            right_candidates = [
+                text.find(mark, match.end())
+                for mark in (".", "!", "?", ";", "\n")
+            ]
+            right_candidates = [pos for pos in right_candidates if pos >= 0]
+            right_end = min(right_candidates) if right_candidates else len(text)
+            before = text[left_start:match.start()][-65:].lower()
+            after = text[match.end():right_end][:45].lower()
+            for level, words in levels.items():
+                before_pattern = (
+                    r"(?:\b(?:" + words + r")\b)"
+                    r"(?:[\s-]+(?:level|proficiency|knowledge|skills?|experience))?"
+                    r"\s*(?:in|of|with)?\s*[:,-]?\s*$"
+                )
+                after_pattern = (
+                    r"^\s*(?:[:(,-]\s*)?"
+                    r"(?:(?:level|proficiency|skill)\s*[:=]\s*)?"
+                    r"(?:" + words + r")\b"
+                )
+                if re.search(before_pattern, before):
+                    found_levels.add(level)
+                if re.match(after_pattern, after):
+                    found_levels.add(level)
+
+    # Conflicting explicit labels are left for the student to resolve.
+    return next(iter(found_levels)) if len(found_levels) == 1 else None
+
+
 def suggest_missing_skills(
     parsed_text: str,
     extracted_skill_ids: set[int] | list[int] | tuple[int, ...],
@@ -67,6 +121,7 @@ def suggest_missing_skills(
                 "skill_id": skill_id,
                 "name": name,
                 "matched_text": matched,
+                "proficiency": extract_skill_proficiency(text, (matched,)),
             })
 
     return suggestions
