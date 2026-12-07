@@ -11,6 +11,8 @@ class CvEvidenceExpansionTests(unittest.TestCase):
     def test_alias_filter_keeps_distinctive_terms_only(self):
         terms = alias_terms("pandas numpy sql query py")
         self.assertEqual(terms, ["pandas", "numpy"])
+        noisy = alias_terms("python application prototype project analysis network")
+        self.assertEqual(noisy, [])
         self.assertFalse(contains_term("I used pandas for analysis.", "and"))
 
     def test_builds_unlabelled_alias_tasks_and_preserves_existing_student_split(self):
