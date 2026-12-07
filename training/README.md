@@ -238,3 +238,57 @@ py training/diagnose_cv_evidence_models.py --validation training/exports/run-...
 ```
 
 The script accepts validation tasks only and rejects training or test rows. It writes local per-task predictions and a report with predicted-label counts and pairwise agreement rates. Agreement is a consistency diagnostic only: without independent gold labels it is not accuracy, does not prove correctness, and must not be used to declare a winning model. The test split remains untouched. These predictions are experimental evidence-only outputs and do not affect matching scores.
+
+
+## 14. Fine-tune BGE for directional vacancy-skill transfer
+
+This is a separate research experiment. It does not replace the runtime matcher or alter the matching score.
+
+The review queue exported by the dataset-preparation step contains one orientation for each unordered catalogue pair. Transfer is directional: a student's held skill may satisfy a vacancy's wanted skill without the reverse being true. Prepare a balanced review queue with both orientations:
+
+```powershell
+py training/prepare_bge_finetune_review.py training/exports/run-.../bge_pairs_needing_review.jsonl --out training/exports/run-.../bge_finetune_review_tasks.jsonl --pairs-to-review 100
+```
+
+The sampler:
+- Scores candidate pairs with the current frozen `BAAI/bge-small-en-v1.5` encoder.
+- Samples across four similarity bands and limits repeated appearances of any one skill.
+- Emits both directions for each selected unordered pair (200 review tasks for 100 unordered pairs).
+- Leaves every label null. Similarity is used only to select a diverse review sample; it is never converted into a transfer label.
+
+Use the existing local annotation UI. It displays skill 1 as the vacancy-wanted skill and skill 2 as the student's held skill:
+
+```powershell
+py training/annotate_bge_skill_pairs.py training/exports/run-.../bge_finetune_review_tasks.jsonl --output training/exports/run-.../bge_finetune_annotations.jsonl
+```
+
+Label 1 only when the held skill can reasonably satisfy the wanted skill; label 0 when it cannot. Judge practical transfer, not merely topic similarity. Both directions are separate decisions. Leave genuinely uncertain pairs unlabelled. The annotation UI saves each decision immediately.
+
+After the review queue is labelled, fine-tune and evaluate:
+
+```powershell
+py training/train_bge_skill_transfer.py --annotations training/exports/run-.../bge_finetune_annotations.jsonl --out training/exports/run-.../bge_skill_transfer_model
+```
+
+The training script:
+- Excludes the legacy 65 seed pairs because those were already used to choose the existing similarity threshold.
+- Requires both directions of each reviewed unordered pair.
+- Keeps reverse directions together in train/validation/test to prevent leakage.
+- Uses role-prefixed inputs (`Vacancy requires:` and `Student has:`) so the encoder can learn directional transfer rather than symmetric topic similarity.
+- Fine-tunes BGE with cosine-similarity loss.
+- Selects thresholds on validation only and reports test metrics separately for the existing symmetric baseline, frozen role-prefixed baseline, and fine-tuned model.
+- Writes model artifacts and `training_report.json` locally. Do not commit exports or model files.
+
+The first 100-pair review is a small, single-reviewer experiment. It is not enough to claim broad generalisation or to deploy automatically. The script requires both labels to be represented in every split and reports the small sample limitations. Do not tune against the test results. A second independent review or a larger benchmark would be needed before production use.
+
+Install model dependencies if missing:
+
+```powershell
+py -m pip install sentence-transformers torch
+```
+
+Run the unit tests:
+
+```powershell
+py -m unittest discover -s training -p "test_*.py" -v
+```
