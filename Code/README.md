@@ -171,3 +171,12 @@ psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/2026-12-08_tuah_score.
 The reported score is retained unchanged. For matching only, LI-Match converts it to a 0–100 contribution using `min(reported_score, 400) / 400 * 100`. A missing score is unavailable and its factor weight is redistributed by the existing weighted-average logic. The 400-point reference ceiling follows the TUAH five-star threshold; scores above 400 remain visible in the profile but do not add more matching points.
 
 The fourth matching weight continues to use the legacy database column name `match_config.experience_weight` so existing installations and stored vacancy configurations remain compatible. In the application UI and matching explanations, that factor is labelled **TUAH Index**; work-experience records remain in the student's profile but no longer contribute to the match score.
+
+## Automatic committee assignment
+
+The current committee model stores individual staff accounts, not standalone group records. Automatic allocation therefore maps a student's programme to an explicit department label and assigns the student only when there is exactly one active matching committee account.
+
+- **AI:** BAXI, Artificial Intelligence, or the official Bachelor of Computer Science (Artificial Intelligence) with Honours title. Accepted committee department labels: `AI`, `Artificial Intelligence`, `Faculty of Artificial Intelligence`, or `Computer Science Artificial Intelligence`.
+- **Cyber Security:** BAXZ, Cyber Security, Computer Security, or the official Bachelor of Computer Science (Computer Security) with Honours title. Accepted department labels: `Cyber Security`, `Cybersecurity`, `Computer Security`, `Faculty of Cyber Security`, or `Computer Science Computer Security`.
+
+The check runs when an administrator creates/imports a student, when a student saves profile or CV-derived personal details, and at sign-in. Existing assignments are never overwritten. Missing, inactive, unknown, or ambiguous group accounts leave the student unassigned for admin review. No committee accounts are created automatically; administrators must create accounts using real staff details.
