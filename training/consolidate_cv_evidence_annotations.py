@@ -150,6 +150,8 @@ def consolidate(base_tasks: list[dict], reviewed_annotations: list[dict],
             combined.append({
                 **task,
                 "label": annotation["label"],
+                "gold_label": annotation["label"] if annotation["is_gold_label"] else None,
+                "suggested_label": None if annotation["is_gold_label"] else annotation["label"],
                 "label_provenance": annotation["label_provenance"],
                 "is_gold_label": annotation["is_gold_label"],
                 "requires_human_review": annotation["requires_human_review"],
