@@ -584,7 +584,7 @@ def build_cv_annotations(
         (str(task["skill_id"]), normalise_passage(task["passage"])) for task in tasks
     })
     counts["cv_tasks_with_control_chars"] = sum(
-        any(unicodedata.category(char) in {"Cc", "Cf", "Cs"} and char not in "\\n\\r\\t"
+        any(unicodedata.category(char) in {"Cc", "Cf", "Cs"} and char not in "\n\r\t"
             for char in task["passage"])
         for task in tasks
     )
