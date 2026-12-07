@@ -1677,6 +1677,10 @@ def save_review(student, cv, data, cgpa, sections=None):
                         skill_ids.append(skill_id)
 
             for skill_id in skill_ids:
+                item = next(
+                    (row for row in data["skills"]
+                     if row.get("skill_id") == skill_id), {}
+                )
                 cur.execute(
                     """
                     INSERT INTO student_skill
