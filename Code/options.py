@@ -57,7 +57,7 @@ FACTORS = [
     ("skills", "Technical skills", "The skills you selected for this vacancy."),
     ("cgpa", "Academic results", "Students with the strongest CGPA."),
     ("programme", "Programme fit", "Students from the course you prefer."),
-    ("tuah", "Work tuah", "Self-reported TUAH Index score."),
+    ("tuah", "TUAH Index", "The student-reported TUAH Index score."),
 ]
 
 # Base weight of each position in the ranking, best first.
@@ -168,7 +168,7 @@ QUICK_STARTS = [
     ("Skills first", "skills|cgpa,tuah|programme"),
     ("CGPA first", "cgpa|skills|tuah|programme"),
     ("Programme fit first", "programme|skills|cgpa|tuah"),
-    ("Experience first", "tuah|skills|cgpa|programme"),
+    ("TUAH first", "tuah|skills|cgpa|programme"),
     ("Everything equal", "cgpa,skills,programme,tuah"),
 ]
 
