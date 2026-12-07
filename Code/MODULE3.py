@@ -55,14 +55,6 @@ bp = Blueprint("module3", __name__, url_prefix="/module3")
 PROF_CREDIT = {"basic": 0.60, "inter": 0.85, "adv": 1.00}      # how much a skill counts
 PROF_LABEL = {"basic": "Basic", "inter": "Intermediate", "adv": "Advanced"}
 
-# programmes that count as "related" (half marks) for the programme score
-RELATED_GROUPS = [
-    {"Software Engineering", "Computer Science", "Information Systems", "Database Management"},
-    {"Artificial Intelligence", "Data Science", "Computer Science"},
-    {"Computer Networking", "Cyber Security", "Computer Science"},
-    {"Multimedia / Interactive Media", "Software Engineering"},
-]
-
 EVENT_TITLE = {"applied": "Application submitted", "shortlisted": "Shortlisted by the employer",
                "interview": "Moved to the interview stage", "offered": "Offer issued",
                "accepted": "You accepted the offer", "rejected": "Application was not successful",
