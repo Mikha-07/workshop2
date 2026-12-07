@@ -47,7 +47,7 @@ GENERIC_ALIASES = {
 def alias_terms(value: str) -> list[str]:
     """Keep distinctive aliases; discard broad words likely to match by chance."""
     terms = []
-    for raw in re.split(r"[,;|\\s]+", str(value or "")):
+    for raw in re.split(r"[,;|\s]+", str(value or "")):
         term = " ".join(raw.casefold().split()).strip()
         if not term or term in GENERIC_ALIASES or len(term) < 4:
             continue
