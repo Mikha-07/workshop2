@@ -1669,6 +1669,34 @@ def save_review(student, cv, data, cgpa, sections=None):
                  student_id),
             )
             cur.execute(
+                "SELECT committee_id FROM student WHERE student_id=%s",
+                (student_id,),
+            )
+            current_committee = cur.fetchone()
+            if current_committee and current_committee["committee_id"] is None:
+                committee_id = committee_assignment.find_committee_id(
+                    cur, data["programme"]
+                )
+                if committee_id is not None:
+                    cur.execute(
+                        """
+                        UPDATE student SET committee_id=%s
+                        WHERE student_id=%s AND committee_id IS NULL
+                        RETURNING user_id
+                        """,
+                        (committee_id, student_id),
+                    )
+                    assigned = cur.fetchone()
+                    if assigned:
+                        cur.execute(
+                            """
+                            INSERT INTO notification (user_id, application_id, message)
+                            VALUES (%s, NULL, %s)
+                            """,
+                            (assigned["user_id"],
+                             "You were automatically assigned to your programme's committee group."),
+                        )
+            cur.execute(
                 """
                 INSERT INTO user_profile (user_id, location, phone)
                 VALUES (%s, %s, %s)
