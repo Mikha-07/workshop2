@@ -1536,16 +1536,8 @@ def cv_review(student, cv_id):
                ORDER BY sk.skill_name""",
             (student_id,),
         )
-        if saved_skills:
-            evidence_by_id = {
-                int(item["skill_id"]): item
-                for item in (extraction["extracted_skills"] or [])
-                if isinstance(item, dict) and item.get("skill_id")
-            } if extraction else {}
-            data["skills"] = []
-            for row in saved_skills:
-                prior = evidence_by_id.get(row["skill_id"], {})
-                data["skills"].append({
+        if saved_skills:            data["skills"] = []
+            for row in saved_skills:                data["skills"].append({
                     "skill_id": row["skill_id"],
                     "name": row["skill_name"],
                     "checked": True,
@@ -1556,7 +1548,7 @@ def cv_review(student, cv_id):
     data["suggested_skills"] = []
     if cv.get("parsed_text"):
         try:
-            raw_extracted = extract_cv(cv["parsed_text"]).get("skills", [])
+            raw_extracted = extract_skills(cv["parsed_text"], skill_rows())
             excluded_ids = {int(item["skill_id"]) for item in raw_extracted
                             if item.get("skill_id")}
             excluded_ids.update(int(item["skill_id"]) for item in data["skills"]
@@ -1702,8 +1694,6 @@ def save_review(student, cv, data, cgpa, sections=None):
                 skill_records.append({
                     "skill_id": skill_id,
                     "name": skill_names.get(skill_id, item.get("name", "")),
-                    "evidence_suggestions": item.get("evidence_suggestions") or [],
-                    "evidence_reviewed": item.get("evidence_reviewed") is True,
                 })
             cur.execute(
                 "UPDATE cv_extraction SET extracted_skills=%s WHERE cv_id=%s",
