@@ -57,6 +57,36 @@ class CVMissingSkillSuggestionTests(unittest.TestCase):
         )
         self.assertEqual([item["name"] for item in result], ["React", "Python"])
 
+    def test_extracts_explicit_proficiency_before_and_after_skill(self):
+        cases = [
+            ("Beginner in Python.", "basic"),
+            ("Intermediate proficiency in Python.", "inter"),
+            ("Advanced skills in Python.", "adv"),
+            ("Python (intermediate).", "inter"),
+            ("Python: Advanced.", "adv"),
+            ("Expert in Python.", "adv"),
+        ]
+        for passage, expected in cases:
+            with self.subTest(passage=passage):
+                self.assertEqual(
+                    cv_evidence.extract_skill_proficiency(passage, ("Python",)),
+                    expected,
+                )
+
+    def test_does_not_guess_proficiency_from_usage_or_years(self):
+        self.assertIsNone(
+            cv_evidence.extract_skill_proficiency(
+                "Used Python in three projects over two years.", ("Python",)
+            )
+        )
+
+    def test_conflicting_proficiency_labels_are_left_unset(self):
+        self.assertIsNone(
+            cv_evidence.extract_skill_proficiency(
+                "Beginner in Python. Advanced in Python.", ("Python",)
+            )
+        )
+
     def test_no_cv_text_means_no_suggestions(self):
         self.assertEqual(
             cv_evidence.suggest_missing_skills("", set(), self.catalogue),
