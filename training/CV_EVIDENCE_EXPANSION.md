@@ -18,8 +18,12 @@ pseudonymisation and redaction. It writes only local files:
 - `cv_evidence_alias_expansion_summary.json`
 
 All labels are null. Candidate discovery does not imply evidence: the reviewer
-must decide among all five existing labels. Generic aliases and short terms are
-excluded to reduce accidental matches. Exact-name tasks already present in the
+must decide among all five existing labels. Generic aliases, short terms and
+high-noise terms found during the first annotation audit (for example, broad
+terms such as "project", "design" and "application") are excluded to reduce
+accidental matches. The old queue and its annotations remain a separate audit
+artifact; regenerate a new queue after updating the script, and do not reuse old
+annotations unless task IDs and passages are explicitly revalidated. Exact-name tasks already present in the
 base task file are excluded. Existing student split assignments are preserved;
 newly encountered student groups receive a deterministic split.
 
