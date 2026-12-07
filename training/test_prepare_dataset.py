@@ -7,6 +7,7 @@ from prepare_dataset import (
     assign_grouped_splits,
     pseudonym,
     redact_text,
+    remove_cross_split_duplicate_evidence,
     split_passages,
     validate_cv_annotations,
 )
@@ -49,8 +50,24 @@ class DatasetPreparationTests(unittest.TestCase):
         second = assign_grouped_splits(tasks, secret)
         self.assertEqual(first, second)
         self.assertEqual(set(first.values()), {"train", "validation", "test"})
-        self.assertEqual(first["student-0"], first["student-1"])
+        self.assertEqual(sorted(__import__("collections").Counter(first.values()).values()), [1, 2, 7])
         self.assertNotEqual(pseudonym(secret, "student", 123), "123")
+
+    def test_duplicate_skill_passages_are_removed_from_later_evaluation_splits(self):
+        tasks = [
+            {"task_id": "a", "student_group": "s1", "skill_id": 1,
+             "passage": "Built a Python app.", "split": "train"},
+            {"task_id": "b", "student_group": "s2", "skill_id": 1,
+             "passage": "Built a Python app.", "split": "validation"},
+            {"task_id": "c", "student_group": "s3", "skill_id": 2,
+             "passage": "Built a Python app.", "split": "test"},
+            {"task_id": "d", "student_group": "s4", "skill_id": 1,
+             "passage": "Used SQL in a project.", "split": "test"},
+        ]
+        kept, excluded = remove_cross_split_duplicate_evidence(tasks)
+        self.assertEqual({task["task_id"] for task in kept}, {"a", "c", "d"})
+        self.assertEqual(excluded, 1)
+        validate_cv_annotations(kept)
 
     def test_cv_tasks_are_unlabelled_and_include_catalogue_mentions(self):
         skills = [
