@@ -1301,12 +1301,12 @@ def empty_review_data(student, me):
 def review_from_form(form, student, me):
     """Read the review form back, so a validation error keeps the edits."""
     names, ids = skill_maps()
-    chosen = []
-    reviewed_evidence = {
-        int(raw) for raw in form.getlist("evidence_reviewed")
-        if str(raw).isdigit()
-    }
-
+    chosen = []
+    reviewed_evidence = {
+        int(raw) for raw in form.getlist("evidence_reviewed")
+        if str(raw).isdigit()
+    }
+
     for raw in form.getlist("skills"):
         if raw.isdigit() and int(raw) in names:
             chosen.append(int(raw))
@@ -1330,12 +1330,12 @@ def review_from_form(form, student, me):
         "cgpa": text(form.get("cgpa"), 10),
         "phone": clip("phone", form.get("phone")),
         "location": clip("location", form.get("location")),
-        "skills": [{
-            "skill_id": skill_id,
-            "name": names[skill_id],
-            "checked": True,
-            "evidence_suggestions": [],
-            "evidence_reviewed": skill_id in reviewed_evidence,
+        "skills": [{
+            "skill_id": skill_id,
+            "name": names[skill_id],
+            "checked": True,
+            "evidence_suggestions": [],
+            "evidence_reviewed": skill_id in reviewed_evidence,
         } for skill_id in chosen],
         "custom_skills": custom,
         # Echoed back when the page has to be shown again, so a rejected save
@@ -1443,13 +1443,13 @@ def cv_review(student, cv_id):
     if not cv:
         abort(404)
 
-    error = None
-    extraction = query(
-        "SELECT * FROM cv_extraction WHERE cv_id=%s "
-        "ORDER BY extraction_id DESC LIMIT 1",
-        (cv_id,), one=True,
-    )
-
+    error = None
+    extraction = query(
+        "SELECT * FROM cv_extraction WHERE cv_id=%s "
+        "ORDER BY extraction_id DESC LIMIT 1",
+        (cv_id,), one=True,
+    )
+
     if request.method == "POST":
         # Each section has its own button (name="section"). The whole-form
         # Confirm button sends no value and saves everything.
@@ -1458,24 +1458,24 @@ def cv_review(student, cv_id):
             section = "all"
         sections = None if section == "all" else {section}
 
-        data = review_from_form(request.form, student, g.me)
-        saved_evidence = {}
-        for item in (extraction["extracted_skills"] or []) if extraction else []:
-            if isinstance(item, dict) and item.get("skill_id"):
-                saved_evidence[int(item["skill_id"])] = item
-        for skill in data["skills"]:
-            previous = saved_evidence.get(skill["skill_id"], {})
-            skill["evidence_suggestions"] = previous.get("evidence_suggestions") or []
-        if section in ("all", "skills") and cv.get("parsed_text"):
-            try:
-                generated = cv_evidence.suggest_for_skills(
-                    data["skills"], cv["parsed_text"], SKILL_ALIASES
-                )
-                for skill in data["skills"]:
-                    if not skill["evidence_suggestions"]:
-                        skill["evidence_suggestions"] = generated.get(skill["skill_id"], [])
-            except Exception as exc:
-                log.warning("Experimental CV evidence suggestions unavailable: %s", exc)
+        data = review_from_form(request.form, student, g.me)
+        saved_evidence = {}
+        for item in (extraction["extracted_skills"] or []) if extraction else []:
+            if isinstance(item, dict) and item.get("skill_id"):
+                saved_evidence[int(item["skill_id"])] = item
+        for skill in data["skills"]:
+            previous = saved_evidence.get(skill["skill_id"], {})
+            skill["evidence_suggestions"] = previous.get("evidence_suggestions") or []
+        if section in ("all", "skills") and cv.get("parsed_text"):
+            try:
+                generated = cv_evidence.suggest_for_skills(
+                    data["skills"], cv["parsed_text"], SKILL_ALIASES
+                )
+                for skill in data["skills"]:
+                    if not skill["evidence_suggestions"]:
+                        skill["evidence_suggestions"] = generated.get(skill["skill_id"], [])
+            except Exception as exc:
+                log.warning("Experimental CV evidence suggestions unavailable: %s", exc)
         cgpa = as_cgpa(data["cgpa"])
 
         if section in ("all", "personal"):
@@ -1515,7 +1515,7 @@ def cv_review(student, cv_id):
                       "success")
                 return redirect(url_for("module1.cv_review", cv_id=cv_id) + "#" + section)
 
-    else:
+    else:
         if not extraction and cv["parsed_text"]:
             store_extraction(cv_id, extract_cv(cv["parsed_text"]))
             extraction = query(
@@ -1562,33 +1562,33 @@ def cv_review(student, cv_id):
                ORDER BY sk.skill_name""",
             (student_id,),
         )
-        if saved_skills:
-            evidence_by_id = {
-                int(item["skill_id"]): item
-                for item in (extraction["extracted_skills"] or [])
-                if isinstance(item, dict) and item.get("skill_id")
-            } if extraction else {}
-            data["skills"] = []
-            for row in saved_skills:
-                prior = evidence_by_id.get(row["skill_id"], {})
-                data["skills"].append({
-                    "skill_id": row["skill_id"],
-                    "name": row["skill_name"],
-                    "checked": True,
-                    "evidence_suggestions": prior.get("evidence_suggestions") or [],
-                    "evidence_reviewed": prior.get("evidence_reviewed") is True,
-                })
-        if cv.get("parsed_text"):
-            try:
-                generated = cv_evidence.suggest_for_skills(
-                    data["skills"], cv["parsed_text"], SKILL_ALIASES
-                )
-                for skill in data["skills"]:
-                    if not skill.get("evidence_suggestions"):
-                        skill["evidence_suggestions"] = generated.get(skill["skill_id"], [])
-            except Exception as exc:
-                log.warning("Experimental CV evidence suggestions unavailable: %s", exc)
-
+        if saved_skills:
+            evidence_by_id = {
+                int(item["skill_id"]): item
+                for item in (extraction["extracted_skills"] or [])
+                if isinstance(item, dict) and item.get("skill_id")
+            } if extraction else {}
+            data["skills"] = []
+            for row in saved_skills:
+                prior = evidence_by_id.get(row["skill_id"], {})
+                data["skills"].append({
+                    "skill_id": row["skill_id"],
+                    "name": row["skill_name"],
+                    "checked": True,
+                    "evidence_suggestions": prior.get("evidence_suggestions") or [],
+                    "evidence_reviewed": prior.get("evidence_reviewed") is True,
+                })
+        if cv.get("parsed_text"):
+            try:
+                generated = cv_evidence.suggest_for_skills(
+                    data["skills"], cv["parsed_text"], SKILL_ALIASES
+                )
+                for skill in data["skills"]:
+                    if not skill.get("evidence_suggestions"):
+                        skill["evidence_suggestions"] = generated.get(skill["skill_id"], [])
+            except Exception as exc:
+                log.warning("Experimental CV evidence suggestions unavailable: %s", exc)
+
     return render_template(
         "module1/cv_review.html",
         s=student,
@@ -1601,8 +1601,8 @@ def cv_review(student, cv_id):
         qualification_levels=qualification.LEVELS,
         locations=options.LOCATIONS,
         extraction_engine="spaCy + rules" if spacy_nlp() else "rules only",
-        spacy_available=bool(spacy_nlp()),
-        evidence_model_available=cv_evidence.model_available(),
+        spacy_available=bool(spacy_nlp()),
+        evidence_model_available=cv_evidence.model_available(),
         review_status=(extraction["review_status"] if extraction else None),
         found={
             "skills": len(data["skills"]),
@@ -1910,21 +1910,21 @@ def serve_student_cv(student, cv_id):
     return send_private(full, os.path.basename(row["file_path"]))
 
 
-@bp.route("/portfolio/<int:student_id>")
-def portfolio_public(student_id):
-    data = portfolio_data(student_id)
-
-    if not data:
-        abort(404)
-
-    # A signed-in student may only view their own public portfolio.
-    # Check the session user_id directly (no DB call) so the ownership check
-    # works even though this route is not decorated with student_required.
-    me_user_id = session.get("user_id")
-    if me_user_id is not None and me_user_id != data["person"]["user_id"]:
-        abort(403)
-
-    return render_template("module1/portfolio_public.html", p=data,
+@bp.route("/portfolio/<int:student_id>")
+def portfolio_public(student_id):
+    data = portfolio_data(student_id)
+
+    if not data:
+        abort(404)
+
+    # A signed-in student may only view their own public portfolio.
+    # Check the session user_id directly (no DB call) so the ownership check
+    # works even though this route is not decorated with student_required.
+    me_user_id = session.get("user_id")
+    if me_user_id is not None and me_user_id != data["person"]["user_id"]:
+        abort(403)
+
+    return render_template("module1/portfolio_public.html", p=data,
                            levels=PROFICIENCIES)
 
 
