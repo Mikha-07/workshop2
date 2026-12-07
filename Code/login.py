@@ -7,6 +7,7 @@ from psycopg2 import IntegrityError
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import options
+import committee_assignment
 from db import connection, query
 from uploads import discard_ssm_document, store_ssm_document
 
@@ -70,6 +71,53 @@ def transaction(work):
     """Run work(cursor) in one transaction."""
     with connection() as conn, conn.cursor() as cur:
         return work(cur)
+
+
+def assign_committee_on_first_login(user_id):
+    """Assign only an unassigned student when a unique active group exists."""
+    def assign(cur):
+        cur.execute(
+            """
+            SELECT student_id, programme, committee_id
+            FROM student
+            WHERE user_id=%s
+            FOR UPDATE
+            """,
+            (user_id,),
+        )
+        student = cur.fetchone()
+        if not student or student["committee_id"] is not None:
+            return False
+
+        committee_id = committee_assignment.find_committee_id(
+            cur, student["programme"]
+        )
+        if committee_id is None:
+            return False
+
+        cur.execute(
+            """
+            UPDATE student
+            SET committee_id=%s
+            WHERE student_id=%s AND committee_id IS NULL
+            RETURNING student_id
+            """,
+            (committee_id, student["student_id"]),
+        )
+        if not cur.fetchone():
+            return False
+
+        cur.execute(
+            """
+            INSERT INTO notification (user_id, application_id, message)
+            VALUES (%s, NULL, %s)
+            """,
+            (user_id,
+             "You were automatically assigned to your programme's committee group."),
+        )
+        return True
+
+    return transaction(assign)
 
 
 def sign_in(user_id):
@@ -174,6 +222,9 @@ def login():
                     (user["user_id"],),
                 )
                 sign_in(user["user_id"])
+
+                if user["role"] == "student":
+                    assign_committee_on_first_login(user["user_id"])
 
                 if user.get("must_change_password"):
                     return redirect(url_for("login.change_password"))
