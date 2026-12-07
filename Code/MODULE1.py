@@ -19,6 +19,7 @@ be found stays empty for the student to complete.
 
 import json
 import logging
+import math
 import os
 import re
 from datetime import date, datetime
@@ -343,7 +344,7 @@ def as_tuah_score(value):
         number = float(str(value).strip())
     except (TypeError, ValueError):
         return None
-    return round(number, 2) if 0 <= number <= 100000 else None
+    return round(number, 2) if math.isfinite(number) and 0 <= number <= 100000 else None
 
 
 def as_money(value):
