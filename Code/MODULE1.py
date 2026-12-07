@@ -1466,8 +1466,6 @@ def cv_review(student, cv_id):
         for skill in data["skills"]:
             previous = saved_evidence.get(skill["skill_id"], {})
             skill["evidence_suggestions"] = previous.get("evidence_suggestions") or []
-            if previous.get("evidence_reviewed") is True:
-                skill["evidence_reviewed"] = True
         if section in ("all", "skills") and cv.get("parsed_text"):
             try:
                 generated = cv_evidence.suggest_for_skills(
