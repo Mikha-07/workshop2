@@ -11,6 +11,7 @@ from psycopg2.extras import Json
 
 import options
 import qualification
+import programmematch
 import skillmatch
 import cvtext
 # The dashboard shows the same profile completion percentage as the Module 1
