@@ -25,6 +25,7 @@ from psycopg2 import IntegrityError
 from werkzeug.security import generate_password_hash
 
 import matching
+import committee_assignment
 import options
 from db import connection, query
 from login import password_problem
@@ -661,13 +662,18 @@ def new_account():
                 user_id = cur.fetchone()["user_id"]
 
                 if role == "student":
+                    committee_id = details["committee_id"]
+                    if committee_id is None:
+                        committee_id = committee_assignment.find_committee_id(
+                            cur, details["programme"]
+                        )
                     cur.execute(
                         """
                         INSERT INTO student (user_id, committee_id, full_name, matric_no,
                                              programme, cgpa, phone)
                         VALUES (%s, %s, %s, %s, %s, %s, %s)
                         """,
-                        (user_id, details["committee_id"], full_name, details["matric_no"],
+                        (user_id, committee_id, full_name, details["matric_no"],
                          details["programme"], details["cgpa"], phone),
                     )
                 elif role == "employer":
@@ -911,13 +917,18 @@ def import_rows(role, rows):
             user_id = cur.fetchone()["user_id"]
 
             if role == "student":
+                committee_id = details["committee_id"]
+                if committee_id is None:
+                    committee_id = committee_assignment.find_committee_id(
+                        cur, details["programme"]
+                    )
                 cur.execute(
                     """
                     INSERT INTO student (user_id, committee_id, full_name, matric_no,
                                          programme, cgpa, phone)
                     VALUES (%s, %s, %s, %s, %s, %s, %s)
                     """,
-                    (user_id, details["committee_id"], full_name, details["matric_no"],
+                    (user_id, committee_id, full_name, details["matric_no"],
                      details["programme"], details["cgpa"], phone),
                 )
             else:
