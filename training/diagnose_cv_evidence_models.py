@@ -44,7 +44,7 @@ def read_validation_tasks(path: Path) -> list[dict[str, Any]]:
 
 
 def task_text(row: dict[str, Any]) -> str:
-    return f"Skill: {row['skill_name']}\\nCV passage: {row['passage']}"
+    return f"Skill: {row['skill_name']}\nCV passage: {row['passage']}"
 
 
 def run_diagnostics(
@@ -109,9 +109,9 @@ def run_diagnostics(
         })
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    with output_path.open("w", encoding="utf-8", newline="\\n") as handle:
+    with output_path.open("w", encoding="utf-8", newline="\n") as handle:
         for row in rows_out:
-            handle.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\\n")
+            handle.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
 
     report = {
         "status": "diagnostics_completed_not_evaluated",
@@ -130,7 +130,7 @@ def run_diagnostics(
     }
     report_path = output_path.with_name(output_path.stem + "_report.json")
     report_path.write_text(
-        json.dumps(report, indent=2, ensure_ascii=False) + "\\n",
+        json.dumps(report, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
     return report
