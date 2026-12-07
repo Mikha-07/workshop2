@@ -168,3 +168,21 @@ Judge practical transfer, not just topical similarity. Leave a pair unlabelled w
 
 This is a single-reviewer annotation workflow. Do not call these labels independently verified ground truth, and do not use a random subset from the same review session as an independent human evaluation. The annotation UI does not train a model or alter runtime matching.
 
+## 11. Consolidate original and V2 CV evidence annotations
+
+After the original 245 annotations have been reviewed by the operator and V2 Claude suggestions have passed structural validation, consolidate them without losing provenance:
+
+```powershell
+py training/consolidate_cv_evidence_annotations.py --base-tasks training/exports/run-20261207T120723Z/cv_evidence_annotation_tasks.jsonl --reviewed-annotations training/exports/run-20261207T120723Z/cv_evidence_annotations.jsonl --v2-tasks training/exports/run-20261207T120723Z/cv_alias_expansion_v2/cv_evidence_alias_expansion_tasks.jsonl --v2-annotations training/exports/run-20261207T120723Z/cv_alias_expansion_v2/cv_evidence_annotations_v2.jsonl --out training/exports/run-20261207T120723Z/cv_consolidated
+```
+
+The command checks task IDs, annotation completeness, five-class labels, student-level split consistency, and duplicate skill/passage evidence across splits. It discards all validation/test annotations and writes those tasks without labels.
+
+Outputs:
+- `cv_evidence_train_user_reviewed.jsonl`: the 245 original annotations, treated as user-reviewed based on the operator's explicit confirmation.
+- `cv_evidence_train_ai_provisional.jsonl`: the 106 V2 Claude suggestions, explicitly marked provisional and requiring human review.
+- `cv_evidence_train_combined_experimental.jsonl`: both sources together, with per-row `label_provenance`, `is_gold_label`, and `requires_human_review` fields. This is for controlled experiments only; do not treat the 106 AI suggestions as gold labels.
+- `cv_evidence_validation_unlabelled.jsonl` and `cv_evidence_test_unlabelled.jsonl`: holdout tasks with no labels.
+- `cv_evidence_consolidation_audit.json`: aggregate counts and structural checks.
+
+The script does not claim semantic correctness. The combined experimental file must not be used for final evaluation, and the current V2 export contributes only one holdout task in total, which is insufficient for meaningful validation. Keep the original source files unchanged. All files remain local and should not be committed.
