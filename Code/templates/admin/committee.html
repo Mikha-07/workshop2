@@ -12,6 +12,15 @@
   </div>
 </div>
 <p class="muted">Each student is supervised by one committee member. Assignments are made here; the committee member then manages those students.</p>
+<div class="notice">
+  <b>Automatic programme assignment</b>
+  <p>When a student is created, saves their programme, or signs in, LI-Match assigns them only if they are currently unassigned and exactly one active committee account matches the programme group.</p>
+  <ul>
+    <li><b>AI:</b> BAXI / Artificial Intelligence. Set the committee member's Department to <code>Artificial Intelligence</code>, <code>AI</code>, or <code>Faculty of Artificial Intelligence</code>.</li>
+    <li><b>Cyber Security:</b> BAXZ / Computer Security. Set the Department to <code>Cyber Security</code>, <code>Cybersecurity</code>, <code>Computer Security</code>, or <code>Faculty of Cyber Security</code>.</li>
+  </ul>
+  <p>If a group has no active matching account or has multiple matching accounts, the student remains unassigned for an administrator to review. Existing manual assignments are never overwritten.</p>
+</div>
 
 <div class="row"><h2>Committee members</h2></div>
 {% if not members %}
