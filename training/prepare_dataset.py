@@ -191,7 +191,7 @@ def redact_text(text: str, sensitive_values: list[Any] | None = None) -> str:
     """Remove direct identifiers and invisible control/format characters."""
     cleaned = unicodedata.normalize("NFKC", str(text or ""))
     cleaned = "".join(
-        char if char in "\\n\\r\\t" or unicodedata.category(char) not in {"Cc", "Cf", "Cs"}
+        char if char in "\n\r\t" or unicodedata.category(char) not in {"Cc", "Cf", "Cs"}
         else " "
         for char in cleaned
     )
@@ -421,7 +421,7 @@ def validate_cv_annotations(tasks: list[dict[str, Any]]) -> None:
         if not task.get("passage", "").strip():
             raise ValueError("An empty CV passage was generated.")
         if any(
-            unicodedata.category(char) in {"Cc", "Cf", "Cs"} and char not in "\\n\\r\\t"
+            unicodedata.category(char) in {"Cc", "Cf", "Cs"} and char not in "\n\r\t"
             for char in task["passage"]
         ):
             raise ValueError("A CV passage still contains an invisible control/format character.")
@@ -526,7 +526,7 @@ def build_cv_annotations(
         (str(task["skill_id"]), normalise_passage(task["passage"])) for task in tasks
     })
     counts["cv_tasks_with_control_chars"] = sum(
-        any(unicodedata.category(char) in {"Cc", "Cf", "Cs"} and char not in "\\n\\r\\t"
+        any(unicodedata.category(char) in {"Cc", "Cf", "Cs"} and char not in "\n\r\t"
             for char in task["passage"])
         for task in tasks
     )
