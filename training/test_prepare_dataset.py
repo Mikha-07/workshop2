@@ -1,4 +1,5 @@
 import unittest
+from collections import Counter
 
 from prepare_dataset import (
     build_bge_data,
@@ -50,7 +51,7 @@ class DatasetPreparationTests(unittest.TestCase):
         second = assign_grouped_splits(tasks, secret)
         self.assertEqual(first, second)
         self.assertEqual(set(first.values()), {"train", "validation", "test"})
-        self.assertEqual(sorted(__import__("collections").Counter(first.values()).values()), [1, 2, 7])
+        self.assertEqual(sorted(Counter(first.values()).values()), [1, 2, 7])
         self.assertNotEqual(pseudonym(secret, "student", 123), "123")
 
     def test_duplicate_skill_passages_are_removed_from_later_evaluation_splits(self):
