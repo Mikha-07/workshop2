@@ -7,3 +7,7 @@ Code/.git-backup/
 
 # Packaged project archive (394 MB, rebuilt with package.py)
 Code.zip
+
+# Local-only training exports and the HMAC key used to keep student splits stable
+training/exports/
+training/.dataset_split_secret
