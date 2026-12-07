@@ -12,7 +12,7 @@ class ValidationTaskTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         path = Path(temp.name) / "tasks.jsonl"
         path.write_text(
-            "".join(json.dumps(row) + "\\n" for row in rows),
+            "".join(json.dumps(row) + "\n" for row in rows),
             encoding="utf-8",
         )
         return path
