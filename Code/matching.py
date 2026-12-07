@@ -133,6 +133,13 @@ EXPERIENCE_SQL = """
     ORDER BY start_date DESC NULLS LAST
 """
 
+EDUCATION_SQL = """
+    SELECT student_id, qualification, field_of_study, description
+    FROM student_education
+    WHERE student_id = ANY(%s)
+    ORDER BY (start_date IS NULL), start_date DESC NULLS LAST
+"""
+
 PREFERENCE_SQL = """
     SELECT student_id, pref_location, pref_industry, pref_duration_months, min_allowance
     FROM li_preference
@@ -169,6 +176,10 @@ def load_students(student_ids=None):
     for r in query(EXPERIENCE_SQL, (ids,)):
         experience[r["student_id"]].append(r)
 
+    education = defaultdict(list)
+    for r in query(EDUCATION_SQL, (ids,)):
+        education[r["student_id"]].append(r)
+
     preferences = {
         r["student_id"]: {
             "pref_location": r["pref_location"],
@@ -190,6 +201,7 @@ def load_students(student_ids=None):
         "committee_id": r["committee_id"],
         "skills": skills[r["student_id"]],
         "experience": experience[r["student_id"]],
+        "education": education[r["student_id"]],
         "preference": preferences.get(r["student_id"]),
         "cvs": [],
     } for r in rows]
