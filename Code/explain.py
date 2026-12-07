@@ -108,6 +108,73 @@ def evidence(cv_text, names, experience=(), limit=300):
     return None
 
 
+
+def _cv_chunks(cv_text, limit=100):
+    """Short, source-preserving CV passages for skill-level semantic search."""
+    chunks = []
+    for line in _lines(cv_text):
+        pieces = re.split(r"(?<=[.!?;])\\s+", line)
+        for piece in pieces:
+            piece = piece.strip(" •-–—")
+            if len(piece) >= 20:
+                chunks.append(piece[:500])
+            if len(chunks) >= limit:
+                return chunks
+    return chunks
+
+
+def cv_skill_evidence(skill_name, cv_text, limit=300):
+    """Retrieve a relevant CV passage; similarity never confirms a skill."""
+    chunks = _cv_chunks(cv_text)
+    if not chunks:
+        return None
+
+    wanted = (skill_name + ". " +
+              skillmatch.ALIASES.get(skill_name, "")).strip()
+    model = skillmatch.model()
+    engine = "BGE"
+    similarities = []
+
+    if model is not None:
+        try:
+            vectors = model.encode([wanted] + chunks, normalize_embeddings=True,
+                                   batch_size=32, show_progress_bar=False)
+            query_vector = vectors[0]
+            similarities = [
+                float(sum(a * b for a, b in zip(query_vector, vector)))
+                for vector in vectors[1:]
+            ]
+        except Exception:
+            similarities = []
+
+    if not similarities:
+        engine = "TF-IDF"
+        docs = {0: skillmatch.tokenize(wanted)}
+        docs.update({i + 1: skillmatch.tokenize(chunk)
+                     for i, chunk in enumerate(chunks)})
+        vectors = skillmatch.vectors(docs)
+        query_vector = vectors.get(0, {})
+        similarities = [
+            skillmatch.cosine(query_vector, vectors.get(i + 1, {}))
+            for i in range(len(chunks))
+        ]
+
+    if not similarities:
+        return None
+    best_index = max(range(len(similarities)), key=lambda i: similarities[i])
+    score = max(0.0, min(1.0, similarities[best_index]))
+    threshold = 0.40 if engine == "BGE" else 0.12
+    if score < threshold:
+        return None
+
+    return {
+        "quote": chunks[best_index][:limit],
+        "source": "%s semantic CV passage (%.0f%% relevance; not verified)"
+                  % (engine, score * 100),
+        "similarity": round(score, 3),
+        "engine": engine,
+    }
+
 def _skills_quote(cv_text, names):
     """A CV line that lists several of the names, for a skills-section quote."""
     terms = _terms(names)
@@ -294,14 +361,18 @@ def keyword_score(vacancy, cv_text):
 
 
 def skill_rows(student, vacancy, match, cv_text, experience):
-    """One evidence-backed row per skill the vacancy asks for."""
+    """One evidence-backed row per vacancy skill; CV evidence never confirms it."""
     close = {n["wanted"]: n for n in (match.get("similar_skills") or [])}
     rows = []
     for skill in vacancy.get("skills") or []:
         level = (student.get("skills") or {}).get(skill["skill_id"])
+        quote = evidence(cv_text, [skill["name"]], experience)
+        semantic = cv_skill_evidence(skill["name"], cv_text) if not quote else None
+        if quote is None:
+            quote = semantic
+
         if level:
             label, css = LEVEL_STATUS.get(level, ("Partial", "partial"))
-            quote = evidence(cv_text, [skill["name"]], experience)
             rows.append({
                 "name": skill["name"], "required": skill["required"],
                 "status": label, "css": css, "found": True,
@@ -310,23 +381,25 @@ def skill_rows(student, vacancy, match, cv_text, experience):
             })
         elif skill["name"] in close:
             near = close[skill["name"]]
-            quote = evidence(cv_text, [near["have"]], experience)
             rows.append({
                 "name": skill["name"], "required": skill["required"],
                 "status": "Partial", "css": "partial", "found": False,
                 "method": "Close to %s (%d%% similar, counted in proportion)"
                           % (near["have"], round(near["similarity"] * 100)),
-                "evidence": quote,
+                "evidence": quote or evidence(cv_text, [near["have"]], experience),
             })
         else:
+            method = "Not identified on the confirmed profile"
+            if semantic:
+                method = ("Potential CV evidence found by %s; this is not a "
+                          "confirmed student skill." % semantic["engine"])
             rows.append({
                 "name": skill["name"], "required": skill["required"],
                 "status": "Not found", "css": "missing", "found": False,
-                "method": "Not identified in resume or on the confirmed profile",
-                "evidence": None,
+                "method": method,
+                "evidence": quote,
             })
     return rows
-
 
 def recommendations(vacancy, match, rows):
     """What the applicant is missing, and what to explore in an interview."""
