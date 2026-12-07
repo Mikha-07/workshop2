@@ -1,0 +1,22 @@
+name: Training dataset preparation tests
+
+on:
+  push:
+    paths:
+      - "training/**"
+      - ".github/workflows/training-dataset-tests.yml"
+  pull_request:
+    paths:
+      - "training/**"
+      - ".github/workflows/training-dataset-tests.yml"
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run standard-library tests
+        run: python -m unittest discover -s training -p "test_*.py" -v
