@@ -4,10 +4,11 @@ from prepare_dataset import (
     build_bge_data,
     build_cv_annotations,
     contains_skill,
+    assign_grouped_splits,
     pseudonym,
     redact_text,
     split_passages,
-    student_split,
+    validate_cv_annotations,
 )
 
 
@@ -27,6 +28,7 @@ class DatasetPreparationTests(unittest.TestCase):
         self.assertNotIn("012-3456789", safe)
         self.assertNotIn("B12345678", safe)
         self.assertIn("Python application", safe)
+        self.assertNotIn("\\x7f", redact_text("Built Python.\\x7f Used SQL."))
 
     def test_passage_split_and_skill_match(self):
         passages = split_passages("Built a Python application. Used SQL for reporting.")
@@ -34,14 +36,20 @@ class DatasetPreparationTests(unittest.TestCase):
         self.assertTrue(contains_skill(passages[0], "Python"))
         self.assertFalse(contains_skill(passages[0], "Py"))
 
-    def test_student_split_is_stable_and_pseudonymous(self):
+    def test_grouped_splits_are_stable_balanced_and_leakage_safe(self):
         secret = b"x" * 32
-        first = student_split(secret, 123)
-        second = student_split(secret, 123)
+        tasks = []
+        for index in range(10):
+            tasks.append({
+                "student_group": f"student-{index}",
+                "skill_id": 1,
+                "passage": "Shared exact evidence" if index in (0, 1) else f"Unique evidence {index}",
+            })
+        first = assign_grouped_splits(tasks, secret)
+        second = assign_grouped_splits(tasks, secret)
         self.assertEqual(first, second)
-        self.assertEqual(len(first[0]), 20)
-        self.assertNotEqual(first[0], "123")
-        self.assertIn(first[1], {"train", "validation", "test"})
+        self.assertEqual(set(first.values()), {"train", "validation", "test"})
+        self.assertEqual(first["student-0"], first["student-1"])
         self.assertNotEqual(pseudonym(secret, "student", 123), "123")
 
     def test_cv_tasks_are_unlabelled_and_include_catalogue_mentions(self):
@@ -69,6 +77,8 @@ class DatasetPreparationTests(unittest.TestCase):
         self.assertEqual(sources["Python"], "extraction_candidate")
         self.assertEqual(sources["SQL"], "catalogue_mention_candidate")
         self.assertTrue(all("aina@example.com" not in task["passage"] for task in tasks))
+        self.assertTrue(all(task["split"] == "train" for task in tasks))
+        validate_cv_annotations(tasks)
 
     def test_bge_pairs_keep_labels_and_unlabelled_pairs_null(self):
         skills = [
