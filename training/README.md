@@ -238,3 +238,13 @@ py training/diagnose_cv_evidence_models.py --validation training/exports/run-...
 ```
 
 The script accepts validation tasks only and rejects training or test rows. It writes local per-task predictions and a report with predicted-label counts and pairwise agreement rates. Agreement is a consistency diagnostic only: without independent gold labels it is not accuracy, does not prove correctness, and must not be used to declare a winning model. The test split remains untouched. These predictions are experimental evidence-only outputs and do not affect matching scores.
+
+## 14. Show extracted skills and optional missing-skill suggestions in CV review
+
+The student CV review keeps the initial spaCy/rule-based extraction as the main skill list. Students can remove skills that do not belong to them, keep the recognised skills, or add their own skills.
+
+A separate **Other skills mentioned in your CV** section can suggest a catalogue skill only when its canonical name or a conservative, explicit alias is literally present in the parsed CV text and the initial extractor did not recognise it. Examples include `ReactJS` for React, `VueJS` for Vue.js, and `ECMAScript` for JavaScript. Broad related words such as `frontend`, `analytics`, or `database` are deliberately not treated as proof of a skill.
+
+Suggestions are optional and unchecked by default. Selecting one adds it to the skill list when the student saves the skills section. No passage-by-passage review, evidence-category prediction, confidence score, proficiency estimate, or extra evidence confirmation is shown. The feature does not infer skills from described tasks or projects, and does not affect matching scores. It requires no model download, model artifact, environment variable, or database migration.
+
+The separate CV evidence training experiments earlier in this README remain research work only; they are not connected to the student CV review flow.
