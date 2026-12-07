@@ -310,9 +310,12 @@ def compute_match(student, vac):
 
     cgpa = cgpa_score(student["cgpa"], vac["min_cgpa"])
     prog = programme_score(student["programme"], vac["programme"])
-    programme_analysis = programme_intelligence.analyse(
+    programme_analysis = (programme_intelligence.analyse(
         student.get("programme"), student.get("education") or []
-    )
+    ) if vac.get("programme") else {
+        "status": "not_required", "engine": None, "suggestions": [],
+        "used_for_score": False,
+    })
 
     # experience: 6 months or more = 100
     exp = min(100.0, experience_months(student["experience"]) / 6 * 100)
