@@ -1,11 +1,19 @@
 import unittest
 
-from select_bge_review_pairs import (
+try:
+    from .select_bge_review_pairs import (
     assign_quantile_bands,
     directional_tasks,
     make_candidate_pairs,
-    stratified_sample,
-)
+        stratified_sample,
+    )
+except ImportError:
+    from select_bge_review_pairs import (
+        assign_quantile_bands,
+        directional_tasks,
+        make_candidate_pairs,
+        stratified_sample,
+    )
 
 
 class SelectBgeReviewPairsTests(unittest.TestCase):
