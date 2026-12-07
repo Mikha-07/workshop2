@@ -12,9 +12,7 @@ The exporter is read-only. It opens PostgreSQL with default_transaction_read_onl
 From the repository root, use the same virtual environment as the application:
 
 ```powershell
-cd Code
-py -m pip install -r requirements.txt
-cd ..
+py -m pip install psycopg2-binary python-dotenv
 ```
 
 The exporter reads DATABASE_URL from the environment or Code/.env. Never commit .env or paste its contents into a report.
