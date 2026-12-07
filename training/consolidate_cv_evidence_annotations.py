@@ -45,9 +45,9 @@ def read_jsonl(path: Path) -> list[dict]:
 def write_jsonl(path: Path, rows: list[dict]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(path.suffix + ".tmp")
-    with temp.open("w", encoding="utf-8", newline="\\n") as handle:
+    with temp.open("w", encoding="utf-8", newline="\n") as handle:
         for row in rows:
-            handle.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\\n")
+            handle.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
         handle.flush()
     temp.replace(path)
 
@@ -217,7 +217,7 @@ def consolidate(base_tasks: list[dict], reviewed_annotations: list[dict],
         ],
     }
     (output_dir / "cv_evidence_consolidation_audit.json").write_text(
-        json.dumps(report, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8"
+        json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
     return report
 
