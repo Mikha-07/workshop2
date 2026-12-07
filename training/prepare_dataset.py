@@ -182,7 +182,6 @@ def connect_read_only():
     conn = psycopg2.connect(
         dsn,
         connect_timeout=15,
-        options="-c default_transaction_read_only=on",
         cursor_factory=RealDictCursor,
     )
     conn.set_session(readonly=True, autocommit=False)
