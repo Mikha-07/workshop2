@@ -2,9 +2,9 @@ import unittest
 
 try:
     from .select_bge_review_pairs import (
-    assign_quantile_bands,
-    directional_tasks,
-    make_candidate_pairs,
+        assign_quantile_bands,
+        directional_tasks,
+        make_candidate_pairs,
         stratified_sample,
     )
 except ImportError:
