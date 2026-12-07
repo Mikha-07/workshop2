@@ -264,6 +264,18 @@ py training/annotate_bge_skill_pairs.py training/exports/run-.../bge_finetune_re
 
 Label 1 only when the held skill can reasonably satisfy the wanted skill; label 0 when it cannot. Judge practical transfer, not merely topic similarity. Both directions are separate decisions. Leave genuinely uncertain pairs unlabelled. The annotation UI saves each decision immediately.
 
+
+### Audit completed BGE annotations before training
+
+The AI-assisted annotation file must be checked against the original task queue before training. Run:
+
+```powershell
+py training/audit_bge_finetune_annotations.py --tasks training/exports/run-.../bge_finetune_review_tasks.jsonl --annotations training/exports/run-.../bge_finetune_annotations_all.jsonl --out training/exports/run-.../bge_finetune_annotation_audit.json
+```
+
+The audit checks exact task coverage, IDs and skill text against the source, duplicate tasks, both directions for every unordered pair, numeric binary labels, and non-empty provenance/reasons. It reports class balance and warns when the positive class is very small. It never creates or changes labels. A structurally valid file is not proof that its semantic judgments are correct; AI-assisted labels remain provisional and should not be described as human-verified ground truth. Do not change labels just to force a balanced distribution.
+
+
 After the review queue is labelled, fine-tune and evaluate:
 
 ```powershell
