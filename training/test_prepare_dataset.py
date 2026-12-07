@@ -28,7 +28,7 @@ class DatasetPreparationTests(unittest.TestCase):
         self.assertNotIn("012-3456789", safe)
         self.assertNotIn("B12345678", safe)
         self.assertIn("Python application", safe)
-        self.assertNotIn("\\x7f", redact_text("Built Python.\\x7f Used SQL."))
+        self.assertNotIn("\x7f", redact_text("Built Python.\x7f Used SQL."))
 
     def test_passage_split_and_skill_match(self):
         passages = split_passages("Built a Python application. Used SQL for reporting.")
