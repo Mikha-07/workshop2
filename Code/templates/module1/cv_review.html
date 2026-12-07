@@ -133,15 +133,6 @@
         <input type="checkbox" name="skills" value="{{ skill.skill_id }}" checked>
         <b>{{ skill.name }}</b>
       </label>
-        </blockquote>
-        {% endfor %}
-        <label class="choice">
-          <input type="checkbox" name="evidence_reviewed" value="{{ skill.skill_id }}"
-                 {{ 'checked' if skill.evidence_reviewed else '' }}>
-          I have reviewed the evidence suggestions for this skill
-        </label>
-      </div>
-      {% endif %}
       {% endfor %}
     </div>
     {% else %}
