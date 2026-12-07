@@ -119,6 +119,15 @@
       <h2>Skills found in your CV</h2>
       <span class="hint">Untick anything that is not yours</span>
     </div>
+    <p class="hint">
+      Experimental evidence suggestions are not verified facts or proficiency ratings.
+      They do not affect your match score. Review the quoted passage and untick any
+      skill that does not belong to you. Only three evidence categories are currently
+      supported; the models may miss incorrect skill matches.
+    </p>
+    {% if not evidence_model_available %}
+    <p class="hint">The experimental evidence model is not configured on this server, so no suggestions are shown.</p>
+    {% endif %}
 
     {% if data.skills %}
     <div class="choices">
@@ -127,6 +136,27 @@
         <input type="checkbox" name="skills" value="{{ skill.skill_id }}" checked>
         <b>{{ skill.name }}</b>
       </label>
+      {% if skill.evidence_suggestions %}
+      <div class="cv-evidence-suggestions">
+        <p class="hint"><b>Experimental CV evidence</b> — review the passage yourself</p>
+        {% for suggestion in skill.evidence_suggestions %}
+        <blockquote class="why-evidence">
+          <p>&ldquo;{{ suggestion.passage }}&rdquo;</p>
+          {% if suggestion.predicted_label %}
+          <p><b>Model suggestion:</b> {{ suggestion.display_label }}</p>
+          <p class="hint">Both gold-only models agree. This is not a validated prediction.</p>
+          {% else %}
+          <p class="hint"><b>The models disagree.</b> No evidence category is suggested.</p>
+          {% endif %}
+        </blockquote>
+        {% endfor %}
+        <label class="choice">
+          <input type="checkbox" name="evidence_reviewed" value="{{ skill.skill_id }}"
+                 {{ 'checked' if skill.evidence_reviewed else '' }}>
+          I have reviewed the evidence suggestions for this skill
+        </label>
+      </div>
+      {% endif %}
       {% endfor %}
     </div>
     {% else %}
