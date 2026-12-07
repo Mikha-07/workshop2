@@ -208,21 +208,9 @@ def fetch_database() -> dict[str, list[dict[str, Any]]]:
             GROUP BY vs.skill_id, s.skill_name
             ORDER BY vacancy_count DESC, s.skill_name
         """,
-        "cvs": """
-            SELECT c.cv_id, c.student_id, c.parsed_text, e.extracted_name,
-                   e.extracted_skills, e.extracted_experience,
-                   e.review_status::text AS review_status
-            FROM student_cv c
-            LEFT JOIN LATERAL (
-                SELECT extracted_skills, review_status, extraction_id
-                FROM cv_extraction
-                WHERE cv_id = c.cv_id
-                ORDER BY extraction_id DESC
-                LIMIT 1
-            ) e ON TRUE
-            WHERE c.parsed_text IS NOT NULL AND btrim(c.parsed_text) <> ''
-            ORDER BY c.cv_id
-        """,
+        # CV extraction columns differ between deployed database revisions.
+        # The exporter discovers the live schema and selects only columns that
+        # actually exist; absent optional metadata is returned as NULL.
     }
 
     conn = connect_read_only()
@@ -232,6 +220,52 @@ def fetch_database() -> dict[str, list[dict[str, Any]]]:
             cur.execute("SET LOCAL statement_timeout = '60s'")
             data = {}
             for name, sql in queries.items():
+                if name == "cvs":
+                    cur.execute(
+                        """
+                        SELECT column_name
+                        FROM information_schema.columns
+                        WHERE table_schema = current_schema()
+                          AND table_name = 'cv_extraction'
+                        """
+                    )
+                    extraction_columns = {row["column_name"] for row in cur.fetchall()}
+                    optional = {
+                        "extracted_name": (
+                            "e.extracted_name" if "extracted_name" in extraction_columns
+                            else "NULL::text"
+                        ),
+                        "extracted_skills": (
+                            "e.extracted_skills" if "extracted_skills" in extraction_columns
+                            else "NULL::jsonb"
+                        ),
+                        "extracted_experience": (
+                            "e.extracted_experience" if "extracted_experience" in extraction_columns
+                            else "NULL::jsonb"
+                        ),
+                        "review_status": (
+                            "e.review_status::text" if "review_status" in extraction_columns
+                            else "'no_extraction'::text"
+                        ),
+                    }
+                    sql = f"""
+                        SELECT c.cv_id, c.student_id, c.parsed_text,
+                               {optional['extracted_name']} AS extracted_name,
+                               {optional['extracted_skills']} AS extracted_skills,
+                               {optional['extracted_experience']} AS extracted_experience,
+                               {optional['review_status']} AS review_status
+                        FROM student_cv c
+                        LEFT JOIN LATERAL (
+                            SELECT *
+                            FROM cv_extraction
+                            WHERE cv_id = c.cv_id
+                            ORDER BY extraction_id DESC
+                            LIMIT 1
+                        ) e ON TRUE
+                        WHERE c.parsed_text IS NOT NULL
+                          AND btrim(c.parsed_text) <> ''
+                        ORDER BY c.cv_id
+                    """
                 cur.execute(sql)
                 data[name] = [dict(row) for row in cur.fetchall()]
         conn.rollback()
