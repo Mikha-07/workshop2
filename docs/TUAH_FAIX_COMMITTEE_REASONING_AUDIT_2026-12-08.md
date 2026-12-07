@@ -224,3 +224,45 @@ Build TUAH as a transparent, auditable merit ledger:
 
 A defensible first implementation can reproduce the published point tables and cumulative-sum concept, but it cannot claim exact parity with UTeM's live myUTeM/SMP implementation until the unresolved stacking, yearly CGPA, duplicate/cap, below-20, and international-award rules are confirmed. The official myUTeM FAQ confirms that students can view “TUAH TEJA INDEX Information”, but it does not publish the calculation details.
 
+
+
+## 6. Follow-up implementation work
+
+### TUAH scoring reference added
+
+Added:
+- `Code/tuah.py` — pure Python lookup functions for the published E1–E6 point tables, eight dimensions, cumulative approved-ledger totals, competency bands and star tiers.
+- `Code/tests/test_tuah.py` — unit tests for published points, CGPA boundaries, competency boundaries, unscored international E6 awards and approved-record filtering.
+
+Safety decisions in the module:
+- It scores individual indicators but does **not** automatically stack E1+E2+E3 for a single event. That rule is not explicit in the handbook.
+- International E6 award points return `None`, because the official table leaves the value blank.
+- Scores below 20 remain unclassified rather than being assigned an invented band.
+- CGPA scoring is exposed as a lookup only; the application does not decide whether to award it once per semester or academic year.
+- Ledger totals include approved records only and retain dimension subtotals.
+
+This is a scoring reference layer, not yet wired into student dashboards or a production database ledger. Database integration should follow only after HEPA policy ambiguities and the ledger schema are agreed.
+
+### Reasoning evidence fix
+
+Updated `Code/explain.py` so CV skill evidence matching uses whole-token/phrase boundaries instead of raw substring checks. This reduces false positives such as a short skill term being found inside a different word. The same correction is applied to the skills-section quote counter.
+
+The weighted match formula in `MODULE3.compute_match` was not changed. The semantic and keyword signals remain diagnostic only.
+
+### Committee assignment status
+
+No automatic assignment was enabled. The code confirms the student table has `committee_id`, but the repository does not identify which actual committee account/ID is the AI committee and which is the Cybersecurity committee. Assigning students to guessed IDs would risk exposing student records to the wrong supervisor.
+
+The safe implementation target remains:
+- BAXI / AI programme aliases -> one explicitly configured AI committee.
+- BAXZ / Computer Security aliases -> one explicitly configured Cybersecurity committee.
+- Assign only when `committee_id IS NULL`; preserve administrator assignments.
+- Unknown programme or missing mapping -> leave unassigned and flag for admin action.
+
+The mapping needs real committee IDs (and a decision on postgraduate cohorts) before it can be activated.
+
+### Verification status
+
+- GitHub commits created for the TUAH reference module, its unit tests and the reasoning evidence fix.
+- Tests have **not** been executed in the application's runtime; no configured database or local project environment was available through this GitHub-only workflow.
+- No production database, student records, environment secrets or `main` branch were changed.
