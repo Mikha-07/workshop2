@@ -149,3 +149,22 @@ Outputs:
 - `bge_pair_audit.json`: pair counts and structural validation.
 
 The script treats pairs as directional: skill1 is the vacancy-wanted skill and skill2 is the student-held skill. Reversed pairs remain distinct because the operational transfer judgement may differ by direction. It rejects duplicate or contradictory directed seed pairs, self-pairs, labelled rows in the unlabelled queue, and overlap between the two inputs. It intentionally does not create a random train/validation/test split: the existing seed set is small, single-reviewer, and was previously used to tune the matching threshold. It must not be presented as an independent holdout or as verified gold data. Human review of catalogue pairs is a separate annotation task before supervised BGE fine-tuning.
+
+## 10. Review BGE catalogue pairs locally
+
+After the exporter creates `bge_pairs_needing_review.jsonl`, start the local-only review UI:
+
+```powershell
+py training/annotate_bge_skill_pairs.py training/exports/run-.../bge_pairs_needing_review.jsonl
+```
+
+Open **http://127.0.0.1:8766**. Each decision is saved immediately to `bge_pair_annotations.jsonl` beside the input file. Stop with Ctrl+C; rerunning the same command resumes existing decisions. The source pair queue is never modified.
+
+The decision is directional:
+- **1 — transferable:** the student's held skill (skill2) can practically satisfy the vacancy's wanted skill (skill1).
+- **0 — not transferable:** it cannot practically satisfy that requirement.
+
+Judge practical transfer, not just topical similarity. Leave a pair unlabelled when uncertain; use a note for borderline cases. Reversed pairs are separate decisions. The annotation file records skill IDs/names, label, optional note and timestamp; it does not duplicate embedding sentence text.
+
+This is a single-reviewer annotation workflow. Do not call these labels independently verified ground truth, and do not use a random subset from the same review session as an independent human evaluation. The annotation UI does not train a model or alter runtime matching.
+
