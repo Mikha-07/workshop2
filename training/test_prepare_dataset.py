@@ -2,6 +2,7 @@ import unittest
 
 from prepare_dataset import (
     build_bge_data,
+    build_cv_annotations,
     contains_skill,
     pseudonym,
     redact_text,
@@ -41,6 +42,32 @@ class DatasetPreparationTests(unittest.TestCase):
         self.assertNotIn("123", first[0])
         self.assertIn(first[1], {"train", "validation", "test"})
         self.assertNotEqual(pseudonym(secret, "student", 123), "123")
+
+    def test_cv_tasks_are_unlabelled_and_include_catalogue_mentions(self):
+        skills = [
+            {"skill_id": 1, "skill_name": "Python", "category": "Programming"},
+            {"skill_id": 2, "skill_name": "SQL", "category": "Database"},
+        ]
+        cvs = [{
+            "cv_id": 10,
+            "student_id": 7,
+            "parsed_text": (
+                "Aina Example\\nEmail: aina@example.com\\n"
+                "Built a Python application. Used SQL for reporting."
+            ),
+            "extracted_name": "Aina Example",
+            "extracted_skills": [{"name": "Python", "skill_id": 1}],
+            "extracted_experience": {"email": "aina@example.com"},
+            "review_status": "pending_review",
+        }]
+        tasks, _ = build_cv_annotations(cvs, skills, b"x" * 32)
+        self.assertEqual({task["skill_name"] for task in tasks}, {"Python", "SQL"})
+        self.assertTrue(all(task["gold_label"] is None for task in tasks))
+        self.assertTrue(all(task["label_status"] == "needs_human_review" for task in tasks))
+        sources = {task["skill_name"]: task["candidate_source"] for task in tasks}
+        self.assertEqual(sources["Python"], "extraction_candidate")
+        self.assertEqual(sources["SQL"], "catalogue_mention_candidate")
+        self.assertTrue(all("aina@example.com" not in task["passage"] for task in tasks))
 
     def test_bge_pairs_keep_labels_and_unlabelled_pairs_null(self):
         skills = [
