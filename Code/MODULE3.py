@@ -337,7 +337,7 @@ def compute_match(student, vac):
         ("cgpa", w_cgpa, cgpa),
         ("skills", w_skill, skill),
         ("programme", w_prog, prog),
-        ("tuah", w_tuah, tuah),
+        ("tuah", w_tuah, tuah_score),
     ])
 
     return {
@@ -345,8 +345,8 @@ def compute_match(student, vac):
         "skill_score": round(skill, 1) if skill is not None else None,
         "cgpa_score": round(cgpa, 1),
         "programme_score": round(prog, 1) if prog is not None else None,
-        "tuah_score": round(tuah, 1) if tuah is not None else None,
-        "experience_score": round(tuah, 1) if tuah is not None else None,
+        "tuah_score": round(tuah_score, 1) if tuah_score is not None else None,
+        "experience_score": round(tuah_score, 1) if tuah_score is not None else None,
         "matched_skills": matched, "similar_skills": similar,
         "missing_skills": missing, "missing_required": missing_required,
         "weights_used": used, "computed_at": datetime.now(),
