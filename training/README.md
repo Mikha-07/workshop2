@@ -181,7 +181,7 @@ The command checks task IDs, annotation completeness, five-class labels, student
 Outputs:
 - `cv_evidence_train_user_reviewed.jsonl`: the 245 original annotations, treated as user-reviewed based on the operator's explicit confirmation.
 - `cv_evidence_train_ai_provisional.jsonl`: the 106 V2 Claude suggestions, explicitly marked provisional and requiring human review.
-- `cv_evidence_train_combined_experimental.jsonl`: both sources together, with per-row `label_provenance`, `is_gold_label`, and `requires_human_review` fields. This is for controlled experiments only; do not treat the 106 AI suggestions as gold labels.
+- `cv_evidence_train_combined_experimental.jsonl`: both sources together, with per-row `label_provenance`, `is_gold_label`, `gold_label`, `suggested_label`, and `requires_human_review` fields. The V2 rows have `gold_label=null` and keep Claude's output in `suggested_label`. This is for controlled experiments only; do not treat the 106 AI suggestions as gold labels.
 - `cv_evidence_validation_unlabelled.jsonl` and `cv_evidence_test_unlabelled.jsonl`: holdout tasks with no labels.
 - `cv_evidence_consolidation_audit.json`: aggregate counts and structural checks.
 
