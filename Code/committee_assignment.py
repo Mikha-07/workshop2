@@ -58,7 +58,16 @@ _NORMALISED_DEPARTMENTS = {
 
 def programme_group(programme):
     """Return 'ai', 'cyber_security', or None for an unmapped programme."""
-    return _NORMALISED_PROGRAMMES.get(normalise_label(programme))
+    label = normalise_label(programme)
+    direct = _NORMALISED_PROGRAMMES.get(label)
+    if direct:
+        return direct
+    # Some legacy imports store a programme code followed by its full title.
+    if re.search(r"\\bbaxi\\b", label):
+        return "ai"
+    if re.search(r"\\bbaxz\\b", label):
+        return "cyber_security"
+    return None
 
 
 def department_labels(group):
