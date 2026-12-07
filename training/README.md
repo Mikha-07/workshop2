@@ -46,9 +46,37 @@ The script creates a local-only training/.dataset_split_secret file. Keep it pri
 
 No raw student ID, CV ID, full CV text, email, phone, matriculation number, extracted name, or location field is intentionally exported. CV passages are redacted before output, but automated redaction is not perfect: inspect the files locally before sharing them with annotators or uploading them to Colab.
 
-## 4. Label policy
+## 4. Annotate CV evidence locally
 
-### BGE
+The single-user annotation interface runs only on your own computer. It does not send CV passages to an external service, and it only exposes tasks in the training split. Validation and test tasks remain unavailable in the interface.
+
+From the repository root, after generating the dataset:
+
+```powershell
+py training/annotate_cv_evidence.py "training/exports/run-YYYYMMDDTHHMMSSZ/cv_evidence_annotation_tasks.jsonl"
+```
+
+Replace the example folder with the actual export folder printed by the exporter. Then open **http://127.0.0.1:8765** in your browser. The app saves each decision immediately to `cv_evidence_annotations.jsonl` beside the input task file. Stop the server with Ctrl+C. Run the same command again to resume; existing labels are loaded and can be revised.
+
+You can choose a different output file or port:
+
+```powershell
+py training/annotate_cv_evidence.py "training/exports/run-.../cv_evidence_annotation_tasks.jsonl" --output "training/exports/run-.../my_annotations.jsonl" --port 8766
+```
+
+Keep the export folder and annotation output private. Do not put raw names, contact details, or other identifying information in reviewer notes. The original task file is never overwritten. The annotation file contains task IDs, labels, optional notes, and review timestamps; it does not duplicate CV passages.
+
+### Evidence label policy
+
+- `mentioned_only`: the skill appears, but the passage does not show its use.
+- `demonstrated_in_project`: the passage shows the skill being used in a project.
+- `demonstrated_in_work`: the passage shows the skill being used in employment/work.
+- `demonstrated_elsewhere`: the passage shows the skill being used in another context.
+- `not_relevant_or_false_positive`: the passage does not support the candidate skill.
+
+Annotate only what the passage supports. If context is insufficient, use `mentioned_only` when it is clearly just a mention; use a note to explain genuine ambiguity. Do not infer proficiency from the skill name alone.
+
+## 5. BGE label policy
 
 - The current skillmatch_eval.py labels are the initial seed only.
 - The seed set is small, authored by one reviewer, and is not an independent test set.
@@ -56,29 +84,20 @@ No raw student ID, CV ID, full CV text, email, phone, matriculation number, extr
 - The all-catalogue pair file deliberately has a null label. Reviewers must label semantic transferability, not just topical similarity.
 - Do not fine-tune or select thresholds using the same seed set and then call it a held-out evaluation. Create student-independent / pair-independent validation and test labels before model selection.
 
-### CV intelligence
-
-Allowed evidence labels for human annotation:
-
-- mentioned_only
-- demonstrated_in_project
-- demonstrated_in_work
-- demonstrated_elsewhere
-- not_relevant_or_false_positive
+## 6. CV split and evidence limitations
 
 Every generated task has gold_label=null and label_status=needs_human_review. Even a CV extraction with review_status=confirmed is not automatically a passage-level evidence label. Confirmed extraction status is preserved as provenance metadata only.
 
 All passages for the same student are assigned to the same train, validation, or test split using a local HMAC secret. All CVs belonging to the same student stay together. The exporter balances both the number of students and the number of annotation tasks across the three splits. Exact repeated (skill, passage) examples are retained in the earliest split only; duplicates in validation or test are excluded if that same evidence already appears in an earlier split. After that cross-split filter, identical skill/passage tasks within a split are collapsed to one annotation task. The task records occurrence_count, while cv_evidence_occurrences.jsonl preserves each retained pseudonymous student/CV occurrence and its candidate provenance. The summary separately reports groups assigned to each split, groups still represented after cross-split filtering, groups removed completely, cross-split exclusions, and within-split collapses.
 
-## 5. Important current limitations
-
+Important limitations:
 - The current database is small (33 parsed CVs in the audit, with tasks from only a subset of students). This is suitable for a pilot annotation workflow, not for claiming a reliable trained CV model. A larger independently labelled test set will still be needed.
 - The extractor currently creates skill entries with name and skill_id. The structured experience object also contains direct identifiers; this first exporter intentionally does not export that JSON object.
-- Skill evidence passages are generated only where a catalogue skill name can be matched exactly in the sanitised CV text. Paraphrases and aliases may be missed; annotators should be able to add missing skill candidates.
+- Skill evidence passages are generated only where a catalogue skill name can be matched exactly in the sanitised CV text. Paraphrases and aliases may be missed.
 - The script does not create synthetic positive pairs from students who happen to possess multiple skills.
 - No model is trained, no runtime matching code is changed, and no production database rows are modified in Stage 2.
 
-## 6. Tests
+## 7. Tests
 
 Run the standard-library tests from the repository root:
 
