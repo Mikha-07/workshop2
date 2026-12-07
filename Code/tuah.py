@@ -5,6 +5,8 @@ calculated by the university's process. This module only converts that
 reported value to the match engine's 0-100 scale.
 """
 
+import math
+
 MATCHING_REFERENCE_SCORE = 400.0
 
 
@@ -19,8 +21,8 @@ def matching_score(reported_score, reference_score=MATCHING_REFERENCE_SCORE):
         return None
     value = float(reported_score)
     ceiling = float(reference_score)
-    if value < 0:
-        raise ValueError("TUAH score cannot be negative")
+    if not math.isfinite(value) or value < 0:
+        raise ValueError("TUAH score must be a finite non-negative number")
     if ceiling <= 0:
         raise ValueError("reference score must be positive")
     return min(100.0, value / ceiling * 100.0)
