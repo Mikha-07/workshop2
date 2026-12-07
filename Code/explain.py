@@ -68,10 +68,12 @@ def _terms(names):
     """Skill names plus the aliases the skill engine already uses."""
     out = set()
     for name in names:
-        name = (name or "").strip().lower()
+        original = (name or "").strip()
+        name = original.lower()
         if len(name) >= 3:
             out.add(name)
-        for word in skillmatch.ALIASES.get(name, "").split():
+        aliases = skillmatch.ALIASES.get(original, skillmatch.ALIASES.get(name, ""))
+        for word in aliases.split():
             word = word.strip().lower()
             if len(word) >= 3:
                 out.add(word)
@@ -123,57 +125,75 @@ def _cv_chunks(cv_text, limit=100):
     return chunks
 
 
-def cv_skill_evidence(skill_name, cv_text, limit=300):
-    """Retrieve a relevant CV passage; similarity never confirms a skill."""
-    chunks = _cv_chunks(cv_text)
-    if not chunks:
-        return None
+def cv_skill_evidence_many(skill_names, cv_text, limit=300):
+    """Retrieve relevant CV passages for many skills in one model call.
 
-    wanted = (skill_name + ". " +
-              skillmatch.ALIASES.get(skill_name, "")).strip()
+    Similarity finds passages for human review; it never confirms a skill or
+    changes the numeric matching score.
+    """
+    names = list(dict.fromkeys(name for name in skill_names if name))
+    chunks = _cv_chunks(cv_text)
+    if not names or not chunks:
+        return {}
+
+    wanted = [
+        (name + ". " + skillmatch.ALIASES.get(name, "")).strip()
+        for name in names
+    ]
     model = skillmatch.model()
     engine = "BGE"
-    similarities = []
+    matrix = None
 
     if model is not None:
         try:
-            vectors = model.encode([wanted] + chunks, normalize_embeddings=True,
-                                   batch_size=32, show_progress_bar=False)
-            query_vector = vectors[0]
-            similarities = [
-                float(sum(a * b for a, b in zip(query_vector, vector)))
-                for vector in vectors[1:]
-            ]
+            matrix = model.encode(wanted + chunks, normalize_embeddings=True,
+                                  batch_size=32, show_progress_bar=False)
         except Exception:
-            similarities = []
+            matrix = None
 
-    if not similarities:
+    if matrix is None:
         engine = "TF-IDF"
-        docs = {0: skillmatch.tokenize(wanted)}
-        docs.update({i + 1: skillmatch.tokenize(chunk)
-                     for i, chunk in enumerate(chunks)})
-        vectors = skillmatch.vectors(docs)
-        query_vector = vectors.get(0, {})
-        similarities = [
-            skillmatch.cosine(query_vector, vectors.get(i + 1, {}))
-            for i in range(len(chunks))
-        ]
+        docs = {i: skillmatch.tokenize(text)
+                for i, text in enumerate(wanted + chunks)}
+        matrix = skillmatch.vectors(docs)
 
-    if not similarities:
-        return None
-    best_index = max(range(len(similarities)), key=lambda i: similarities[i])
-    score = max(0.0, min(1.0, similarities[best_index]))
+        def similarities_for(index):
+            query_vector = matrix.get(index, {})
+            return [
+                skillmatch.cosine(query_vector, matrix.get(len(names) + j, {}))
+                for j in range(len(chunks))
+            ]
+    else:
+        def similarities_for(index):
+            query_vector = matrix[index]
+            return [
+                float(sum(a * b for a, b in zip(query_vector, matrix[len(names) + j])))
+                for j in range(len(chunks))
+            ]
+
+    results = {}
     threshold = 0.40 if engine == "BGE" else 0.12
-    if score < threshold:
-        return None
+    for index, name in enumerate(names):
+        scores = similarities_for(index)
+        if not scores:
+            continue
+        best_index = max(range(len(scores)), key=lambda i: scores[i])
+        score = max(0.0, min(1.0, scores[best_index]))
+        if score < threshold:
+            continue
+        results[name] = {
+            "quote": chunks[best_index][:limit],
+            "source": "%s semantic CV passage (%.0f%% relevance; not verified)"
+                      % (engine, score * 100),
+            "similarity": round(score, 3),
+            "engine": engine,
+        }
+    return results
 
-    return {
-        "quote": chunks[best_index][:limit],
-        "source": "%s semantic CV passage (%.0f%% relevance; not verified)"
-                  % (engine, score * 100),
-        "similarity": round(score, 3),
-        "engine": engine,
-    }
+
+def cv_skill_evidence(skill_name, cv_text, limit=300):
+    """Single-skill convenience wrapper for semantic CV passage retrieval."""
+    return cv_skill_evidence_many([skill_name], cv_text, limit).get(skill_name)
 
 def _skills_quote(cv_text, names):
     """A CV line that lists several of the names, for a skills-section quote."""
@@ -363,26 +383,34 @@ def keyword_score(vacancy, cv_text):
 def skill_rows(student, vacancy, match, cv_text, experience):
     """One evidence-backed row per vacancy skill; CV evidence never confirms it."""
     close = {n["wanted"]: n for n in (match.get("similar_skills") or [])}
+    skills = vacancy.get("skills") or []
+    exact_quotes = {
+        skill["name"]: evidence(cv_text, [skill["name"]], experience)
+        for skill in skills
+    }
+    semantic = cv_skill_evidence_many(
+        [skill["name"] for skill in skills
+         if not exact_quotes[skill["name"]]],
+        cv_text,
+    )
     rows = []
-    for skill in vacancy.get("skills") or []:
+    for skill in skills:
+        name = skill["name"]
         level = (student.get("skills") or {}).get(skill["skill_id"])
-        quote = evidence(cv_text, [skill["name"]], experience)
-        semantic = cv_skill_evidence(skill["name"], cv_text) if not quote else None
-        if quote is None:
-            quote = semantic
+        quote = exact_quotes[name] or semantic.get(name)
 
         if level:
             label, css = LEVEL_STATUS.get(level, ("Partial", "partial"))
             rows.append({
-                "name": skill["name"], "required": skill["required"],
+                "name": name, "required": skill["required"],
                 "status": label, "css": css, "found": True,
                 "method": "Confirmed profile skill: %s" % MODULE3.PROF_LABEL.get(level, level),
                 "evidence": quote,
             })
-        elif skill["name"] in close:
-            near = close[skill["name"]]
+        elif name in close:
+            near = close[name]
             rows.append({
-                "name": skill["name"], "required": skill["required"],
+                "name": name, "required": skill["required"],
                 "status": "Partial", "css": "partial", "found": False,
                 "method": "Close to %s (%d%% similar, counted in proportion)"
                           % (near["have"], round(near["similarity"] * 100)),
@@ -390,11 +418,11 @@ def skill_rows(student, vacancy, match, cv_text, experience):
             })
         else:
             method = "Not identified on the confirmed profile"
-            if semantic:
+            if quote and quote.get("engine"):
                 method = ("Potential CV evidence found by %s; this is not a "
-                          "confirmed student skill." % semantic["engine"])
+                          "confirmed student skill." % quote["engine"])
             rows.append({
-                "name": skill["name"], "required": skill["required"],
+                "name": name, "required": skill["required"],
                 "status": "Not found", "css": "missing", "found": False,
                 "method": method,
                 "evidence": quote,
