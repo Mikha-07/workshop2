@@ -63,6 +63,7 @@
     <tr><td>Matric number</td><td>{{ s.row.matric_no or 'Not set' }}</td><td>Profile</td></tr>
     <tr><td>Programme</td><td>{{ s.row.programme or 'Not set' }}</td><td>Profile</td></tr>
     <tr><td>CGPA</td><td>{{ '%.2f'|format(s.row.cgpa) if s.row.cgpa is not none else 'Not set' }}</td><td>Profile</td></tr>
+    <tr><td>TUAH Index (self-reported)</td><td>{{ '%.2f'|format(s.row.tuah_score) if s.row.tuah_score is not none else 'Not reported' }}</td><td>Entered by student; not independently verified</td></tr>
     <tr><td>Phone number</td><td>{{ s.row.phone or 'Not set' }}</td><td>Profile</td></tr>
     <tr><td>Qualification level</td><td>{{ qual.label }}</td><td>From your education records</td></tr>
     {% if s.preference %}
