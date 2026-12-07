@@ -133,3 +133,19 @@ Run tests:
 ```powershell
 py -m unittest discover -s training -p "test_*.py" -v
 ```
+
+
+## 9. Prepare BGE skill-pair review files
+
+Run the BGE pair audit locally after the exporter has generated the two input files:
+
+```powershell
+py training/prepare_bge_skill_pairs.py --seed training/exports/run-.../bge_seed_pairs.jsonl --unlabelled training/exports/run-.../bge_pairs_needing_review.jsonl --out training/exports/run-.../bge_colab_ready
+```
+
+Outputs:
+- `bge_legacy_seed_pairs_for_review.jsonl`: existing labels retained with an explicit `legacy_label_needs_independent_review` status.
+- `bge_catalogue_pairs_unlabelled.jsonl`: catalogue pairs kept with `label=null`.
+- `bge_pair_audit.json`: pair counts and structural validation.
+
+The script rejects duplicate or contradictory seed pairs, self-pairs, labelled rows in the unlabelled queue, and overlap between the two inputs. It intentionally does not create a random train/validation/test split: the existing seed set is small, single-reviewer, and was previously used to tune the matching threshold. It must not be presented as an independent holdout or as verified gold data. Human review of catalogue pairs is a separate annotation task before supervised BGE fine-tuning.
