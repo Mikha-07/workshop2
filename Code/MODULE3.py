@@ -12,6 +12,7 @@ from psycopg2.extras import Json
 import options
 import qualification
 import programmematch
+import programme_intelligence
 import skillmatch
 import cvtext
 # The dashboard shows the same profile completion percentage as the Module 1
@@ -121,6 +122,9 @@ def load_student(user_id):
     skills = query("SELECT skill_id, proficiency FROM student_skill WHERE student_id=%s AND is_confirmed", (sid,))
     experience = query("""SELECT title, organisation, start_date, end_date, description FROM student_experience
                           WHERE student_id=%s AND is_confirmed ORDER BY start_date DESC NULLS LAST""", (sid,))
+    education = query("""SELECT qualification, field_of_study, description
+                          FROM student_education WHERE student_id=%s
+                          ORDER BY (start_date IS NULL), start_date DESC NULLS LAST""", (sid,))
     pref = query("SELECT * FROM li_preference WHERE student_id=%s", (sid,), one=True)
     cvs = query("""SELECT cv_id, file_path, file_type, is_active, uploaded_at FROM student_cv
                            WHERE student_id=%s ORDER BY is_active DESC, uploaded_at DESC""", (sid,))
@@ -134,6 +138,7 @@ def load_student(user_id):
         "profile_status": s.get("profile_status"),
         "skills": {r["skill_id"]: r["proficiency"] or "basic" for r in skills},
         "experience": experience,
+        "education": education,
         "preference": ({"pref_location": pref["pref_location"], "pref_industry": pref["pref_industry"],
                         "pref_duration_months": pref["pref_duration_months"],
                         "min_allowance": num(pref["min_allowance"])} if pref else None),
@@ -304,7 +309,10 @@ def compute_match(student, vac):
     skill = min(100.0, got / total_w * 100) if total_w else None
 
     cgpa = cgpa_score(student["cgpa"], vac["min_cgpa"])
-    prog = programme_score(student["programme"], vac["programme"])
+    prog = programme_score(student["programme"], vac["programme"])
+    programme_analysis = programme_intelligence.analyse(
+        student.get("programme"), student.get("education") or []
+    )
 
     # experience: 6 months or more = 100
     exp = min(100.0, experience_months(student["experience"]) / 6 * 100)
@@ -320,7 +328,8 @@ def compute_match(student, vac):
         "total_score": round(total, 1),
         "skill_score": round(skill, 1) if skill is not None else None,
         "cgpa_score": round(cgpa, 1),
-        "programme_score": round(prog, 1) if prog is not None else None,
+        "programme_score": round(prog, 1) if prog is not None else None,
+        "programme_analysis": programme_analysis,
         "experience_score": round(exp, 1),
         "matched_skills": matched, "similar_skills": similar,
         "missing_skills": missing, "missing_required": missing_required,
