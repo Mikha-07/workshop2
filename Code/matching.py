@@ -9,7 +9,7 @@ exactly one implementation of the formula:
                 student is at it (basic 0.60, intermediate 0.85, advanced 1.00)
     CGPA        70-100 when it meets the vacancy minimum, below 50 when it does
                 not
-    programme   same programme 100, related programme 50, other 0
+    programme   same recognised programme family 100, reviewed related family 50, other 0
     experience  100 once the student has six months or more
 
 Those four 0-100 parts are combined with the weights the employer saved for
