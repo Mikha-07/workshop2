@@ -1231,6 +1231,7 @@ def extraction_data(extraction, student, me):
             skills.append({
                 "skill_id": skill_id,
                 "name": names.get(skill_id, name),
+                "proficiency": item.get("proficiency") if isinstance(item, dict) else None,
                 "checked": True,
             })
 
@@ -1326,6 +1327,9 @@ def review_from_form(form, student, me):
         "skills": [{
             "skill_id": skill_id,
             "name": names[skill_id],
+            "proficiency": (form.get("skill_level_%d" % skill_id)
+                            if form.get("skill_level_%d" % skill_id) in PROFICIENCIES
+                            else None),
             "checked": True,
         } for skill_id in chosen],
         "custom_skills": custom,
@@ -1530,7 +1534,7 @@ def cv_review(student, cv_id):
                                for field in spec["fields"]} for row in saved]
 
         saved_skills = query(
-            """SELECT ss.skill_id, sk.skill_name
+            """SELECT ss.skill_id, ss.proficiency, sk.skill_name
                FROM student_skill ss JOIN skill sk USING (skill_id)
                WHERE ss.student_id=%s AND ss.source='cv'
                ORDER BY sk.skill_name""",
@@ -1542,6 +1546,7 @@ def cv_review(student, cv_id):
                 data["skills"].append({
                     "skill_id": row["skill_id"],
                     "name": row["skill_name"],
+                    "proficiency": row.get("proficiency"),
                     "checked": True,
                 })
 
@@ -1676,10 +1681,12 @@ def save_review(student, cv, data, cgpa, sections=None):
                     """
                     INSERT INTO student_skill
                         (student_id, skill_id, proficiency, source, is_confirmed)
-                    VALUES (%s, %s, 'inter', 'cv', TRUE)
+                    VALUES (%s, %s, %s, 'cv', TRUE)
                     ON CONFLICT (student_id, skill_id) DO NOTHING
                     """,
-                    (student_id, skill_id),
+                    (student_id, skill_id,
+                     item.get("proficiency") if item.get("proficiency") in PROFICIENCIES
+                     else "inter"),
                 )
 
             # Store student review metadata with the CV extraction only.
@@ -1698,6 +1705,9 @@ def save_review(student, cv, data, cgpa, sections=None):
                 skill_records.append({
                     "skill_id": skill_id,
                     "name": skill_names.get(skill_id, item.get("name", "")),
+                    "proficiency": (item.get("proficiency")
+                                    if item.get("proficiency") in PROFICIENCIES
+                                    else None),
                 })
             cur.execute(
                 "UPDATE cv_extraction SET extracted_skills=%s WHERE cv_id=%s",
@@ -2123,7 +2133,10 @@ def extract_skills(text, skills, include_suppressed=False):
                        + r"(?![a-z0-9+#])")
             if re.search(pattern, low):
                 found.append({"skill_id": row["skill_id"],
-                              "name": row["skill_name"]})
+                              "name": row["skill_name"],
+                              "proficiency": cv_evidence.extract_skill_proficiency(
+                                  text, tokens
+                              )})
                 break
 
     if include_suppressed:
