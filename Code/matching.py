@@ -148,7 +148,7 @@ PREFERENCE_SQL = """
 
 
 def load_students(student_ids=None):
-    """Every student with the parts the calculation needs, in four queries.
+    """Every student with the parts the calculation needs, including education curriculum evidence.
 
     The same shape MODULE3.load_student builds for one person, so the engine
     can score a whole cohort without a query per student.
