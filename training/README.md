@@ -52,6 +52,17 @@ py training/select_bge_review_pairs.py --catalogue training/exports/bge_restart/
 
 This selects 250 unordered skill pairs (500 directional review tasks by default). It uses the base BGE similarity score only to spread the sample across five score bands; the score is **not** converted into a label. Existing seed pairs are excluded, both directions are emitted for separate judgement, and every row keeps `label: null` until reviewed. The output summary records the band counts. Review the tasks and assign labels before using them for training.
 
+### Audit completed annotations before training
+
+The AI-assisted annotation file must be checked against the original task queue before training:
+
+```powershell
+py training/audit_bge_finetune_annotations.py --tasks training/exports/run-.../bge_finetune_review_tasks.jsonl --annotations training/exports/run-.../bge_finetune_annotations_all.jsonl --out training/exports/run-.../bge_finetune_annotation_audit.json
+```
+
+The audit checks exact task coverage, IDs and skill text against the source, duplicate tasks, both directions for every unordered pair, numeric binary labels, and non-empty provenance/reasons. It reports class balance and warns when the positive class is very small. It never creates or changes labels. A structurally valid file is not proof that its semantic judgments are correct; AI-assisted labels remain provisional and are not human-verified ground truth. Do not change labels just to force a balanced distribution.
+
+
 Run its tests with:
 
 ```powershell
