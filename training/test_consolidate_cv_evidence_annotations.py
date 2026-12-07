@@ -42,10 +42,14 @@ class ConsolidationTests(unittest.TestCase):
             self.assertEqual(len(combined), 2)
             ai = next(row for row in combined if row["task_id"] == "v1")
             self.assertFalse(ai["is_gold_label"])
+            self.assertIsNone(ai["gold_label"])
+            self.assertEqual(ai["suggested_label"], "demonstrated_in_work")
             self.assertTrue(ai["requires_human_review"])
             self.assertEqual(ai["label_provenance"], "claude_ai_suggestion_v2_unverified")
             human = next(row for row in combined if row["task_id"] == "b1")
             self.assertTrue(human["is_gold_label"])
+            self.assertEqual(human["gold_label"], "demonstrated_in_project")
+            self.assertIsNone(human["suggested_label"])
             val = [json.loads(x) for x in
                    (Path(tmp) / "cv_evidence_validation_unlabelled.jsonl").read_text().splitlines()]
             self.assertTrue(all(row["label"] is None for row in val))
