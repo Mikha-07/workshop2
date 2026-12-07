@@ -84,7 +84,7 @@ def _lines(text):
 
 def _contains_term(line, term):
     """Match a phrase as a whole token sequence, not inside another word."""
-    pattern = r"(?<!\\w)" + re.escape(term) + r"(?!\\w)"
+    pattern = r"(?<!\w)" + re.escape(term) + r"(?!\w)"
     return re.search(pattern, line, flags=re.IGNORECASE) is not None
 
 
