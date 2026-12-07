@@ -112,79 +112,86 @@ def normalise_passage(text: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", str(text or "")).casefold().split())
 
 
-def _component_roots(tasks: list[dict[str, Any]]) -> set[str]:
-    students = {str(task["student_group"]) for task in tasks}
-    parent = {student: student for student in students}
-
-    def find(student: str) -> str:
-        if parent[student] != student:
-            parent[student] = find(parent[student])
-        return parent[student]
-
-    evidence_students: dict[tuple[str, str], list[str]] = {}
-    for task in tasks:
-        key = (str(task["skill_id"]), normalise_passage(task["passage"]))
-        evidence_students.setdefault(key, []).append(str(task["student_group"]))
-    for members in evidence_students.values():
-        for member in members[1:]:
-            left, right = find(members[0]), find(member)
-            if left != right:
-                parent[right] = left
-    return {find(student) for student in students}
-
-
 def assign_grouped_splits(tasks: list[dict[str, Any]], secret: bytes) -> dict[str, str]:
-    """Balance students while keeping identical skill/passage evidence in one split."""
-    students = {str(task["student_group"]) for task in tasks}
-    if len(students) < 3:
+    """Assign whole students to balanced splits using both group and task counts."""
+    task_weights = Counter(str(task["student_group"]) for task in tasks)
+    students = list(task_weights)
+    total_students = len(students)
+    if total_students < 3:
         return {student: "train" for student in students}
 
-    parent = {student: student for student in students}
+    train_students = max(1, round(total_students * 0.70))
+    validation_students = max(1, round(total_students * 0.15))
+    test_students = total_students - train_students - validation_students
+    if test_students < 1:
+        train_students -= 1
+        test_students = 1
+    student_targets = {
+        "train": train_students,
+        "validation": validation_students,
+        "test": test_students,
+    }
 
-    def find(student: str) -> str:
-        if parent[student] != student:
-            parent[student] = find(parent[student])
-        return parent[student]
+    total_tasks = sum(task_weights.values())
+    task_targets = {
+        "train": total_tasks * 0.70,
+        "validation": total_tasks * 0.15,
+        "test": total_tasks * 0.15,
+    }
+    used_students = {name: 0 for name in student_targets}
+    used_tasks = {name: 0 for name in student_targets}
 
-    def union(left: str, right: str) -> None:
-        root_left, root_right = find(left), find(right)
-        if root_left != root_right:
-            parent[root_right] = root_left
+    def order(student: str) -> tuple[int, str]:
+        digest = hmac.new(
+            secret, ("split-order:" + student).encode(), hashlib.sha256
+        ).hexdigest()
+        return (-task_weights[student], digest)
 
-    evidence_students: dict[tuple[str, str], list[str]] = {}
-    for task in tasks:
-        key = (str(task["skill_id"]), normalise_passage(task["passage"]))
-        evidence_students.setdefault(key, []).append(str(task["student_group"]))
-    for members in evidence_students.values():
-        for member in members[1:]:
-            union(members[0], member)
-
-    components: dict[str, list[str]] = {}
-    for student in students:
-        components.setdefault(find(student), []).append(student)
-
-    total = len(students)
-    train_target = max(1, round(total * 0.70))
-    validation_target = max(1, round(total * 0.15))
-    test_target = max(1, total - train_target - validation_target)
-    targets = {"train": train_target, "validation": validation_target, "test": test_target}
-    while sum(targets.values()) > total:
-        targets["train"] -= 1
-
-    def order(item: tuple[str, list[str]]) -> tuple[int, str]:
-        members = sorted(item[1])
-        digest = hmac.new(secret, ("component:" + "|".join(members)).encode(), hashlib.sha256).hexdigest()
-        return (-len(members), digest)
-
-    used = {name: 0 for name in targets}
     assigned: dict[str, str] = {}
-    tie_order = {"train": 2, "validation": 1, "test": 0}
-    for _, members in sorted(components.items(), key=order):
-        split = max(targets, key=lambda name: (targets[name] - used[name], tie_order[name]))
-        for student in members:
-            assigned[student] = split
-        used[split] += len(members)
+    tie_order = {"train": 0, "validation": 1, "test": 2}
+    for student in sorted(students, key=order):
+        scores = {}
+        for split in student_targets:
+            next_students = used_students[split] + 1
+            next_tasks = used_tasks[split] + task_weights[student]
+            score = 0.5 * sum(
+                ((next_students if name == split else used_students[name])
+                 - student_targets[name]) ** 2 / max(1, student_targets[name]) ** 2
+                for name in student_targets
+            )
+            score += 0.5 * sum(
+                ((next_tasks if name == split else used_tasks[name])
+                 - task_targets[name]) ** 2 / max(1, task_targets[name]) ** 2
+                for name in task_targets
+            )
+            scores[split] = score
+        chosen = min(scores, key=lambda name: (scores[name], tie_order[name]))
+        assigned[student] = chosen
+        used_students[chosen] += 1
+        used_tasks[chosen] += task_weights[student]
     return assigned
+
+
+def remove_cross_split_duplicate_evidence(
+    tasks: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], int]:
+    """Exclude repeated skill/passage examples from validation/test if seen earlier."""
+    kept: list[dict[str, Any]] = []
+    prior_splits: set[tuple[str, str]] = set()
+    excluded = 0
+    for split in ("train", "validation", "test"):
+        current_split_evidence: set[tuple[str, str]] = set()
+        for task in tasks:
+            if task["split"] != split:
+                continue
+            key = (str(task["skill_id"]), normalise_passage(task["passage"]))
+            if split != "train" and key in prior_splits:
+                excluded += 1
+                continue
+            kept.append(task)
+            current_split_evidence.add(key)
+        prior_splits.update(current_split_evidence)
+    return kept, excluded
 
 
 def redact_text(text: str, sensitive_values: list[Any] | None = None) -> str:
@@ -518,9 +525,11 @@ def build_cv_annotations(
     for task in tasks:
         task["split"] = split_by_student[str(task["student_group"])]
 
+    counts["cv_annotation_tasks_before_eval_dedup"] = len(tasks)
+    tasks, excluded_duplicates = remove_cross_split_duplicate_evidence(tasks)
+    counts["cv_tasks_excluded_duplicate_evidence"] = excluded_duplicates
     counts["cv_annotation_tasks"] = len(tasks)
     counts["cv_unique_student_groups"] = len(split_by_student)
-    counts["cv_leakage_components"] = len(_component_roots(tasks))
     counts["cv_unique_passages"] = len({normalise_passage(task["passage"]) for task in tasks})
     counts["cv_unique_skill_passage_pairs"] = len({
         (str(task["skill_id"]), normalise_passage(task["passage"])) for task in tasks
@@ -585,8 +594,9 @@ def write_outputs(data, output: Path, secret: bytes):
             "Catalogue pairs are unlabelled; no similarity labels are inferred from category or co-occurrence.",
             "Every CV passage has gold_label=null until a human annotator reviews it.",
             "CV extraction review status is metadata, not a passage-level evidence label.",
-            "CV splits keep each student together and also group students sharing identical skill/passage evidence to prevent leakage.",
-            "Split allocation is deterministic for the current student/evidence groups and local HMAC secret; a changed dataset can change allocations.",
+            "All CVs belonging to a student stay in one split; allocation balances student counts and task counts approximately.",
+            "Exact repeated skill/passage evidence is excluded from validation/test when it already appears in an earlier split.",
+            "Split allocation is deterministic for the current student groups and local HMAC secret; a changed dataset can change allocations.",
             "Review and correct redactions before sharing any export outside the project.",
         ],
     }
