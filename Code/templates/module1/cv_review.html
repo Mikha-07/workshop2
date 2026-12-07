@@ -120,14 +120,11 @@
       <span class="hint">Untick anything that is not yours</span>
     </div>
     <p class="hint">
-      Experimental evidence suggestions are not verified facts or proficiency ratings.
-      They do not affect your match score. Review the quoted passage and untick any
-      skill that does not belong to you. Only three evidence categories are currently
-      supported; the models may miss incorrect skill matches.
+      These are the skills recognised in your CV. If the system finds another
+      catalogue skill explicitly named in your CV but missed by the extractor,
+      it will appear below as an optional suggestion. Suggestions are not
+      added unless you select them.
     </p>
-    {% if not evidence_model_available %}
-    <p class="hint">The experimental evidence model is not configured on this server; previously saved suggestions may still appear.</p>
-    {% endif %}
 
     {% if data.skills %}
     <div class="choices">
@@ -136,18 +133,6 @@
         <input type="checkbox" name="skills" value="{{ skill.skill_id }}" checked>
         <b>{{ skill.name }}</b>
       </label>
-      {% if skill.evidence_suggestions %}
-      <div class="cv-evidence-suggestions">
-        <p class="hint"><b>Experimental CV evidence</b> — review the passage yourself</p>
-        {% for suggestion in skill.evidence_suggestions %}
-        <blockquote class="why-evidence">
-          <p>&ldquo;{{ suggestion.passage }}&rdquo;</p>
-          {% if suggestion.predicted_label %}
-          <p><b>Model suggestion:</b> {{ suggestion.display_label }}</p>
-          <p class="hint">Both gold-only models agree. This is not a validated prediction.</p>
-          {% else %}
-          <p class="hint"><b>The models disagree.</b> No evidence category is suggested.</p>
-          {% endif %}
         </blockquote>
         {% endfor %}
         <label class="choice">
@@ -161,6 +146,22 @@
     </div>
     {% else %}
     <p class="empty">No skills from the skill list were recognised in this CV.</p>
+    {% endif %}
+
+    {% if data.suggested_skills %}
+    <div class="cv-missing-suggestions" style="margin-top:1rem">
+      <h3>Other skills mentioned in your CV</h3>
+      <p class="hint">These names were found directly in your CV but were not recognised in the extracted list. Select only the ones you want to add.</p>
+      <div class="choices">
+        {% for skill in data.suggested_skills %}
+        <label class="choice">
+          <input type="checkbox" name="skills" value="{{ skill.skill_id }}">
+          <b>{{ skill.name }}</b>
+          <span class="hint">Mention found: {{ skill.matched_text }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
     {% endif %}
 
     <div class="grid" style="margin-top:1rem">
@@ -181,7 +182,7 @@
       {% endfor %}
     </datalist>
     <p class="actions"><button class="btn small gray" type="submit"
-       name="section" value="skills">Save skills and evidence review</button></p>
+       name="section" value="skills">Save skills</button></p>
   </section>
 
   {% macro remove_button() %}
