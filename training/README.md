@@ -41,7 +41,24 @@ Labels are not generated or changed. Reversed directions are not synthesised; a 
 - Unlabelled catalogue pairs, vacancy co-occurrence, and CV content are not used as labels.
 - Review and correct seed labels before relying on model results.
 
-## 4. Fine-tune in Google Colab
+## 4. Build a larger human-review batch
+
+After exporting the BGE catalogue files, create a review batch from the unlabelled catalogue pairs:
+
+```powershell
+py -m pip install sentence-transformers numpy
+py training/select_bge_review_pairs.py --catalogue training/exports/bge_restart/bge_pairs_needing_review.jsonl --seed training/exports/bge_restart/bge_seed_pairs.jsonl --out training/exports/bge_restart/bge_review_batch_01.jsonl --sample-pairs 250
+```
+
+This selects 250 unordered skill pairs (500 directional review tasks by default). It uses the base BGE similarity score only to spread the sample across five score bands; the score is **not** converted into a label. Existing seed pairs are excluded, both directions are emitted for separate judgement, and every row keeps `label: null` until reviewed. The output summary records the band counts. Review the tasks and assign labels before using them for training.
+
+Run its tests with:
+
+```powershell
+py -m unittest training.test_select_bge_review_pairs -v
+```
+
+## 5. Fine-tune in Google Colab
 
 Open [`bge_finetune_colab.ipynb`](bge_finetune_colab.ipynb) in Google Colab. Upload the three files from `training/exports/bge_restart/colab_ready/` when prompted:
 - `bge_train.jsonl`
@@ -50,7 +67,7 @@ Open [`bge_finetune_colab.ipynb`](bge_finetune_colab.ipynb) in Google Colab. Upl
 
 The notebook compares the base BGE model with a three-epoch `CosineSimilarityLoss` fine-tuning experiment. It selects a cosine threshold on validation only, then applies it unchanged to the test split. The dataset is very small, so metrics are exploratory. It downloads a ZIP of the fine-tuned model and a metrics JSON; it does not deploy the model or change the production matcher.
 
-## 5. Tests
+## 6. Tests
 
 ```powershell
 py -m unittest training.test_prepare_bge_colab_dataset -v
