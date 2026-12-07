@@ -41,7 +41,16 @@ Labels are not generated or changed. Reversed directions are not synthesised; a 
 - Unlabelled catalogue pairs, vacancy co-occurrence, and CV content are not used as labels.
 - Review and correct seed labels before relying on model results.
 
-## 4. Tests
+## 4. Fine-tune in Google Colab
+
+Open [`bge_finetune_colab.ipynb`](bge_finetune_colab.ipynb) in Google Colab. Upload the three files from `training/exports/bge_restart/colab_ready/` when prompted:
+- `bge_train.jsonl`
+- `bge_validation.jsonl`
+- `bge_test.jsonl`
+
+The notebook compares the base BGE model with a three-epoch `CosineSimilarityLoss` fine-tuning experiment. It selects a cosine threshold on validation only, then applies it unchanged to the test split. The dataset is very small, so metrics are exploratory. It downloads a ZIP of the fine-tuned model and a metrics JSON; it does not deploy the model or change the production matcher.
+
+## 5. Tests
 
 ```powershell
 py -m unittest training.test_prepare_bge_colab_dataset -v
