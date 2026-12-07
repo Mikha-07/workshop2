@@ -5,6 +5,7 @@ text. Suggestions are diagnostic only: they are not used in programme scores
 until a labelled local validation set establishes safe thresholds.
 """
 import re
+from functools import lru_cache
 
 import skillmatch
 
@@ -92,6 +93,11 @@ def curriculum_text(programme, education):
 def analyse(programme, education):
     """Return ranked family suggestions; never silently change the match score."""
     evidence = curriculum_text(programme, education)
+    return _analyse_evidence(evidence)
+
+
+@lru_cache(maxsize=512)
+def _analyse_evidence(evidence):
     if len(re.sub(r"[^a-z]", "", evidence.lower())) < 80:
         return {
             "status": "insufficient_curriculum",
