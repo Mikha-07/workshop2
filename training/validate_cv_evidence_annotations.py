@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Validate Claude-assisted CV evidence annotations against a local task JSONL.
 
-The script is local-only: it does not access PostgreSQL or upload CV passages.
-It checks the training split only and writes a clean, UI-compatible suggestion
-file plus a privacy-safe summary report. AI suggestions are never called gold.
+Local-only. Checks every task (including holdout IDs), but writes training
+suggestions only. Validation/test labels are counted as received and excluded
+from the training output. AI suggestions are never treated as gold labels.
 """
 from __future__ import annotations
 
@@ -50,32 +50,35 @@ def write_jsonl(path: Path, rows: list[dict]) -> None:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tasks", required=True, type=Path,
-                        help="cv_evidence_alias_expansion_tasks.jsonl")
-    parser.add_argument("--annotations", required=True, type=Path,
-                        help="Claude-produced annotation JSONL")
-    parser.add_argument("--out", type=Path,
-                        help="clean output path (default: <annotations stem>_validated.jsonl)")
-    parser.add_argument("--report", type=Path,
-                        help="summary report path (default: <annotations stem>_audit.json)")
+    parser.add_argument("--tasks", required=True, type=Path)
+    parser.add_argument("--annotations", required=True, type=Path)
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--report", type=Path)
     args = parser.parse_args(argv)
 
     tasks = read_jsonl(args.tasks)
-    train_tasks = [r for r in tasks if r.get("split") == "train"]
-    expected_list = [str(r.get("task_id", "")) for r in train_tasks]
-    if any(not x for x in expected_list):
-        parser.error("Task file contains a training row without task_id")
-    if len(expected_list) != len(set(expected_list)):
-        parser.error("Task file contains duplicate training task IDs")
-    expected = set(expected_list)
+    task_by_id: dict[str, dict] = {}
+    for line_no, row in enumerate(tasks, 1):
+        task_id = str(row.get("task_id", "")).strip()
+        if not task_id:
+            parser.error(f"Task row {line_no} has no task_id")
+        if task_id in task_by_id:
+            parser.error(f"Duplicate task_id in task file: {task_id}")
+        task_by_id[task_id] = row
 
+    expected_train = {
+        tid for tid, task in task_by_id.items() if task.get("split") == "train"
+    }
+    expected_all = set(task_by_id)
     raw_annotations = read_jsonl(args.annotations)
+
     seen: set[str] = set()
     duplicates: list[str] = []
     unknown: list[str] = []
     invalid: list[str] = []
     missing_id = 0
-    accepted: dict[str, dict] = {}
+    accepted_train: dict[str, dict] = {}
+    accepted_holdout: set[str] = set()
 
     for row in raw_annotations:
         task_id = str(row.get("task_id", "")).strip()
@@ -87,53 +90,74 @@ def main(argv=None) -> int:
             duplicates.append(task_id)
             continue
         seen.add(task_id)
-        if task_id not in expected:
+        if task_id not in expected_all:
             unknown.append(task_id)
             continue
         if label not in LABELS:
             invalid.append(task_id)
             continue
+        task = task_by_id[task_id]
+        if task.get("split") != "train":
+            accepted_holdout.add(task_id)
+            continue
         note = str(row.get("note", "")).strip()
         if len(note) > 1000:
             note = note[:1000]
-        accepted[task_id] = {
+        accepted_train[task_id] = {
             "task_id": task_id,
             "label": label,
             "note": note,
-            "reviewed_at_utc": str(row.get("reviewed_at_utc") or datetime.now(timezone.utc).isoformat()),
+            "reviewed_at_utc": str(
+                row.get("reviewed_at_utc") or datetime.now(timezone.utc).isoformat()
+            ),
             "annotation_source": "claude_ai_suggestion",
             "requires_human_review": True,
         }
 
-    missing = sorted(expected - set(accepted))
-    counts = Counter(row["label"] for row in accepted.values())
+    missing_train = sorted(expected_train - set(accepted_train))
+    missing_all = sorted(expected_all - (set(accepted_train) | accepted_holdout))
+    train_counts = Counter(row["label"] for row in accepted_train.values())
     out_path = args.out or args.annotations.with_name(args.annotations.stem + "_validated.jsonl")
     report_path = args.report or args.annotations.with_name(args.annotations.stem + "_audit.json")
-    ordered = [accepted[task_id] for task_id in expected_list if task_id in accepted]
+    ordered = [
+        accepted_train[tid] for tid, task in task_by_id.items()
+        if task.get("split") == "train" and tid in accepted_train
+    ]
     write_jsonl(out_path, ordered)
 
+    problems = bool(missing_all or duplicates or unknown or invalid or missing_id)
     report = {
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
-        "status": "complete" if not (missing or duplicates or unknown or invalid or missing_id) else "needs_correction",
+        "status": "complete" if not problems else "needs_correction",
         "annotation_source": "Claude AI suggestions; not human-verified gold labels",
         "tasks_total": len(tasks),
-        "expected_training_tasks": len(expected),
+        "expected_training_tasks": len(expected_train),
+        "expected_validation_test_tasks": len(expected_all - expected_train),
         "received_annotation_rows": len(raw_annotations),
-        "valid_unique_annotations": len(accepted),
-        "missing_annotations": len(missing),
+        "valid_training_suggestions": len(accepted_train),
+        "valid_validation_test_annotations_excluded_from_training": len(accepted_holdout),
+        "missing_training_annotations": len(missing_train),
+        "missing_annotations_all_splits": len(missing_all),
         "duplicate_task_ids": len(duplicates),
-        "unknown_or_non_training_task_ids": len(unknown),
+        "unknown_task_ids": len(unknown),
         "invalid_label_task_ids": len(invalid),
         "rows_missing_task_id": missing_id,
-        "label_counts": {label: counts.get(label, 0) for label in sorted(LABELS)},
+        "training_label_counts": {
+            label: train_counts.get(label, 0) for label in sorted(LABELS)
+        },
         "outputs": {
-            "validated_suggestions": str(out_path.resolve()),
+            "training_suggestions_only": str(out_path.resolve()),
             "audit_report": str(report_path.resolve()),
         },
         "privacy": "Report contains counts only; no CV passages or task IDs.",
-        "note": "Do not train on these as gold labels until a human reviewer verifies them.",
+        "note": (
+            "Validation/test annotations were excluded from the training file. "
+            "Do not train on Claude suggestions as gold labels until human verification."
+        ),
     }
-    report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    report_path.write_text(
+        json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
     print(json.dumps(report, indent=2, ensure_ascii=False))
     return 0 if report["status"] == "complete" else 2
 
