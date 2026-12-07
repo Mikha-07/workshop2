@@ -182,7 +182,7 @@ def connect_read_only():
     conn = psycopg2.connect(
         dsn,
         connect_timeout=15,
-        options="-c default_transaction_read_only=on -c statement_timeout=60000",
+        options="-c default_transaction_read_only=on",
         cursor_factory=RealDictCursor,
     )
     conn.set_session(readonly=True, autocommit=False)
@@ -230,6 +230,7 @@ def fetch_database() -> dict[str, list[dict[str, Any]]]:
     try:
         with conn.cursor() as cur:
             cur.execute("SET TRANSACTION READ ONLY")
+            cur.execute("SET LOCAL statement_timeout = '60s'")
             data = {}
             for name, sql in queries.items():
                 cur.execute(sql)
