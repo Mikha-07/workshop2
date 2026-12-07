@@ -3,7 +3,9 @@ Keep PROGRAMMES identical to the programme names students use, so matching works
 
 PROGRAMMES = [
     "Software Engineering", "Artificial Intelligence", "Data Science", "Computer Science",
-    "Computer Networking", "Cyber Security", "Database Management",
+    "Computer Networking", "Cyber Security", "Computer Security", "Database Management",
+    "Bachelor of Computer Science (Artificial Intelligence) with Honours",
+    "Bachelor of Computer Science (Computer Security) with Honours",
     "Multimedia / Interactive Media", "Information Systems",
 ]
 
