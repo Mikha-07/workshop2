@@ -175,6 +175,41 @@ The reported score is retained unchanged. For matching only, LI-Match maps the o
 
 The fourth matching weight continues to use the legacy database column name `match_config.experience_weight` so existing installations and stored vacancy configurations remain compatible. In the application UI and matching explanations, that factor is labelled **TUAH Index**; work-experience records remain in the student's profile but no longer contribute to the match score.
 
+## Persistent match-result cache
+
+Student recommendation and vacancy-list pages use a persistent cache keyed by
+(student, vacancy). The cache stores the current overall score and complete
+score breakdown, including matched, similar and missing skills. Existing
+`match_result` rows remain application-linked snapshots; the new
+`match_cache` table is the reusable current result for pairs whether or not
+the student has applied.
+
+Apply the cache migration after the TUAH and committee migrations:
+
+```powershell
+psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/2026-12-08_match_cache.sql
+```
+
+Cache validity is checked using a SHA-256 fingerprint of the scoring inputs:
+confirmed student skills and proficiency, CGPA, programme and reported TUAH;
+vacancy skills, required flags, skill weights, minimum CGPA, programme and
+matching weights; plus the active backend, model identity, similarity
+threshold, matcher source and scoring-function source. Changed inputs produce
+a cache miss and replace that pair's row on the next request. Stale rows are
+never returned as current.
+
+The cache reads all of one student's requested vacancy rows in one query and
+writes misses in one batch, rather than issuing one database round trip per
+vacancy. A composite primary key prevents duplicate current rows. Concurrent
+cold requests may do duplicate calculation, but the atomic upsert leaves one
+complete current result. The cache stores no CV text or source documents.
+
+For a fine-tuned model whose weights change without changing the configured
+model path, set `BGE_MODEL_VERSION` to a new identifier when deploying that
+model. The default model source and matcher code are fingerprinted
+automatically. The additive migration has not been applied to any live
+database as part of this change.
+
 ## Automatic committee assignment
 
 The current committee model stores individual staff accounts, not standalone group records. Automatic allocation therefore maps a student's programme to an explicit department label and assigns the student only when there is exactly one active matching committee account.
