@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from annotate_bge_skill_pairs import (\n    annotation_for_task, load_annotations, load_tasks, save_annotations,\n)
+from annotate_bge_skill_pairs import (\n    annotation_for_task, enrich_existing_annotations, load_annotations, load_tasks, save_annotations,\n)
 
 
 class BgePairAnnotationTests(unittest.TestCase):
@@ -37,6 +37,21 @@ class BgePairAnnotationTests(unittest.TestCase):
         self.assertEqual(row["skill1_id"], 2)
         self.assertEqual(row["skill2_id"], 1)
         self.assertEqual(row["task_id"], "2:1")
+
+    def test_existing_annotations_are_upgraded_with_alias_text(self):
+        tasks = [{
+            "task_id": "1:2", "skill1_id": 1, "skill2_id": 2,
+            "skill1": "SQL", "skill2": "PostgreSQL",
+            "sentence1": "SQL. structured query language",
+            "sentence2": "PostgreSQL. postgres psql",
+        }]
+        annotations = {"1:2": {"task_id": "1:2", "label": 1}}
+        changed = enrich_existing_annotations(annotations, tasks)
+        self.assertTrue(changed)
+        self.assertEqual(annotations["1:2"]["label"], 1)
+        self.assertEqual(annotations["1:2"]["sentence1"], tasks[0]["sentence1"])
+        self.assertEqual(annotations["1:2"]["sentence2"], tasks[0]["sentence2"])
+        self.assertFalse(enrich_existing_annotations(annotations, tasks))
 
     def test_rejects_prelabelled_and_duplicate_pairs(self):
         with tempfile.TemporaryDirectory() as directory:
