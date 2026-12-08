@@ -10,10 +10,6 @@ import hashlib
 import json
 import os
 
-from psycopg2.extras import Json
-
-from db import query
-
 # Increment whenever MODULE3.compute_match's scoring semantics change.
 FORMULA_VERSION = os.environ.get("MATCH_FORMULA_VERSION", "tuah-starband-v1")
 CACHE_SCHEMA_VERSION = 1
@@ -97,6 +93,9 @@ def get_or_compute(student, vacancy, compute_fn):
     primary key and single-statement upsert guarantee one consistent current
     row. The cache never serves a row whose fingerprint/version differs.
     """
+    from psycopg2.extras import Json
+    from db import query
+
     sid = student["student_id"]
     vid = vacancy["vacancy_id"]
     version = model_version()
