@@ -48,7 +48,7 @@ button:disabled{opacity:.45;cursor:not-allowed}#status{min-height:24px;margin-to
 </header>
 <section class="panel">
  <h2>Can the student's skill satisfy the vacancy's skill?</h2>
- <p class="muted">Left = vacancy wants this skill. Right = student has this skill. Judge practical transfer, not just whether the topics are related.</p>
+ <p class="muted">Left = vacancy wants this skill. Right = student has this skill. Judge practical transfer, not just whether the topics are related. Each unordered pair appears in both directions; label each direction independently.</p>
  <div class="row">
   <div class="skill"><strong id="wanted">Loading…</strong><p id="wantedText"></p></div>
   <div class="skill"><strong id="held">Loading…</strong><p id="heldText"></p></div>
@@ -108,6 +108,12 @@ load().catch(e=>$('status').textContent='Could not load pairs: '+e.message);
 
 
 def load_tasks(path: Path) -> list[dict]:
+    """Load the queue and ensure both transfer directions are reviewed.
+
+    A catalogue export contains each unordered pair once. Transferability is
+    directional, so the reverse task swaps vacancy/student roles and must get
+    its own independent human label.
+    """
     tasks, seen = [], set()
     with path.open(encoding="utf-8") as handle:
         for line_no, line in enumerate(handle, 1):
@@ -131,7 +137,28 @@ def load_tasks(path: Path) -> list[dict]:
             seen.add(task_id)
             row["task_id"] = task_id
             tasks.append(row)
-    return tasks
+
+    # Add the opposite direction only when the source queue does not already
+    # contain it. Swap names and sentence text so the UI presents the correct
+    # vacancy-wanted versus student-held interpretation.
+    expanded = []
+    for row in tasks:
+        expanded.append(row)
+        reverse_id = f'{row["skill2_id"]}:{row["skill1_id"]}'
+        if reverse_id in seen:
+            continue
+        reverse = dict(row)
+        reverse["skill1_id"], reverse["skill2_id"] = row["skill2_id"], row["skill1_id"]
+        reverse["skill1"], reverse["skill2"] = row["skill2"], row["skill1"]
+        reverse["sentence1"], reverse["sentence2"] = (
+            row.get("sentence2", row["skill2"]),
+            row.get("sentence1", row["skill1"]),
+        )
+        reverse["task_id"] = reverse_id
+        reverse["generated_reverse_direction"] = True
+        seen.add(reverse_id)
+        expanded.append(reverse)
+    return expanded
 
 
 def load_annotations(path: Path, task_ids: set[str]) -> dict[str, dict]:
