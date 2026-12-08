@@ -212,7 +212,7 @@ def load_vacancies(vacancy_ids=None, published_only=True, include_deleted=False)
 # ===================================================================
 def score(student, vacancy):
     """The match for one student and one vacancy, with the preference fit."""
-    match = MODULE3.compute_match(student, vacancy)
+    match = MODULE3.cached_compute_match(student, vacancy)
     match["fit"] = MODULE3.pref_fit(vacancy, student.get("preference"))
     return match
 
@@ -258,7 +258,7 @@ def breakdown(student, vacancy, stored=None):
     (parts, total), where each part is {label, score, weight, points, note}.
     """
     if student and vacancy:
-        match = MODULE3.compute_match(student, vacancy)
+        match = MODULE3.cached_compute_match(student, vacancy)
         used = match["weights_used"]
         total = match["total_score"]
     else:
@@ -527,15 +527,24 @@ def rank_students(vacancy, students=None):
     if students is None:
         students = load_students()
 
-    ranked = [{"student": s, "match": score(s, vacancy)} for s in students]
+    matches = MODULE3.cached_compute_matches_for_students(students, vacancy)
+    ranked = [{"student": s, "match": matches[s["student_id"]]} for s in students]
+    for row in ranked:
+        row["match"]["fit"] = MODULE3.pref_fit(vacancy, row["student"].get("preference"))
     ranked.sort(key=lambda r: (-r["match"]["total_score"], r["student"]["full_name"]))
     return ranked
 
 
 def rank_vacancies(student, published_only=True, vacancy_ids=None):
     """Every vacancy scored for one student, best first."""
-    rows = [{"vacancy": v, "match": score(student, v)}
-            for v in load_vacancies(vacancy_ids, published_only=published_only)]
+    vacancies = load_vacancies(vacancy_ids, published_only=published_only)
+    matches = MODULE3.cached_compute_matches(student, vacancies)
+    rows = [{"vacancy": v, "match": matches[v["vacancy_id"]]}
+            for v in vacancies]
+    for row in rows:
+        row["match"]["fit"] = MODULE3.pref_fit(
+            row["vacancy"], student.get("preference")
+        )
     rows.sort(key=lambda r: (-r["match"]["total_score"], r["vacancy"]["title"]))
     return rows
 
@@ -604,12 +613,18 @@ def refresh_stored_matches(vacancy_id=None, student_id=None):
     vacancies = {v["vacancy_id"]: v
                  for v in load_vacancies({r["vacancy_id"] for r in stored}, published_only=False)}
 
+    valid_pairs = [
+        (students[r["student_id"]], vacancies[r["vacancy_id"]])
+        for r in stored
+        if students.get(r["student_id"]) and vacancies.get(r["vacancy_id"])
+    ]
+    current_matches = MODULE3.cached_compute_pairs(valid_pairs)
+
     updates = []
     for r in stored:
-        student, vacancy = students.get(r["student_id"]), vacancies.get(r["vacancy_id"])
-        if not student or not vacancy:
+        if not students.get(r["student_id"]) or not vacancies.get(r["vacancy_id"]):
             continue
-        m = MODULE3.compute_match(student, vacancy)
+        m = current_matches[(r["student_id"], r["vacancy_id"])]
         updates.append((r["match_id"], m["total_score"], m["skill_score"], m["cgpa_score"],
                         m["programme_score"], m["tuah_score"] if m.get("tuah_score") is not None else m["experience_score"],
                         Json(m["matched_skills"]), Json(m["missing_skills"])))

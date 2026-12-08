@@ -355,6 +355,29 @@ def compute_match(student, vac):
     }
 
 
+def cached_compute_matches(student, vacancies):
+    """Return current matches for many vacancies with one cache read/write batch."""
+    from match_cache import get_many
+    return get_many(student, vacancies, compute_match)
+
+
+def cached_compute_matches_for_students(students, vacancy):
+    """Return current matches for many students against one vacancy in a batch."""
+    from match_cache import get_many_students
+    return get_many_students(students, vacancy, compute_match)
+
+
+def cached_compute_pairs(pairs):
+    """Return current matches for an arbitrary batch of student-vacancy pairs."""
+    from match_cache import get_pairs
+    return get_pairs(pairs, compute_match)
+
+
+def cached_compute_match(student, vacancy):
+    """Single-pair convenience wrapper around the batch cache."""
+    return cached_compute_matches(student, [vacancy])[vacancy["vacancy_id"]]
+
+
 def match_from_row(m, vacancy=None):
     """A stored match in the same shape compute_match returns.
 
@@ -413,12 +436,12 @@ def accepted_offer(student_id):
     )
 
 
-def view_app(a, v, m, interviews, offer, student):
+def view_app(a, v, m, interviews, offer, student, current_match=None):
     """An application plus what the pages need: vacancy, match, tag text and colour, next interview."""
     # Scored from the profile as it is now, so a skill or CV confirmed after
     # applying shows up. The stored row only says when it was last saved.
-    match = compute_match(student, v)
-    match["computed_at"] = m["computed_at"] if m else None
+    match = current_match or cached_compute_match(student, v)
+    match["application_score_saved_at"] = m["computed_at"] if m else None
     label = cls = a["status"]
     if a["status"] == "closed":
         label, cls = "vacancy closed", "closed"
@@ -453,8 +476,10 @@ def load_applications(student, application_id=None):
     for i in query("SELECT * FROM interview WHERE application_id = ANY(%s) ORDER BY scheduled_at", (ids,)):
         interviews[i["application_id"]].append(i)
     offers = {o["application_id"]: o for o in query("SELECT * FROM offer WHERE application_id = ANY(%s)", (ids,))}
+    current_matches = cached_compute_matches(student, list(vacs.values()))
     return [view_app(dict(r), vacs[r["vacancy_id"]], matches.get(r["application_id"]),
-                     interviews.get(r["application_id"], []), offers.get(r["application_id"]), student)
+                     interviews.get(r["application_id"], []), offers.get(r["application_id"]), student,
+                     current_matches.get(r["vacancy_id"]))
             for r in rows]
 
 
@@ -491,8 +516,9 @@ def timeline(a):
     return events
 
 
-def vacancy_row(v, applications):
-    return {"v": v, "match": compute_match(g.student, v), "fit": pref_fit(v, g.student["preference"]),
+def vacancy_row(v, applications, current_match=None):
+    return {"v": v, "match": current_match or cached_compute_match(g.student, v),
+            "fit": pref_fit(v, g.student["preference"]),
             "application": applications.get(v["vacancy_id"])}
 
 
@@ -639,11 +665,17 @@ def dashboard():
     applied = {a["vacancy_id"]: a for a in views}
     qual = qualification.of_student(g.student["student_id"], g.student["programme"])
     # Only vacancies this student may apply to reach the recommendations.
-    recs = sorted((vacancy_row(v, applied)
-                   for v in load_vacancies(published_only=True,
-                                           qualification_level=qual["level"])
-                   if v["vacancy_id"] not in applied),
-                  key=lambda r: r["match"]["total_score"], reverse=True)[:3]
+    recommendation_vacancies = [
+        v for v in load_vacancies(published_only=True,
+                                  qualification_level=qual["level"])
+        if v["vacancy_id"] not in applied
+    ]
+    recommendation_matches = cached_compute_matches(g.student, recommendation_vacancies)
+    recs = sorted(
+        (vacancy_row(v, applied, recommendation_matches.get(v["vacancy_id"]))
+         for v in recommendation_vacancies),
+        key=lambda r: r["match"]["total_score"], reverse=True
+    )[:3]
     interviews = sorted(({"a": a, "i": a["next_interview"]} for a in views if a["next_interview"]),
                         key=lambda x: x["i"]["scheduled_at"])
     pending_offers = [a for a in views if a["offer"] and a["offer"]["offer_status"] == "pending"]
@@ -673,9 +705,11 @@ def vacancies():
     qual = qualification.of_student(g.student["student_id"], g.student["programme"])
     # The filter is in the query, not hidden with JavaScript, so a vacancy a
     # student cannot apply to is never sent to the page at all.
-    all_rows = [vacancy_row(v, applied)
-                for v in load_vacancies(published_only=True,
-                                        qualification_level=qual["level"])]
+    eligible_vacancies = load_vacancies(published_only=True,
+                                         qualification_level=qual["level"])
+    vacancy_matches = cached_compute_matches(g.student, eligible_vacancies)
+    all_rows = [vacancy_row(v, applied, vacancy_matches.get(v["vacancy_id"]))
+                for v in eligible_vacancies]
     rows = all_rows
     if q:
         rows = [r for r in rows if q in r["v"]["title"].lower() or q in r["v"]["company_name"].lower()]
@@ -806,7 +840,7 @@ def apply(vacancy_id):
               "Upload a CV to your profile before applying.", "error")
         return back
 
-    match = compute_match(g.student, v)
+    match = cached_compute_match(g.student, v)
 
     def save(cur):
         cur.execute("""INSERT INTO application (student_id, vacancy_id, cv_id, status, applied_at, updated_at)
