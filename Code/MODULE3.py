@@ -828,7 +828,7 @@ def apply(vacancy_id):
               "Upload a CV to your profile before applying.", "error")
         return back
 
-    match = compute_match(g.student, v)
+    match = cached_compute_match(g.student, v)
 
     def save(cur):
         cur.execute("""INSERT INTO application (student_id, vacancy_id, cv_id, status, applied_at, updated_at)
