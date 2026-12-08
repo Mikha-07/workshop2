@@ -6,18 +6,25 @@
 LI-Match AI is a web application project designed to support the internship process. It brings together student and employer information, internship vacancies, applications, and matching-related workflows in one platform.
 
 The current codebase contains a Flask application, PostgreSQL database access, and separate Python modules for different parts of the system.
-Main Components
-Component	File(s)	Purpose in the current codebase
-Flask application	app.py	Creates the Flask app and registers the login, employer, and coordinator blueprints.
-Login	login.py	Handles user login and logout, checks account status, and directs supported account roles.
-Employer module (Module 2)	MODULE2.py	Employer dashboard, company profile, vacancy creation and management, applicant review, interview scheduling, offers, and employer settings.
-Student module (Module 3)	MODULE3.py	Contains student-facing vacancy, application, offer-response, and notification routes. It is not currently registered in app.py.
-Coordinator module (Module 4)	MODULE4.py	Contains a coordinator dashboard with summary statistics and application/vacancy analytics.
-Database access	db.py	Provides PostgreSQL connection pooling and query helpers.
-Shared dropdown options	options.py	Stores shared programme, location, duration, CGPA, industry, skill-category, and matching-priority options.
+Main components
 
+| Component | Files | Purpose |
+|---|---|---|
+| Flask application | `app.py` | Creates the app, registers every blueprint and the error pages, and runs the one-per-process schema check. |
+| Login and roles | `login.py` | Sign-in, password policy, forced first-login password change, role-to-home routing and committee auto-assignment. |
+| CV intelligence | `MODULE1.py` | CV upload and extraction, profile review, per-section saving, skills and profile confirmation. |
+| Employer | `MODULE2.py` | Company profile, vacancies, applicants, interviews, offers and settings. |
+| Student | `MODULE3.py` | Vacancies, the match view, applications, offer responses and notifications. |
+| Administrator | `admin.py` | Accounts and CSV imports, committee allocation, reporting and settings. |
+| Committee | `committee.py` | The students assigned to a committee member, their applications and placements. |
+| Profiles and analytics | `profiles.py`, `analytics.py` | Shared account settings and the analytics pages. |
+| Matching | `matching.py`, `MODULE3.py`, `skillmatch.py` | One score implementation (skills, CGPA, programme, TUAH) with BGE skill similarity and a TF-IDF fallback. |
+| Programme logic | `programme_intelligence.py`, `programmematch.py` | Programme families, curriculum evidence and the programme score. |
+| TUAH | `tuah.py` | Maps the student-reported TUAH total to its official star band. |
+| Match cache | `match_cache.py` | Persistent per-pair cache keyed by an input and formula fingerprint. |
+| Database | `db.py`, `schema_check.py` | Pooled access and detection of migrations the database has not had. |
 
-Current integration note: app.py currently registers login, MODULE2, and MODULE4. MODULE3.py is present in the repository but is not yet registered by the Flask entry point. The login role-to-home mapping currently includes the employer role.
+`app.py` registers all eight blueprints: login, CV intelligence, employer, student, administrator, committee, profiles and analytics. MODULE4, the old coordinator prototype with hard-coded sample data, is retired and not imported.
 
 Technology Stack
 - Backend: Python and Flask
