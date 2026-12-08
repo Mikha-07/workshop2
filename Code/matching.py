@@ -212,7 +212,7 @@ def load_vacancies(vacancy_ids=None, published_only=True, include_deleted=False)
 # ===================================================================
 def score(student, vacancy):
     """The match for one student and one vacancy, with the preference fit."""
-    match = MODULE3.compute_match(student, vacancy)
+    match = MODULE3.cached_compute_match(student, vacancy)
     match["fit"] = MODULE3.pref_fit(vacancy, student.get("preference"))
     return match
 
@@ -258,7 +258,7 @@ def breakdown(student, vacancy, stored=None):
     (parts, total), where each part is {label, score, weight, points, note}.
     """
     if student and vacancy:
-        match = MODULE3.compute_match(student, vacancy)
+        match = MODULE3.cached_compute_match(student, vacancy)
         used = match["weights_used"]
         total = match["total_score"]
     else:
@@ -609,7 +609,7 @@ def refresh_stored_matches(vacancy_id=None, student_id=None):
         student, vacancy = students.get(r["student_id"]), vacancies.get(r["vacancy_id"])
         if not student or not vacancy:
             continue
-        m = MODULE3.compute_match(student, vacancy)
+        m = MODULE3.cached_compute_match(student, vacancy)
         updates.append((r["match_id"], m["total_score"], m["skill_score"], m["cgpa_score"],
                         m["programme_score"], m["tuah_score"] if m.get("tuah_score") is not None else m["experience_score"],
                         Json(m["matched_skills"]), Json(m["missing_skills"])))
