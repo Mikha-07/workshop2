@@ -12,6 +12,7 @@ from psycopg2.extras import Json
 import options
 import qualification
 import skillmatch
+import tuah
 import cvtext
 # The dashboard shows the same profile completion percentage as the Module 1
 # overview page, from the same code, so the two never disagree.

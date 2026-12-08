@@ -186,11 +186,44 @@ the backend, not only by hiding the button. Pending offers do not close the
 list: a student may hold several offers, accept only one, and keep applying
 until one is accepted. Accepting a second offer is still refused.
 
+## Database migrations
+
+Migrations are applied by hand. They are additive and idempotent: none of them
+drops a table, a column or a row. Apply them **in this order** from `Code/`:
+
+| # | File | What it adds |
+|---|------|--------------|
+| 1 | `2026-11-23_committee_rename.sql` | `supervisor` -> `committee` table/columns and the matching enum labels |
+| 2 | `2026-11-25_profile_and_chat.sql` | `user_profile`, `conversation`, `conversation_member`, `message` |
+| 3 | `2026-11-27_vacancy_soft_delete.sql` | `vacancy.deleted_at`, `vacancy.deleted_by` |
+| 4 | `2026-11-29_application_closed.sql` | `application_status_t` gains `closed` |
+| 5 | `2026-11-30_qualification.sql` | qualification enums, `student_education.qualification_level`, `vacancy.eligible_qualification` |
+| 6 | `2026-12-02_experience_contact_and_levels.sql` | `student_experience.contact_person`, `secondary` qualification level |
+| 7 | `2026-12-04_custom_skills.sql` | `skill_category` gains `OTHER` |
+| 8 | `2026-12-08_tuah_score.sql` | `student.tuah_score` and its range check |
+| 9 | `2026-12-08_committee_assignment_source.sql` | `student.committee_assignment_source` and its check |
+| 10 | `2026-12-08_match_cache.sql` | `match_cache` and its two ranking indexes |
+
+A database missing any of these does not fail at startup: it fails the moment a
+request touches the missing object, as `psycopg2.errors.UndefinedColumn` (for
+example `column "committee_assignment_source" does not exist` on the first
+login). Compare a database with the code at any time:
+
+```powershell
+python schema_check.py
+```
+
+Exit status 0 means the schema is current, 1 lists the migrations still to run
+in order with the exact `psql` commands, and 2 means the database could not be
+read. The same check runs once per process on the first request and logs a
+warning, and an `UndefinedColumn`/`UndefinedTable` error is logged with the
+missing object and the command that fixes it instead of only a traceback.
+
 ## TUAH Index matching factor
 
 LI-Match accepts a **student-reported TUAH Index score**; it does not calculate or verify the university's Index. The value is stored in `student.tuah_score` and is shown as self-reported.
 
-Apply both additive database migrations before running the updated application. Run them in this order from the `Code` directory:
+Apply the TUAH and committee migrations (entries 8 and 9 of [Database migrations](#database-migrations)) before running the updated application. Run them in this order from the `Code` directory:
 
 ```powershell
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/2026-12-08_tuah_score.sql
@@ -212,7 +245,7 @@ score breakdown, including matched, similar and missing skills. Existing
 `match_cache` table is the reusable current result for pairs whether or not
 the student has applied.
 
-Apply the cache migration after the TUAH and committee migrations:
+The cache migration is entry 10 of [Database migrations](#database-migrations); it runs after the TUAH and committee migrations:
 
 ```powershell
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/2026-12-08_match_cache.sql

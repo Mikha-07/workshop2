@@ -67,7 +67,10 @@ if not app.secret_key:
     )
 app.config["MAX_CONTENT_LENGTH"] = 3 * 1024 * 1024  # uploads up to 3 MB
 
+import psycopg2
+
 import login, MODULE1, MODULE2, MODULE3, admin, committee, profiles, analytics
+import schema_check
 
 app.register_blueprint(login.bp)
 app.register_blueprint(MODULE1.bp)
@@ -168,6 +171,30 @@ def database_unavailable(e):
     return error_page(503)
 
 
+@app.errorhandler(psycopg2.errors.UndefinedColumn)
+@app.errorhandler(psycopg2.errors.UndefinedTable)
+def missing_schema_object(e):
+    """The code asked for a column or table this database does not have.
+
+    That is always an unapplied migration, never a mistake by the person
+    using the page, so it is logged with the exact object and the command
+    that fixes it while the person still gets the ordinary 500 page. Issue
+    #11 lost an hour to this: the traceback named the column but nothing
+    said which migration was missing.
+    """
+    app.logger.error(
+        "database schema is behind the code: %s\n%s", e, schema_check.REMEDY
+    )
+    pending = schema_check.pending_migrations()
+    if pending is None:
+        app.logger.error("schema check could not run; verify DATABASE_URL")
+    elif pending:
+        app.logger.error("pending migrations: %s", ", ".join(pending))
+    else:
+        app.logger.error("pending migrations: none -- re-read the error above")
+    return error_page(500)
+
+
 # ---- Role enforcement -------------------------------------------------
 
 # Pages that must work before anybody has signed in.
@@ -213,6 +240,33 @@ def load_session_user():
         (session["user_id"],),
         one=True,
     )
+
+
+# Set once per process so the catalogue is read a single time.
+_SCHEMA_CHECKED = {"done": False}
+
+
+@app.before_request
+def warn_about_schema_drift():
+    """Log once, on the first request, when migrations are unapplied.
+
+    Startup is the right place to notice, but the application also runs
+    under WSGI where module import says nothing about the database. One
+    bounded catalogue read per process is cheap next to a 500 that nobody
+    can explain; a failure here is logged and never raised. The read runs
+    in a daemon thread because a cold database can take seconds to answer
+    and no page should wait for a diagnostic.
+    """
+    if _SCHEMA_CHECKED["done"]:
+        return None
+    _SCHEMA_CHECKED["done"] = True
+    threading.Thread(
+        target=schema_check.log_warning,
+        args=(app.logger,),
+        name="schema-check",
+        daemon=True,
+    ).start()
+    return None
 
 
 @app.before_request
