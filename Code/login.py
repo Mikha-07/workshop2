@@ -112,6 +112,9 @@ def assign_committee_on_first_login(user_id):
         if not cur.fetchone():
             return False
 
+        committee_assignment.sync_student_placements(
+            cur, student["student_id"], committee_id
+        )
         message = (
             "You were automatically assigned to your programme's committee group."
             if committee_id is not None else
