@@ -24,8 +24,10 @@ def model_version():
                   or getattr(skillmatch, "MODEL_NAME", "unknown"))
     backend = skillmatch.backend()
     threshold = skillmatch.min_similarity()
-    return "%s|%s|threshold=%s|cache-schema=%s" % (
-        backend, configured, threshold, CACHE_SCHEMA_VERSION
+    matcher_version = (os.environ.get("SKILL_MATCHER_VERSION")
+                        or getattr(skillmatch, "MATCHER_VERSION", "skillmatch-v1"))
+    return "%s|%s|threshold=%s|matcher=%s|cache-schema=%s" % (
+        backend, configured, threshold, matcher_version, CACHE_SCHEMA_VERSION
     )
 
 
