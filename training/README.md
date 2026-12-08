@@ -264,11 +264,13 @@ py training/annotate_bge_skill_pairs.py training/exports/run-.../bge_finetune_re
 
 Label 1 only when the held skill can reasonably satisfy the wanted skill; label 0 when it cannot. Judge practical transfer, not merely topic similarity. Both directions are separate decisions. Leave genuinely uncertain pairs unlabelled. The annotation UI saves each decision immediately.
 
-After the review queue is labelled, fine-tune and evaluate:
+After the review queue is labelled, fine-tune and evaluate locally:
 
 ```powershell
-py training/train_bge_skill_transfer.py --annotations training/exports/run-.../bge_finetune_annotations.jsonl --out training/exports/run-.../bge_skill_transfer_model
+py training/train_bge_skill_transfer.py --annotations training/exports/run-.../bge_finetune_annotations.jsonl --out training/exports/run-.../bge_skill_transfer_model --device auto
 ```
+
+Or use the Google Colab notebook `training/bge_skill_transfer_colab.ipynb`. Set the Colab runtime to GPU, then upload the reviewed annotation JSONL and this branch's `train_bge_skill_transfer.py`. The script now supports `--device auto` (CUDA when available, CPU otherwise), so Colab can train on its GPU rather than being forced onto CPU.
 
 The training script:
 - Excludes the legacy 65 seed pairs because those were already used to choose the existing similarity threshold.
