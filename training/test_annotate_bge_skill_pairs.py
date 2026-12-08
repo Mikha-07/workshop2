@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from annotate_bge_skill_pairs import load_annotations, load_tasks, save_annotations
+from annotate_bge_skill_pairs import (\n    annotation_for_task, load_annotations, load_tasks, save_annotations,\n)
 
 
 class BgePairAnnotationTests(unittest.TestCase):
@@ -23,6 +23,20 @@ class BgePairAnnotationTests(unittest.TestCase):
             self.assertEqual(tasks[1]["sentence1"], "PostgreSQL")
             self.assertEqual(tasks[1]["sentence2"], "SQL")
             self.assertTrue(tasks[1]["generated_reverse_direction"])
+
+    def test_annotation_preserves_alias_sentences_and_reverse_direction(self):
+        task = {
+            "task_id": "2:1", "skill1_id": 2, "skill2_id": 1,
+            "skill1": "PostgreSQL", "skill2": "SQL",
+            "sentence1": "PostgreSQL. postgres psql sql query database",
+            "sentence2": "SQL. structured query language select join query database",
+        }
+        row = annotation_for_task(task, 1, "transferable", "2026-12-08T00:00:00+00:00")
+        self.assertEqual(row["sentence1"], task["sentence1"])
+        self.assertEqual(row["sentence2"], task["sentence2"])
+        self.assertEqual(row["skill1_id"], 2)
+        self.assertEqual(row["skill2_id"], 1)
+        self.assertEqual(row["task_id"], "2:1")
 
     def test_rejects_prelabelled_and_duplicate_pairs(self):
         with tempfile.TemporaryDirectory() as directory:
