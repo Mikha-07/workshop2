@@ -1046,9 +1046,10 @@ def assign_committee():
             abort(400)
 
     row = query(
-        """UPDATE student SET committee_id=%s WHERE student_id=%s
-           RETURNING user_id, full_name""",
-        (committee_id, student_id),
+        """UPDATE student SET committee_id=%s,
+           committee_assignment_source=CASE WHEN %s IS NULL THEN NULL ELSE 'manual' END
+           WHERE student_id=%s RETURNING user_id, full_name""",
+        (committee_id, committee_id, student_id),
         one=True,
     )
 
@@ -1311,10 +1312,11 @@ def student_facts(student_id):
         """
         UPDATE student
         SET full_name=%s, matric_no=%s, programme=%s, cgpa=%s,
-            profile_status=%s, committee_id=%s
+            profile_status=%s, committee_id=%s,
+            committee_assignment_source=CASE WHEN %s IS NULL THEN NULL ELSE 'manual' END
         WHERE student_id=%s
         """,
-        (full_name, matric, programme, cgpa, status, committee_id, student_id),
+        (full_name, matric, programme, cgpa, status, committee_id, committee_id, student_id),
     )
 
     # If the administrator leaves the committee unset, use the same
