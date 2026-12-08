@@ -103,7 +103,7 @@ def input_fingerprint(student, vacancy, model=None, formula=None):
             "skills": vacancy_skills,
         },
         "model_version": model if model is not None else model_version(),
-        "formula_version": formula if formula is not None else FORMULA_VERSION,
+        "formula_version": formula if formula is not None else formula_version(),
     }
     encoded = json.dumps(_stable_value(inputs), sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
