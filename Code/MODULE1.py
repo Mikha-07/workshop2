@@ -834,7 +834,7 @@ def profile(student):
                                  student_id=row["student_id"]),
                          row["student_id"]),
                     )
-                    if row.get("committee_id") is None:
+                    if row.get("committee_id") is None or row.get("committee_assignment_source") == "automatic":
                         committee_id = committee_assignment.find_committee_id(
                             cur, values["programme"]
                         )
@@ -842,8 +842,8 @@ def profile(student):
                             cur.execute(
                                 """
                                 UPDATE student
-                                SET committee_id=%s
-                                WHERE student_id=%s AND committee_id IS NULL
+                                SET committee_id=%s, committee_assignment_source='automatic'
+                                WHERE student_id=%s AND (committee_id IS NULL OR committee_assignment_source='automatic')
                                 RETURNING user_id
                                 """,
                                 (committee_id, row["student_id"]),
@@ -1669,19 +1669,19 @@ def save_review(student, cv, data, cgpa, sections=None):
                  student_id),
             )
             cur.execute(
-                "SELECT committee_id FROM student WHERE student_id=%s",
+                "SELECT committee_id, committee_assignment_source FROM student WHERE student_id=%s",
                 (student_id,),
             )
             current_committee = cur.fetchone()
-            if current_committee and current_committee["committee_id"] is None:
+            if current_committee and (current_committee["committee_id"] is None or current_committee["committee_assignment_source"] == "automatic"):
                 committee_id = committee_assignment.find_committee_id(
                     cur, data["programme"]
                 )
                 if committee_id is not None:
                     cur.execute(
                         """
-                        UPDATE student SET committee_id=%s
-                        WHERE student_id=%s AND committee_id IS NULL
+                        UPDATE student SET committee_id=%s, committee_assignment_source='automatic'
+                        WHERE student_id=%s AND (committee_id IS NULL OR committee_assignment_source='automatic')
                         RETURNING user_id
                         """,
                         (committee_id, student_id),
