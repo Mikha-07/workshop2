@@ -78,7 +78,7 @@ def assign_committee_on_first_login(user_id):
     def assign(cur):
         cur.execute(
             """
-            SELECT student_id, programme, committee_id
+            SELECT student_id, programme, committee_id, committee_assignment_source
             FROM student
             WHERE user_id=%s
             FOR UPDATE
@@ -86,7 +86,9 @@ def assign_committee_on_first_login(user_id):
             (user_id,),
         )
         student = cur.fetchone()
-        if not student or student["committee_id"] is not None:
+        if not student:
+            return False
+        if student["committee_id"] is not None and student["committee_assignment_source"] != "automatic":
             return False
 
         committee_id = committee_assignment.find_committee_id(
@@ -98,8 +100,8 @@ def assign_committee_on_first_login(user_id):
         cur.execute(
             """
             UPDATE student
-            SET committee_id=%s
-            WHERE student_id=%s AND committee_id IS NULL
+            SET committee_id=%s, committee_assignment_source='automatic'
+            WHERE student_id=%s AND (committee_id IS NULL OR committee_assignment_source='automatic')
             RETURNING student_id
             """,
             (committee_id, student["student_id"]),
