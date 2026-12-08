@@ -243,6 +243,33 @@ class MatchCacheFingerprintTests(unittest.TestCase):
         self.assertEqual(len(results), 2)
         self.assertEqual(len(extras.execute_values.call_args.args[2]), 2)
 
+
+    def test_skill_catalogue_version_change_invalidates(self):
+        old_version = "model-v1|catalogue=old-catalogue"
+        formula = "formula-v1"
+        fingerprint = match_cache.input_fingerprint(
+            self.student, self.vacancy, model=old_version, formula=formula
+        )
+        modules, fake_db, extras = self._fake_database([{
+            "student_id": 7,
+            "vacancy_id": 22,
+            "input_hash": fingerprint,
+            "model_version": old_version,
+            "formula_version": formula,
+            "payload": {"total_score": 99.0},
+            "computed_at": datetime(2026, 12, 7, tzinfo=timezone.utc),
+        }])
+        compute = Mock(side_effect=self._computed_match)
+        with patch.dict(sys.modules, modules), \
+             patch.object(match_cache, "model_version", return_value="model-v1"), \
+             patch.object(match_cache, "formula_version", return_value=formula):
+            result = match_cache.get_many(self.student, [self.vacancy], compute)[22]
+
+        compute.assert_called_once()
+        extras.execute_values.assert_called_once()
+        self.assertFalse(result["cache_hit"])
+        self.assertEqual(result["total_score"], 75.0)
+
     def test_empty_batch_does_not_touch_database(self):
         modules, fake_db, extras = self._fake_database([])
         with patch.dict(sys.modules, modules):
