@@ -158,13 +158,13 @@ After the exporter creates `bge_pairs_needing_review.jsonl`, start the local-onl
 py training/annotate_bge_skill_pairs.py training/exports/run-.../bge_pairs_needing_review.jsonl
 ```
 
-Open **http://127.0.0.1:8766**. Each decision is saved immediately to `bge_pair_annotations.jsonl` beside the input file. Stop with Ctrl+C; rerunning the same command resumes existing decisions. The source pair queue is never modified.
+Open **http://127.0.0.1:8766**. The UI automatically creates the reverse direction for every unordered catalogue pair, unless that direction is already present. Each direction must be labelled independently because transferability is directional. Each decision is saved immediately to `bge_pair_annotations.jsonl` beside the input file. Stop with Ctrl+C; rerunning the same command resumes existing decisions. The source pair queue is never modified.
 
 The decision is directional:
 - **1 — transferable:** the student's held skill (skill2) can practically satisfy the vacancy's wanted skill (skill1).
 - **0 — not transferable:** it cannot practically satisfy that requirement.
 
-Judge practical transfer, not just topical similarity. Leave a pair unlabelled when uncertain; use a note for borderline cases. Reversed pairs are separate decisions. The annotation file records skill IDs/names, label, optional note and timestamp; it does not duplicate embedding sentence text.
+Judge practical transfer, not just topical similarity. Leave a pair unlabelled when uncertain; use a note for borderline cases. Reversed pairs are separate decisions. The annotation file records both directional skill IDs/names, the exact catalogue sentence text (including maintained aliases), label, optional note and timestamp. Keeping the sentence text ensures fine-tuning sees the same underlying skill descriptions as production.
 
 This is a single-reviewer annotation workflow. Do not call these labels independently verified ground truth, and do not use a random subset from the same review session as an independent human evaluation. The annotation UI does not train a model or alter runtime matching.
 
