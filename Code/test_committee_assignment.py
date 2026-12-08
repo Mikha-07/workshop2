@@ -5,6 +5,7 @@ from committee_assignment import (
     find_committee_id,
     normalise_label,
     programme_group,
+    resolve_admin_assignment,
 )
 
 
@@ -78,6 +79,25 @@ class CommitteeLookupTests(unittest.TestCase):
         cursor = self.Cursor([])
         self.assertIsNone(find_committee_id(cursor, "Data Science"))
         self.assertIsNone(cursor.params)
+
+    def test_admin_explicit_selection_is_manual(self):
+        cursor = self.Cursor([])
+        self.assertEqual(resolve_admin_assignment(cursor, "BAXI", 44), (44, "manual"))
+        self.assertIsNone(cursor.params)
+
+    def test_admin_blank_selection_uses_unique_programme_mapping(self):
+        cursor = self.Cursor([{"committee_id": 12}])
+        self.assertEqual(resolve_admin_assignment(cursor, "BAXI", None), (12, "automatic"))
+
+    def test_admin_blank_selection_clears_unmapped_or_ambiguous_assignment(self):
+        for rows, programme in (([], "BAXI"),
+                                ([{"committee_id": 12}, {"committee_id": 13}], "BAXI"),
+                                ([], "Data Science")):
+            with self.subTest(rows=rows, programme=programme):
+                self.assertEqual(
+                    resolve_admin_assignment(self.Cursor(rows), programme, None),
+                    (None, None),
+                )
 
 
 if __name__ == "__main__":
