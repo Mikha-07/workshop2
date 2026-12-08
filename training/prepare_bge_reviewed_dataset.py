@@ -63,22 +63,24 @@ def validate_reviewed_rows(rows: list[dict[str, Any]]) -> dict[str, list[dict[st
         direction_keys.add(direction)
         if vacancy_id == student_id:
             raise ValueError(f"Self-pair is invalid: {group_id}")
+        expected_group_id = f"{min(vacancy_id, student_id)}:{max(vacancy_id, student_id)}"
+        if group_id != expected_group_id:
+            raise ValueError(f"Pair group ID {group_id} does not match skill IDs {expected_group_id}")
         groups[group_id].append(row)
 
     if not groups:
         raise ValueError("No reviewed rows found")
 
     for group_id, group_rows in groups.items():
-        if len(group_rows) > 2:
-            raise ValueError(f"Pair group {group_id} has more than two directions")
-        if len(group_rows) == 2:
-            ids = {
-                (r["vacancy_skill_id"], r["student_skill_id"])
-                for r in group_rows
-            }
-            a, b = next(iter(ids))
-            if (b, a) not in ids:
-                raise ValueError(f"Pair group {group_id} has duplicate/non-reverse directions")
+        if len(group_rows) != 2:
+            raise ValueError(f"Pair group {group_id} must contain both directions")
+        ids = {
+            (r["vacancy_skill_id"], r["student_skill_id"])
+            for r in group_rows
+        }
+        a, b = next(iter(ids))
+        if (b, a) not in ids:
+            raise ValueError(f"Pair group {group_id} has duplicate/non-reverse directions")
     return groups
 
 
