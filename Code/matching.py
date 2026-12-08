@@ -488,10 +488,10 @@ def explain(parts, total, match, vacancy, student):
         lines.append("TUAH Index: the student has not reported a score, so this part is "
                      "left out and its weight is shared among the other available parts.")
     else:
-        lines.append("TUAH Index: the student reported %.2f points. LI-Match scales "
-                     "the score against 400 points (maximum matching contribution 100), "
-                     "adding %.1f points to this match. The reported score is not "
-                     "independently verified."
+        lines.append("TUAH Index: the student reported %.2f points. LI-Match maps "
+                     "the official TUAH star band to a matching contribution of 0, 20, "
+                     "40, 60, 80 or 100. This adds %.1f points to this match. The reported "
+                     "score is not independently verified."
                      % (raw_tuah, tuah_part["points"] or 0))
 
     # --- the single part that costs the most ---------------------------------
