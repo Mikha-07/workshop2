@@ -361,6 +361,18 @@ def cached_compute_matches(student, vacancies):
     return get_many(student, vacancies, compute_match)
 
 
+def cached_compute_matches_for_students(students, vacancy):
+    """Return current matches for many students against one vacancy in a batch."""
+    from match_cache import get_many_students
+    return get_many_students(students, vacancy, compute_match)
+
+
+def cached_compute_pairs(pairs):
+    """Return current matches for an arbitrary batch of student-vacancy pairs."""
+    from match_cache import get_pairs
+    return get_pairs(pairs, compute_match)
+
+
 def cached_compute_match(student, vacancy):
     """Single-pair convenience wrapper around the batch cache."""
     return cached_compute_matches(student, [vacancy])[vacancy["vacancy_id"]]
