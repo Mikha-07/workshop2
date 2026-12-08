@@ -1,16 +1,14 @@
 """Persistent, version-aware cache for LI-Match student-vacancy scores.
 
-The cache stores only the calculated match breakdown, not CV text or other
-personal source documents. A deterministic fingerprint of the inputs is
-checked on every read; changed profiles, vacancy requirements, weights,
-matching backend/model, threshold, or formula version cause a recalculation.
+Only the calculated breakdown is stored; CV text and source documents are not.
+Input fingerprints prevent stale results from being served after any scoring
+input, matcher configuration, model version, or formula version changes.
 """
 
 import hashlib
 import json
 import os
 
-# Increment whenever MODULE3.compute_match's scoring semantics change.
 FORMULA_VERSION = os.environ.get("MATCH_FORMULA_VERSION", "tuah-starband-v1")
 CACHE_SCHEMA_VERSION = 1
 
@@ -25,7 +23,7 @@ def model_version():
     backend = skillmatch.backend()
     threshold = skillmatch.min_similarity()
     matcher_version = (os.environ.get("SKILL_MATCHER_VERSION")
-                        or getattr(skillmatch, "MATCHER_VERSION", "skillmatch-v1"))
+                       or getattr(skillmatch, "MATCHER_VERSION", "skillmatch-v1"))
     return "%s|%s|threshold=%s|matcher=%s|cache-schema=%s" % (
         backend, configured, threshold, matcher_version, CACHE_SCHEMA_VERSION
     )
@@ -40,7 +38,6 @@ def _stable_value(value):
     if hasattr(value, "isoformat"):
         return value.isoformat()
     if isinstance(value, float):
-        # Avoid insignificant binary representation differences.
         return round(value, 8)
     if value is None or isinstance(value, (str, int, bool)):
         return value
@@ -48,7 +45,7 @@ def _stable_value(value):
 
 
 def input_fingerprint(student, vacancy, model=None, formula=None):
-    """Hash only fields that can affect compute_match's result."""
+    """Hash only fields that can affect MODULE3.compute_match's result."""
     student_skills = [
         (int(skill_id), proficiency or "basic")
         for skill_id, proficiency in (student.get("skills") or {}).items()
@@ -88,62 +85,96 @@ def input_fingerprint(student, vacancy, model=None, formula=None):
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
-def get_or_compute(student, vacancy, compute_fn):
-    """Return a current cached match, or compute and atomically replace it.
+def get_many(student, vacancies, compute_fn):
+    """Load a student's cached vacancy matches in one read and batch-save misses.
 
-    A concurrent cold miss may do duplicate computation, but the composite
-    primary key and single-statement upsert guarantee one consistent current
-    row. The cache never serves a row whose fingerprint/version differs.
+    The composite primary key prevents duplicate current rows. Concurrent cold
+    misses may perform duplicate calculation, but their upserts are atomic and
+    converge on one complete row; no partially calculated result is exposed.
     """
-    from psycopg2.extras import Json
-    from db import query
+    if not vacancies:
+        return {}
+
+    from psycopg2.extras import Json, execute_values
+    from db import connection, query
 
     sid = student["student_id"]
-    vid = vacancy["vacancy_id"]
     version = model_version()
-    fingerprint = input_fingerprint(student, vacancy, model=version)
+    vacancy_ids = [vacancy["vacancy_id"] for vacancy in vacancies]
+    by_id = {vacancy["vacancy_id"]: vacancy for vacancy in vacancies}
+    fingerprints = {
+        vacancy_id: input_fingerprint(student, vacancy, model=version)
+        for vacancy_id, vacancy in by_id.items()
+    }
 
-    row = query(
-        """SELECT payload, computed_at
+    rows = query(
+        """SELECT vacancy_id, input_hash, model_version, formula_version,
+                  payload, computed_at
              FROM match_cache
-            WHERE student_id=%s AND vacancy_id=%s
-              AND input_hash=%s AND model_version=%s
-              AND formula_version=%s AND status='completed'""",
-        (sid, vid, fingerprint, version, FORMULA_VERSION),
-        one=True,
+            WHERE student_id=%s AND vacancy_id = ANY(%s)
+              AND status='completed'""",
+        (sid, vacancy_ids),
     )
-    if row:
-        payload = row["payload"]
-        if isinstance(payload, str):
-            payload = json.loads(payload)
-        result = dict(payload)
-        result["computed_at"] = row["computed_at"]
-        result["cache_hit"] = True
-        return result
+    stored = {row["vacancy_id"]: row for row in rows}
+    results = {}
+    pending = []
 
-    result = dict(compute_fn(student, vacancy))
-    computed_at = result.pop("computed_at", None)
-    # The database timestamp is authoritative; payload remains JSON-safe.
-    total = float(result["total_score"])
-    query(
-        """INSERT INTO match_cache
-               (student_id, vacancy_id, total_score, input_hash, model_version,
-                formula_version, payload, status, computed_at, updated_at)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, 'completed',
-                   COALESCE(%s, now()), now())
-           ON CONFLICT (student_id, vacancy_id) DO UPDATE SET
-               total_score=EXCLUDED.total_score,
-               input_hash=EXCLUDED.input_hash,
-               model_version=EXCLUDED.model_version,
-               formula_version=EXCLUDED.formula_version,
-               payload=EXCLUDED.payload,
-               status='completed',
-               computed_at=EXCLUDED.computed_at,
-               updated_at=now()""",
-        (sid, vid, total, fingerprint, version, FORMULA_VERSION,
-         Json(_stable_value(result)), computed_at),
-    )
-    saved = dict(result)
-    saved["computed_at"] = computed_at
-    saved["cache_hit"] = False
-    return saved
+    for vacancy_id, vacancy in by_id.items():
+        row = stored.get(vacancy_id)
+        if (row and row["input_hash"].strip() == fingerprints[vacancy_id]
+                and row["model_version"] == version
+                and row["formula_version"] == FORMULA_VERSION):
+            payload = row["payload"]
+            if isinstance(payload, str):
+                payload = json.loads(payload)
+            result = dict(payload)
+            result["computed_at"] = row["computed_at"]
+            result["cache_hit"] = True
+            results[vacancy_id] = result
+            continue
+
+        result = dict(compute_fn(student, vacancy))
+        computed_at = result.pop("computed_at", None)
+        total = float(result["total_score"])
+        safe_payload = _stable_value(result)
+        results[vacancy_id] = {
+            **result, "computed_at": computed_at, "cache_hit": False
+        }
+        pending.append((
+            sid, vacancy_id, total, fingerprints[vacancy_id], version,
+            FORMULA_VERSION, Json(safe_payload), computed_at,
+        ))
+
+    if pending:
+        with connection() as conn, conn.cursor() as cur:
+            execute_values(
+                cur,
+                """INSERT INTO match_cache
+                       (student_id, vacancy_id, total_score, input_hash,
+                        model_version, formula_version, payload, status,
+                        computed_at, updated_at)
+                   VALUES %s
+                   ON CONFLICT (student_id, vacancy_id) DO UPDATE SET
+                       total_score=EXCLUDED.total_score,
+                       input_hash=EXCLUDED.input_hash,
+                       model_version=EXCLUDED.model_version,
+                       formula_version=EXCLUDED.formula_version,
+                       payload=EXCLUDED.payload,
+                       status='completed',
+                       computed_at=EXCLUDED.computed_at,
+                       updated_at=now()""",
+                [
+                    (sid, vid, total, fingerprint, model, formula, payload,
+                     "completed", computed_at, computed_at)
+                    for (sid, vid, total, fingerprint, model, formula,
+                         payload, computed_at) in pending
+                ],
+                page_size=100,
+            )
+
+    return results
+
+
+def get_or_compute(student, vacancy, compute_fn):
+    """Single-pair convenience wrapper around the batched cache path."""
+    return get_many(student, [vacancy], compute_fn)[vacancy["vacancy_id"]]
