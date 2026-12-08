@@ -2,7 +2,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from prepare_bge_reviewed_dataset import split_reviewed_rows
+try:
+    from .prepare_bge_reviewed_dataset import split_reviewed_rows
+except ImportError:
+    from prepare_bge_reviewed_dataset import split_reviewed_rows
 
 
 def make_rows(pair_count=40):
