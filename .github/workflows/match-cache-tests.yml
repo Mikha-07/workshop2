@@ -7,7 +7,6 @@ on:
       - "Code/benchmark_match_cache.py"
       - "Code/test_match_cache.py"
       - "Code/test_match_cache_postgres.py"
-      - "Code/benchmark_match_cache.py"
       - "Code/MODULE3.py"
       - "Code/matching.py"
       - "Code/migrations/2026-12-08_match_cache.sql"
@@ -16,6 +15,7 @@ on:
   push:
     paths:
       - "Code/match_cache.py"
+      - "Code/benchmark_match_cache.py"
       - "Code/test_match_cache.py"
       - "Code/test_match_cache_postgres.py"
       - "Code/MODULE3.py"
