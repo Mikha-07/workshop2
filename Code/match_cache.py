@@ -67,10 +67,15 @@ def formula_version():
     source += "|cache-schema=%s" % CACHE_SCHEMA_VERSION
     source += json.dumps(_stable_value({
         "proficiency_credit": MODULE3.PROF_CREDIT,
-        # Sorted because the tables are sets: str(set) is not stable.
-        "programme_aliases": sorted(programmematch._FAMILY_ALIASES),
-        "programme_related": [sorted(group)
-                              for group in programmematch._RELATED_GROUPS],
+        # The alias values, not just the family names: adding a programme code
+        # or title alias changes the score, so it must change the fingerprint.
+        "programme_aliases": {
+            family: sorted(aliases | {family})
+            for family, aliases in sorted(programmematch._FAMILY_ALIASES.items())
+        },
+        "programme_related": sorted(
+            sorted(group) for group in programmematch._RELATED_GROUPS
+        ),
     }), sort_keys=True)
     digest = hashlib.sha256(source.encode("utf-8")).hexdigest()[:16]
     return "%s|%s" % (FORMULA_VERSION, digest)

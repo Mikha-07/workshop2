@@ -186,6 +186,69 @@ the backend, not only by hiding the button. Pending offers do not close the
 list: a student may hold several offers, accept only one, and keep applying
 until one is accepted. Accepting a second offer is still refused.
 
+## Table search, sorting and pagination
+
+Long tables share one implementation: `paging.py` reads `page`/`per_page`
+(bounded to 10-100, default 20) from the query string, and the `pager` macro in
+`templates/_pagination.html` renders the pager. The student, employer,
+committee and administrator lists use it:
+
+| Page | Tools |
+| --- | --- |
+| Student vacancies, applications, notifications | page size and pager; applications search and sort (recent, oldest, score); notifications have an unread-only filter |
+| Employer dashboard vacancies | sort (newest, title, most applicants) and pager |
+| Employer applicants for a vacancy, all applicants | search by name/programme, sort (score, name, applied date), pager; TUAH column and explanation |
+| Administrator students, companies, accounts, committee | search, sort whitelist, counted SQL `LIMIT`/`OFFSET` pager |
+| Committee dashboard | search, sort, pager |
+
+Filters, sorting and paging are applied in SQL for the administrator lists, so
+only the current page is loaded. Every query keeps its existing role and
+ownership filters; adding a parameter never widens what a user may see.
+
+## Measured performance (development database)
+
+The project database is a remote Neon instance, and that dominates everything
+below. Numbers are medians of three HTTP requests against a warm `python app.py`
+(reloader on), measured with a logged-in session; browser rendering is excluded.
+
+| Page | Median |
+| --- | --- |
+| Student dashboard `/module3/` | 11.5 s |
+| Student vacancies, vacancy detail | 10.1 s, 10.2 s |
+| Student applications, notifications, profile, CV | 6.5 s, 3.8 s, 4.9 s, 3.6 s |
+| Employer dashboard, all applicants | 1.8 s, 1.2 s |
+| Employer vacancy applicants, application detail | 5.9 s, 8.3 s |
+| Committee dashboard, student detail | 1.7 s, 2.4 s |
+| Admin dashboard | 2.5 s |
+
+Match-cache micro-benchmarks (single student/vacancy pair, or a 10-vacancy
+batch, via `benchmark_match_cache.py`):
+
+| Case | Time |
+| --- | --- |
+| Cold process, cache hit | ~320 ms (no BGE load) |
+| Cold process, first uncached match | 15.4 s (model load) |
+| Warm process, cached single pair | 314-350 ms |
+| Warm process, uncached 10-vacancy batch | 2.2-8.0 ms |
+| Warm process, cached 10-vacancy batch | 1.27-1.9 s |
+| Warm process, first database query of a process | 26-33 s |
+
+So on a warm process the cache does **not** speed matching up: one batched
+cache query costs more than computing ten pairs in memory. Its real benefit is
+avoiding the 15 s cold BGE load and keeping a stable stored result. Page
+latency comes from the number of queries per page against the remote database.
+Skipping the cache when the model is already loaded, or reducing queries per
+page, is a worthwhile follow-up. No production benchmark was run.
+
+One reliability fix came out of the same measurements: Neon closes pooled
+connections that have been idle for a while, and psycopg2 only notices when a
+statement fails. On a transactional connection (`connection()`), that failure
+lands in the middle of a multi-statement write, which cannot be retried safely
+- the CV review save was seen dying with `server closed the connection
+unexpectedly`. `db.py` now pings a pooled handle that has been idle for more
+than `DB_STALE_AFTER` seconds (default 20) and swaps in a fresh connection when
+the server has dropped it; busy connections are not pinged.
+
 ## Tests
 
 Every suite creates its own throwaway accounts and removes them again, so a
@@ -251,6 +314,14 @@ The migrations add nullable columns and constraints; they do not drop existing p
 
 The reported score is retained unchanged. For matching only, LI-Match maps the official TUAH star band to a discrete 0–100 contribution: below 81 points = 0; 81–100 = 20; 101–200 = 40; 201–300 = 60; 301–400 = 80; above 400 = 100. For example, the supplied TUAH screenshot shows 185 total points and two stars, so it contributes 40 matching points. A missing score is unavailable and its factor weight is redistributed by the existing weighted-average logic. LI-Match does not calculate the Index or independently verify the reported score.
 
+The reported score and its star band are shown wherever a match is
+explained: the student's own profile and profile review (with the contribution
+the band adds to the score), the employer's applicant list, applicant detail
+page and application detail page, and the committee's student page. Each of
+those pages labels the value **self-reported** and offers a short explanation
+of the band-to-contribution rule, so nobody has to guess where the number came
+from.
+
 The fourth matching weight continues to use the legacy database column name `match_config.experience_weight` so existing installations and stored vacancy configurations remain compatible. In the application UI and matching explanations, that factor is labelled **TUAH Index**; work-experience records remain in the student's profile but no longer contribute to the match score.
 
 ## Persistent match-result cache
@@ -304,8 +375,8 @@ Replace the IDs with existing test records. The first cached call reports
 whether it was a hit or miss; repeated calls should be hits. This measures
 matching/cache work only, not complete page-render latency.
 
-The additive migration has not been applied to any
-live database as part of this change.
+The additive migration has been applied to the project's development
+database; it has not been applied to production.
 
 ## Automatic committee assignment
 

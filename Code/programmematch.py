@@ -12,10 +12,14 @@ _FAMILY_ALIASES = {
     "Computer Science": {"computer science", "computing science", "computer sciences", "computer science and technology"},
     "Information Systems": {"information systems", "management information systems", "information system"},
     "Database Management": {"database management", "database administration", "database systems", "database technology"},
-    "Artificial Intelligence": {"artificial intelligence", "ai", "intelligent systems"},
+    "Artificial Intelligence": {"artificial intelligence", "ai", "intelligent systems",
+                              "baxi", "computer science artificial intelligence",
+                              "bachelor of computer science artificial intelligence"},
     "Data Science": {"data science", "data analytics", "analytics and data science", "big data analytics"},
     "Computer Networking": {"computer networking", "computer networks", "networking", "network technology", "network and system administration"},
-    "Cyber Security": {"cyber security", "cybersecurity", "information security", "computer security", "network security"},
+    "Cyber Security": {"cyber security", "cybersecurity", "information security", "computer security", "network security",
+                       "baxz", "computer science computer security",
+                       "bachelor of computer science computer security"},
     "Multimedia / Interactive Media": {"multimedia", "multimedia interactive media", "interactive media", "digital media", "multimedia computing"},
     "Information Technology": {"information technology", "it", "information technology management"},
 }
@@ -54,6 +58,8 @@ def _normalise_title(value):
                 changed = True
                 break
     text = re.sub(r"\b(honours|honors|hons|with distinction)\b", " ", text)
+    # "... with Honours" leaves a dangling "with" once Honours is removed.
+    text = re.sub(r"\bwith\b\s*$", " ", text)
     return re.sub(r"\s+", " ", text).strip()
 
 

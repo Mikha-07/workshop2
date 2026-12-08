@@ -62,13 +62,13 @@ Open the local address printed by Flask in your browser. The application redirec
 Configuration Notes
 - DATABASE_URL is required for database access.
 - SECRET_KEY should be set to a private, randomly generated value for any shared or deployed environment.
-- The application expects the PostgreSQL database and its required tables to have been created separately. This repository snapshot does not include a database schema or migration setup.
+- The application expects the PostgreSQL database and its required tables to have been created separately. Additive migrations live in `Code/migrations/` and are applied by hand, in filename order; `python schema_check.py` from `Code/` reports which ones a database still needs.
 - Keep database credentials and other secrets out of source control.
 Development Notes
 - Shared dropdown values and matching-priority weights are maintained in options.py.
 - Database operations are centralized in db.py and use a connection pool.
 - The employer blueprint is mounted under /employer.
-- The coordinator blueprint is mounted under /coordinator.
+- The coordinator blueprint is now the committee blueprint, mounted under `/committee`.
 - The login routes are /login and /logout.
 Project Status
 This README describes the code structure and integration state found in the repository snapshot. Features and module integration may change as development continues.

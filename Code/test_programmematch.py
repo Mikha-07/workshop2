@@ -26,6 +26,22 @@ class ProgrammeMatchTests(unittest.TestCase):
     def test_empty_vacancy_preference_is_not_scored(self):
         self.assertIsNone(programmematch.score("Computer Science", ""))
 
+    def test_programme_codes_offered_by_the_form_are_recognised(self):
+        # The profile and vacancy forms offer these codes, so a student and a
+        # vacancy that both use one must score as the same programme family.
+        for code, family in (("BAXI", "Artificial Intelligence"),
+                             ("BAXZ", "Cyber Security")):
+            with self.subTest(code=code):
+                self.assertEqual(programmematch.classify(code)["family"], family)
+                self.assertEqual(programmematch.score(code, code), 100.0)
+
+    def test_full_utem_degree_titles_are_recognised(self):
+        ai = "Bachelor of Computer Science (Artificial Intelligence) with Honours"
+        security = "Bachelor of Computer Science (Computer Security) with Honours"
+        self.assertEqual(programmematch.score(ai, "BAXI"), 100.0)
+        self.assertEqual(programmematch.score(security, "BAXZ"), 100.0)
+        self.assertEqual(programmematch.score(ai, "Computer Science"), 50.0)
+
     def test_qualification_level_does_not_change_subject_family(self):
         diploma = programmematch.classify("Diploma in Computer Science")
         degree = programmematch.classify("Bachelor of Computer Science")

@@ -11,3 +11,6 @@ Code.zip
 # Local-only training exports and the HMAC key used to keep student splits stable
 training/exports/
 training/.dataset_split_secret
+
+# Local BGE model copy used by the offline benchmark (never committed)
+local-bge-backup/
