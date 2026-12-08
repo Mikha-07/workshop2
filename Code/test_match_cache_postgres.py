@@ -92,11 +92,13 @@ class MatchCachePostgresTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         try:
+            # Close the schema-scoped session before dropping its schema so an
+            # open read transaction cannot block cleanup.
+            cls.direct.close()
             with cls.admin:
                 with cls.admin.cursor() as cur:
                     cur.execute('DROP SCHEMA IF EXISTS "{}" CASCADE'.format(cls.schema))
         finally:
-            cls.direct.close()
             cls.admin.close()
 
     def setUp(self):
@@ -165,12 +167,13 @@ class MatchCachePostgresTests(unittest.TestCase):
             self.assertFalse(fourth["cache_hit"])
             self.assertEqual(len(calls), 3)
 
-        with self.direct.cursor() as cur:
-            cur.execute(
-                "SELECT count(*) FROM match_cache "
-                "WHERE student_id=7 AND vacancy_id=22"
-            )
-            self.assertEqual(cur.fetchone()[0], 1)
+        with self.direct:
+            with self.direct.cursor() as cur:
+                cur.execute(
+                    "SELECT count(*) FROM match_cache "
+                    "WHERE student_id=7 AND vacancy_id=22"
+                )
+                self.assertEqual(cur.fetchone()[0], 1)
 
 
 if __name__ == "__main__":
