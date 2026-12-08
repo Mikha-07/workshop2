@@ -49,7 +49,7 @@ def formula_version():
         MODULE3.num,
         tuah.matching_score,
     )
-    source = "\\n".join(inspect.getsource(function) for function in functions)
+    source = "\n".join(inspect.getsource(function) for function in functions)
     source += json.dumps(_stable_value({
         "proficiency_credit": MODULE3.PROF_CREDIT,
         "related_programmes": MODULE3.RELATED_KEYS,
@@ -132,20 +132,48 @@ def get_many(student, vacancies, compute_fn):
     active_formula = formula_version()
     vacancy_ids = [vacancy["vacancy_id"] for vacancy in vacancies]
     by_id = {vacancy["vacancy_id"]: vacancy for vacancy in vacancies}
+
+    # Read the saved rows and a fingerprint of the complete skill catalogue in
+    # one database round trip. The catalogue affects TF-IDF weighting and the
+    # available skill vectors, so a taxonomy edit must invalidate old scores.
+    cache_state = query(
+        """WITH catalogue AS (
+               SELECT md5(COALESCE(string_agg(
+                          skill_id::text || ':' || COALESCE(skill_name, '') || ':' ||
+                          COALESCE(category, ''),
+                          E'\\n' ORDER BY skill_id
+                      ), '')) AS catalogue_version
+                 FROM skill
+           ), cached AS (
+               SELECT vacancy_id, input_hash, model_version, formula_version,
+                      payload, computed_at
+                 FROM match_cache
+                WHERE student_id=%s AND vacancy_id = ANY(%s)
+                  AND status='completed'
+           )
+           SELECT catalogue.catalogue_version,
+                  COALESCE(
+                      json_agg(json_build_object(
+                          'vacancy_id', cached.vacancy_id,
+                          'input_hash', cached.input_hash,
+                          'model_version', cached.model_version,
+                          'formula_version', cached.formula_version,
+                          'payload', cached.payload,
+                          'computed_at', cached.computed_at
+                      )) FILTER (WHERE cached.vacancy_id IS NOT NULL),
+                      '[]'::json
+                  ) AS cached_rows
+             FROM catalogue LEFT JOIN cached ON TRUE
+            GROUP BY catalogue.catalogue_version""",
+        (sid, vacancy_ids),
+        one=True,
+    )
+    version = "%s|catalogue=%s" % (version, cache_state["catalogue_version"])
     fingerprints = {
         vacancy_id: input_fingerprint(student, vacancy, model=version, formula=active_formula)
         for vacancy_id, vacancy in by_id.items()
     }
-
-    rows = query(
-        """SELECT vacancy_id, input_hash, model_version, formula_version,
-                  payload, computed_at
-             FROM match_cache
-            WHERE student_id=%s AND vacancy_id = ANY(%s)
-              AND status='completed'""",
-        (sid, vacancy_ids),
-    )
-    stored = {row["vacancy_id"]: row for row in rows}
+    stored = {row["vacancy_id"]: row for row in cache_state["cached_rows"]}
     results = {}
     pending = []
 
