@@ -18,7 +18,7 @@
 
 <div class="stats">
   <div class="stat"><b>{{ s.cgpa if s.cgpa is not none else '-' }}</b><span>CGPA</span></div>
-  <div class="stat"><b>{{ '%.2f'|format(s.tuah_score) if s.tuah_score is not none else '-' }}</b><span>TUAH (self-reported)</span></div>
+  <div class="stat"><b>{{ '%.2f'|format(s.tuah_score) if s.tuah_score is not none else '-' }}</b><span>TUAH (self-reported){% if s.tuah_score is not none %} &middot; {{ s.tuah_score|tuah_stars }} of 5 stars{% endif %}</span></div>
   <div class="stat"><b>{{ skills|length }}</b><span>Confirmed skills</span></div>
   <div class="stat"><b>{{ experience|length }}</b><span>Experiences</span></div>
   <div class="stat"><b>{{ applications|length }}</b><span>Applications</span></div>

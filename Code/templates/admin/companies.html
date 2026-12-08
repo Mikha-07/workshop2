@@ -1,5 +1,6 @@
 {% extends "admin/layout.html" %}
 {% block title %}Companies{% endblock %}
+{% from "_pagination.html" import pager %}
 
 {% block body %}
 <div class="row">
@@ -19,6 +20,13 @@
   </label>
   <label>Search
     <input type="search" name="q" value="{{ term }}" placeholder="Company, contact or email">
+  </label>
+  <label>Sort by
+    <select name="sort">
+      <option value="name"{% if sort == 'name' %} selected{% endif %}>Company (A-Z)</option>
+      <option value="vacancies"{% if sort == 'vacancies' %} selected{% endif %}>Most vacancies</option>
+      <option value="verification"{% if sort == 'verification' %} selected{% endif %}>Verification status</option>
+    </select>
   </label>
   <button class="btn small">Show</button>
 </form>
@@ -73,5 +81,6 @@
   </tr>
   {% endfor %}
 </table></div>
+{{ pager(pg, 'admin.companies', {'q': term, 'status': status, 'sort': sort}) }}
 {% endif %}
 {% endblock %}

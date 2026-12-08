@@ -14,7 +14,8 @@ import qualification
 import programmematch
 import programme_intelligence
 import skillmatch
-import tuah
+import tuahimport paging
+
 import cvtext
 # The dashboard shows the same profile completion percentage as the Module 1
 # overview page, from the same code, so the two never disagree.
@@ -555,8 +556,7 @@ def expire_offers():
         return
     _OFFER_EXPIRY_AT["at"] = now
     query("""UPDATE offer SET offer_status='expired'
-             WHERE offer_status='pending' AND expiry_date < current_date""")
-
+             WHERE offer_status='pending' AND expiry_date < current_date""")
 
 def student_only(f):
     """Signed in (through login.py) and has a student profile."""
@@ -709,9 +709,15 @@ def vacancies():
             "newest": lambda r: -(r["v"]["published_at"].timestamp() if r["v"]["published_at"] else 0)}
     rows = sorted(rows, key=keys.get(sort, keys["match"]))
     locations = sorted({r["v"]["location"] for r in all_rows})
-    return render_template("module3/vacancies.html", rows=rows, q=request.args.get("q", ""),
+    pg = paging.paginate(
+        rows, request.args.get("page"),
+        paging.per_page(request.args.get("per_page")),
+    )
+    return render_template("module3/vacancies.html", rows=pg["items"], pg=pg,
+                           q=request.args.get("q", ""),
                            loc=loc, sort=sort, locations=locations, qual=qual,
-                           placed=accepted_offer(g.student["student_id"]))
+                           placed=accepted_offer(g.student["student_id"]))
+
 
 
 @bp.route("/vacancies/<int:vacancy_id>")
@@ -869,7 +875,31 @@ def applications():
         counts[k] = sum(1 for a in views if group_of(a) == k)
     if group in counts and group != "all":
         views = [a for a in views if group_of(a) == group]
-    return render_template("module3/applications.html", views=views, group=group, counts=counts)
+    q = (request.args.get("q") or "").strip().lower()
+    if q:
+        views = [
+            a for a in views
+            if q in (a["vacancy"]["title"] or "").lower()
+            or q in (a["vacancy"]["company_name"] or "").lower()
+        ]
+
+    sort = request.args.get("sort") or "recent"
+    if sort == "score":
+        views = sorted(views, key=lambda a: -(a["match"]["total_score"] or 0))
+    elif sort == "oldest":
+        views = sorted(views, key=lambda a: (a["applied_at"] is None, a["applied_at"]))
+    else:
+        sort = "recent"
+        # load_applications already returns the newest application first.
+
+    pg = paging.paginate(
+        views, request.args.get("page"),
+        paging.per_page(request.args.get("per_page")),
+    )
+    return render_template("module3/applications.html", views=pg["items"], pg=pg,
+                           q=request.args.get("q", ""), sort=sort,
+                           group=group, counts=counts)
+
 
 
 def own_application(application_id):
@@ -967,9 +997,24 @@ def respond_offer(application_id):
 @bp.route("/notifications")
 @student_only
 def notifications():
-    notes = query("""SELECT notification_id, application_id, message, is_read, sent_at FROM notification
-                     WHERE user_id=%s ORDER BY sent_at DESC LIMIT 100""", (session["user_id"],))
-    return render_template("module3/notifications.html", notes=notes)
+
+    notes = query(
+        """SELECT notification_id, application_id, message, is_read, sent_at
+           FROM notification WHERE user_id=%s
+           ORDER BY sent_at DESC LIMIT 500""",
+        (session["user_id"],),
+    )
+    unread_count = sum(1 for n in notes if not n["is_read"])
+    unread = request.args.get("unread") == "1"
+    if unread:
+        notes = [n for n in notes if not n["is_read"]]
+    pg = paging.paginate(
+        notes, request.args.get("page"),
+        paging.per_page(request.args.get("per_page")),
+    )
+    return render_template("module3/notifications.html", notes=pg["items"], pg=pg,
+                           unread=unread, unread_count=unread_count)
+
 
 
 @bp.route("/notifications/read", methods=["POST"])

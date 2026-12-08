@@ -1,5 +1,6 @@
 {% extends "committee/layout.html" %}
 {% block title %}My students{% endblock %}
+{% from "_pagination.html" import pager %}
 
 {% block body %}
 <section class="workspace-banner">
@@ -23,9 +24,29 @@
   <div class="stat"><b>{{ stats.placements }}</b><span>Ongoing placements</span></div>
 </div>
 
+<form class="table-tools" method="get">
+  <label class="grow">Search
+    <input type="search" name="q" value="{{ q }}" placeholder="Name, matric number or programme">
+  </label>
+  <label>Sort by
+    <select name="sort">
+      <option value="name"{% if sort == 'name' %} selected{% endif %}>Name (A-Z)</option>
+      <option value="cgpa"{% if sort == 'cgpa' %} selected{% endif %}>Highest CGPA</option>
+      <option value="applications"{% if sort == 'applications' %} selected{% endif %}>Most applications</option>
+    </select>
+  </label>
+  <div class="actions">
+    <button class="btn small">Apply</button>
+    <a class="link" href="{{ url_for('committee.dashboard') }}">Clear</a>
+  </div>
+</form>
+
 {% if not students %}
 <div class="panel empty">
-  <p>No students have been assigned to you yet. The administrator assigns students to committee members.</p>
+  <p>
+    {% if q %}No assigned student matches this search.
+    {% else %}No students have been assigned to you yet. The administrator assigns students to committee members.{% endif %}
+  </p>
 </div>
 {% else %}
 <div class="wide"><table>
@@ -44,5 +65,6 @@
   </tr>
   {% endfor %}
 </table></div>
+{{ pager(pg, 'committee.dashboard', {'q': q, 'sort': sort}) }}
 {% endif %}
 {% endblock %}

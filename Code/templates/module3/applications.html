@@ -1,5 +1,6 @@
 {% extends "module3/layout.html" %}
 {% block title %}Applications{% endblock %}
+{% from "_pagination.html" import pager %}
 
 {% block body %}
 {% include "module3/_flash.html" %}
@@ -13,8 +14,32 @@
   {% endfor %}
 </p>
 
+<form class="table-tools" method="get">
+  <input type="hidden" name="group" value="{{ group }}">
+  <label class="grow">Search
+    <input type="search" name="q" value="{{ q }}" placeholder="Vacancy or company">
+  </label>
+  <label>Sort by
+    <select name="sort">
+      <option value="recent"{% if sort == 'recent' %} selected{% endif %}>Newest application</option>
+      <option value="oldest"{% if sort == 'oldest' %} selected{% endif %}>Oldest application</option>
+      <option value="score"{% if sort == 'score' %} selected{% endif %}>Best match</option>
+    </select>
+  </label>
+  <div class="actions">
+    <button class="btn small">Apply</button>
+    <a class="link" href="{{ url_for('module3.applications', group=group) }}">Clear</a>
+  </div>
+</form>
+
 {% if not views %}
-<p class="empty">Nothing here yet. <a href="{{ url_for('module3.vacancies') }}">Browse vacancies</a>.</p>
+<p class="empty">
+  {% if counts.all %}
+  No application matches these filters.
+  {% else %}
+  Nothing here yet. <a href="{{ url_for('module3.vacancies') }}">Browse vacancies</a>.
+  {% endif %}
+</p>
 {% else %}
 <div class="wide"><table>
   <tr><th>Vacancy</th><th>Company</th><th>Match</th><th>Status</th><th>Applied</th><th></th></tr>
@@ -29,5 +54,6 @@
   </tr>
   {% endfor %}
 </table></div>
+{{ pager(pg, 'module3.applications', {'q': q, 'group': group, 'sort': sort}) }}
 {% endif %}
 {% endblock %}

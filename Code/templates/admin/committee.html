@@ -1,5 +1,6 @@
 {% extends "admin/layout.html" %}
 {% block title %}Committee{% endblock %}
+{% from "_pagination.html" import pager %}
 
 {% block body %}
 <div class="row">
@@ -43,6 +44,24 @@
 {% endif %}
 
 <div class="row"><h2>Students</h2></div>
+
+<form class="table-tools" method="get">
+  <label class="grow">Search
+    <input type="search" name="q" value="{{ q }}" placeholder="Name, matric number or programme">
+  </label>
+  <label>Sort by
+    <select name="sort">
+      <option value="name"{% if sort == 'name' %} selected{% endif %}>Name (A-Z)</option>
+      <option value="cgpa"{% if sort == 'cgpa' %} selected{% endif %}>Highest CGPA</option>
+      <option value="applications"{% if sort == 'applications' %} selected{% endif %}>Most applications</option>
+    </select>
+  </label>
+  <div class="actions">
+    <button class="btn small">Apply</button>
+    <a class="link" href="{{ url_for('admin.committee') }}">Clear</a>
+  </div>
+</form>
+
 {% if not students %}
 <p class="muted">No student profiles yet.</p>
 {% else %}
@@ -74,5 +93,6 @@
   </tr>
   {% endfor %}
 </table></div>
+{{ pager(pg, 'admin.committee', {'q': q, 'sort': sort}) }}
 {% endif %}
 {% endblock %}

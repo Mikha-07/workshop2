@@ -27,6 +27,7 @@ from werkzeug.security import generate_password_hash
 import matching
 import committee_assignment
 import options
+import paging
 from db import connection, query
 from login import password_problem
 from uploads import (cv_full_path, discard_ssm_document, ssm_full_path,
@@ -402,9 +403,26 @@ def companies():
         sql += " AND (c.company_name ILIKE %s OR c.contact_person ILIKE %s OR u.email ILIKE %s)"
         params.extend(["%" + term + "%"] * 3)
 
-    rows = query(sql + " ORDER BY c.company_name", params)
+    sort = request.args.get("sort") or "name"
+    order = {
+        "name": "c.company_name",
+        "vacancies": "vacancies DESC, c.company_name",
+        "verification": "c.verification_status, c.company_name",
+    }
+    if sort not in order:
+        sort = "name"
 
-    return page("companies.html", rows=rows, status=status, term=term)
+    size = paging.per_page(request.args.get("per_page"))
+    total = query(
+        "SELECT COUNT(*) AS n FROM (" + sql + ") AS filtered", params, one=True
+    )["n"]
+    pg = paging.page_info(total, request.args.get("page"), size)
+    rows = query(
+        sql + " ORDER BY " + order[sort] + " LIMIT %s OFFSET %s",
+        params + [size, (pg["page"] - 1) * size],
+    )
+
+    return page("companies.html", rows=rows, pg=pg, sort=sort, status=status, term=term)
 
 
 @bp.route("/companies/<int:company_id>/verify", methods=["POST"])
@@ -489,9 +507,28 @@ def accounts():
                         OR m.full_name ILIKE %s OR a.full_name ILIKE %s)"""
         params.extend(["%" + term + "%"] * 5)
 
-    rows = query(sql + " ORDER BY u.role, u.email", params)
+    sort = request.args.get("sort") or "role"
+    order = {
+        "role": "u.role, u.email",
+        "name": "display_name NULLS LAST, u.email",
+        "status": "u.account_status, u.email",
+        "signin": "u.last_login DESC NULLS LAST, u.email",
+    }
+    if sort not in order:
+        sort = "role"
 
-    return page("accounts.html", rows=rows, role=role, status=status, term=term)
+    size = paging.per_page(request.args.get("per_page"))
+    total = query(
+        "SELECT COUNT(*) AS n FROM (" + sql + ") AS filtered", params, one=True
+    )["n"]
+    pg = paging.page_info(total, request.args.get("page"), size)
+    rows = query(
+        sql + " ORDER BY " + order[sort] + " LIMIT %s OFFSET %s",
+        params + [size, (pg["page"] - 1) * size],
+    )
+
+    return page("accounts.html", rows=rows, pg=pg, sort=sort,
+                role=role, status=status, term=term)
 
 
 @bp.route("/accounts/<int:user_id>/status", methods=["POST"])
@@ -1015,6 +1052,9 @@ def committee():
         """
     )
 
+    term = request.args.get("q", "").strip()
+    sort = request.args.get("sort") or "name"
+
     students = query(
         """
         SELECT s.student_id, s.full_name, s.matric_no, s.programme, s.cgpa,
@@ -1026,7 +1066,29 @@ def committee():
         """
     )
 
-    return page("committee.html", members=members, students=students)
+    if term:
+        needle = term.lower()
+        students = [
+            s for s in students
+            if needle in (s["full_name"] or "").lower()
+            or needle in (s["matric_no"] or "").lower()
+            or needle in (s["programme"] or "").lower()
+        ]
+
+    if sort == "cgpa":
+        students.sort(key=lambda s: (s["cgpa"] is None, -(s["cgpa"] or 0)))
+    elif sort == "applications":
+        students.sort(key=lambda s: -s["applications"])
+    else:
+        sort = "name"
+
+    pg = paging.paginate(
+        students, request.args.get("page"),
+        paging.per_page(request.args.get("per_page")),
+    )
+
+    return page("committee.html", members=members, students=pg["items"],
+                pg=pg, q=term, sort=sort)
 
 
 @bp.route("/committee/assign", methods=["POST"])
@@ -1115,13 +1177,33 @@ def students():
         sql += " AND s.committee_id=%s"
         params.append(int(assigned))
 
-    rows = query(sql + " ORDER BY s.full_name", params)
+    sort = request.args.get("sort") or "name"
+    order = {
+        "name": "s.full_name",
+        "cgpa": "s.cgpa DESC NULLS LAST, s.full_name",
+        "applications": "applications DESC, s.full_name",
+        "score": "average_score DESC NULLS LAST, s.full_name",
+    }
+    if sort not in order:
+        sort = "name"
+
+    size = paging.per_page(request.args.get("per_page"))
+    total = query(
+        "SELECT COUNT(*) AS n FROM (" + sql + ") AS filtered", params, one=True
+    )["n"]
+    pg = paging.page_info(total, request.args.get("page"), size)
+    rows = query(
+        sql + " ORDER BY " + order[sort] + " LIMIT %s OFFSET %s",
+        params + [size, (pg["page"] - 1) * size],
+    )
 
     members = query("SELECT committee_id, full_name FROM committee ORDER BY full_name")
 
     return page(
         "students.html",
         rows=rows,
+        pg=pg,
+        sort=sort,
         term=term,
         programme=programme,
         assigned=assigned,

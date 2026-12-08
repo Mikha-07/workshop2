@@ -29,6 +29,21 @@ def generate_csrf_token():
 app.jinja_env.globals["csrf_token"] = generate_csrf_token
 
 
+@app.template_filter("tuah_stars")
+def tuah_stars(value):
+    """The official 0-5 star band for a student-reported TUAH total.
+
+    Templates use it to label the stored total, so the number a student
+    entered is shown next to the band the matching engine actually uses.
+    """
+    if value is None:
+        return None
+    try:
+        return tuah.star_rating(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def env_flag(name, default=False):
     """A true/false environment variable, read the way people write them."""
     raw = os.environ.get(name)
@@ -71,6 +86,7 @@ import psycopg2
 
 import login, MODULE1, MODULE2, MODULE3, admin, committee, profiles, analytics
 import schema_check
+import tuah
 
 app.register_blueprint(login.bp)
 app.register_blueprint(MODULE1.bp)
@@ -199,6 +215,7 @@ def missing_schema_object(e):
 
 # Pages that must work before anybody has signed in.
 OPEN_ENDPOINTS = {
+    "home",
     "login.login",
     "login.register",
     "login.register_employer",

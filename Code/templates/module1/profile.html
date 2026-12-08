@@ -22,7 +22,7 @@
           {{ s.row.programme or 'Programme not set' }}
           &middot; {{ s.row.matric_no or 'No matric number' }}
           {% if s.row.cgpa is not none %}&middot; CGPA {{ '%.2f'|format(s.row.cgpa) }}{% endif %}
-          &middot; TUAH {{ '%.2f'|format(s.row.tuah_score) if s.row.tuah_score is not none else 'Not reported' }} (self-reported)
+          &middot; TUAH {{ '%.2f'|format(s.row.tuah_score) if s.row.tuah_score is not none else 'Not reported' }}{% if s.row.tuah_score is not none %} ({{ s.row.tuah_score|tuah_stars }} of 5 stars){% endif %} (self-reported)
           &middot;
           <span class="tag {{ status_cls.get(s.row.profile_status, 'draft') }}">{{ status_labels.get(s.row.profile_status, s.row.profile_status) }}</span>
           {% if s.row.profile_confirmed_at %}
@@ -76,7 +76,14 @@
 
     <label>TUAH Index score (self-reported)
       <input type="number" name="tuah_score" value="{{ v.tuah_score }}" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="Enter your calculated TUAH score">
-      <span class="hint">Enter the score calculated outside LI-Match. It is self-reported and is not independently verified.</span>
+      <span class="hint">Enter the total calculated outside LI-Match. It is self-reported and is not independently verified.</span>
+      {% if s.row.tuah_score is not none %}
+      <span class="hint">
+        Saved: {{ '%.2f'|format(s.row.tuah_score) }} points
+        &middot; {{ s.row.tuah_score|tuah_stars }} of 5 stars
+        &middot; matching contribution {{ (s.row.tuah_score|tuah_stars) * 20 }} out of 100.
+      </span>
+      {% endif %}
     </label>
 
     <label>Phone number
@@ -122,6 +129,28 @@
 
   <button class="btn" type="submit">Save details</button>
 </form>
+
+<details class="tuah-help">
+  <summary>What is the TUAH Index, and how is it used?</summary>
+  <p>
+    The TUAH Index is calculated by the university, outside LI-Match. LI-Match
+    does not calculate it, check it or change it: the number you enter here is
+    stored as <b>self-reported</b> and shown to employers with that label.
+  </p>
+  <p>
+    For matching, your reported total is mapped to the official star bands:
+    81&ndash;100 = 1 star, 101&ndash;200 = 2 stars, 201&ndash;300 = 3 stars,
+    301&ndash;400 = 4 stars, above 400 = 5 stars. A total below 81 has no star.
+    Those stars become a 0&ndash;100 contribution (0, 20, 40, 60, 80 or 100).
+  </p>
+  <p>
+    TUAH is one of four matching factors, alongside skills, CGPA and programme.
+    Each vacancy has its own weights, chosen by the employer, so the same value
+    can count for more or less from one vacancy to another. If you leave the
+    field empty, the TUAH part is left out and its weight is shared among the
+    factors that can be checked &mdash; it is not treated as zero.
+  </p>
+</details>
 
 <section id="skills">
   <div class="row">

@@ -1,5 +1,6 @@
 {% extends "admin/layout.html" %}
 {% block title %}Students{% endblock %}
+{% from "_pagination.html" import pager %}
 
 {% block body %}
 <div class="row">
@@ -36,6 +37,14 @@
       {% endfor %}
     </select>
   </label>
+  <label>Sort by
+    <select name="sort">
+      <option value="name"{% if sort == 'name' %} selected{% endif %}>Name (A-Z)</option>
+      <option value="cgpa"{% if sort == 'cgpa' %} selected{% endif %}>Highest CGPA</option>
+      <option value="score"{% if sort == 'score' %} selected{% endif %}>Highest average match</option>
+      <option value="applications"{% if sort == 'applications' %} selected{% endif %}>Most applications</option>
+    </select>
+  </label>
   <button class="btn small">Show</button>
 </form>
 
@@ -63,5 +72,6 @@
   </tr>
   {% endfor %}
 </table></div>
+{{ pager(pg, 'admin.students', {'q': term, 'programme': programme, 'committee': assigned, 'sort': sort}) }}
 {% endif %}
 {% endblock %}
