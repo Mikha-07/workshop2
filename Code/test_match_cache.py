@@ -170,7 +170,7 @@ class MatchCacheFingerprintTests(unittest.TestCase):
         self.assertEqual(results[22]["total_score"], 91.0)
 
     def test_cache_miss_computes_and_batch_saves(self):
-        modules, fake_db, extras = self._fake_database([])
+        modules, fake_db, extras, fake_skillmatch = self._fake_database([])
         compute = Mock(side_effect=self._computed_match)
         with patch.dict(sys.modules, modules), \
              patch.object(match_cache, "model_version", return_value="model-v1"), \
@@ -189,7 +189,7 @@ class MatchCacheFingerprintTests(unittest.TestCase):
         self.assertFalse(results[23]["cache_hit"])
 
     def test_stale_fingerprint_recomputes(self):
-        modules, fake_db, extras = self._fake_database([{
+        modules, fake_db, extras, fake_skillmatch = self._fake_database([{
             "student_id": 7,
             "vacancy_id": 22,
             "input_hash": "old-hash",
@@ -216,7 +216,7 @@ class MatchCacheFingerprintTests(unittest.TestCase):
             {**self.student, "student_id": 8, "cgpa": 3.8},
             {**self.student, "student_id": 9, "cgpa": 3.2},
         ]
-        modules, fake_db, extras = self._fake_database([])
+        modules, fake_db, extras, fake_skillmatch = self._fake_database([])
         compute = Mock(side_effect=self._computed_match)
         with patch.dict(sys.modules, modules), \
              patch.object(match_cache, "model_version", return_value="model-v1"), \
@@ -230,7 +230,7 @@ class MatchCacheFingerprintTests(unittest.TestCase):
         self.assertEqual(set(results), {7, 8, 9})
 
     def test_arbitrary_pair_batch_deduplicates_repeated_applications(self):
-        modules, fake_db, extras = self._fake_database([])
+        modules, fake_db, extras, fake_skillmatch = self._fake_database([])
         compute = Mock(side_effect=self._computed_match)
         pairs = [
             (self.student, self.vacancy),
@@ -254,7 +254,7 @@ class MatchCacheFingerprintTests(unittest.TestCase):
         fingerprint = match_cache.input_fingerprint(
             self.student, self.vacancy, model=old_version, formula=formula
         )
-        modules, fake_db, extras = self._fake_database([{
+        modules, fake_db, extras, fake_skillmatch = self._fake_database([{
             "student_id": 7,
             "vacancy_id": 22,
             "input_hash": fingerprint,
@@ -309,7 +309,7 @@ class MatchCacheFingerprintTests(unittest.TestCase):
         self.assertEqual(fake_skillmatch.clear_cache.call_count, 2)
 
     def test_empty_batch_does_not_touch_database(self):
-        modules, fake_db, extras = self._fake_database([])
+        modules, fake_db, extras, fake_skillmatch = self._fake_database([])
         with patch.dict(sys.modules, modules):
             self.assertEqual(match_cache.get_many(self.student, [], Mock()), {})
         fake_db.query.assert_not_called()
