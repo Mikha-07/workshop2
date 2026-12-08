@@ -662,19 +662,21 @@ def new_account():
                 user_id = cur.fetchone()["user_id"]
 
                 if role == "student":
-                    committee_id = details["committee_id"]
-                    if committee_id is None:
-                        committee_id = committee_assignment.find_committee_id(
-                            cur, details["programme"]
+                    committee_id, assignment_source = (
+                        committee_assignment.resolve_admin_assignment(
+                            cur, details["programme"], details["committee_id"]
                         )
+                    )
                     cur.execute(
                         """
-                        INSERT INTO student (user_id, committee_id, full_name, matric_no,
-                                             programme, cgpa, phone)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s)
+                        INSERT INTO student (user_id, committee_id,
+                                             committee_assignment_source,
+                                             full_name, matric_no, programme, cgpa, phone)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                         """,
-                        (user_id, committee_id, full_name, details["matric_no"],
-                         details["programme"], details["cgpa"], phone),
+                        (user_id, committee_id, assignment_source, full_name,
+                         details["matric_no"], details["programme"],
+                         details["cgpa"], phone),
                     )
                 elif role == "employer":
                     cur.execute(
@@ -917,19 +919,21 @@ def import_rows(role, rows):
             user_id = cur.fetchone()["user_id"]
 
             if role == "student":
-                committee_id = details["committee_id"]
-                if committee_id is None:
-                    committee_id = committee_assignment.find_committee_id(
-                        cur, details["programme"]
+                committee_id, assignment_source = (
+                    committee_assignment.resolve_admin_assignment(
+                        cur, details["programme"], details["committee_id"]
                     )
+                )
                 cur.execute(
                     """
-                    INSERT INTO student (user_id, committee_id, full_name, matric_no,
-                                         programme, cgpa, phone)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    INSERT INTO student (user_id, committee_id,
+                                         committee_assignment_source,
+                                         full_name, matric_no, programme, cgpa, phone)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                     """,
-                    (user_id, committee_id, full_name, details["matric_no"],
-                     details["programme"], details["cgpa"], phone),
+                    (user_id, committee_id, assignment_source, full_name,
+                     details["matric_no"], details["programme"],
+                     details["cgpa"], phone),
                 )
             else:
                 cur.execute(
