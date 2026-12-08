@@ -114,28 +114,30 @@ def input_fingerprint(student, vacancy, model=None, formula=None):
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
-def get_many(student, vacancies, compute_fn):
-    """Load a student's cached vacancy matches in one read and batch-save misses.
+def get_pairs(pairs, compute_fn):
+    """Load and save a batch of arbitrary student-vacancy pairs in two DB trips.
 
-    The composite primary key prevents duplicate current rows. Concurrent cold
-    misses may perform duplicate calculation, but their upserts are atomic and
-    converge on one complete row; no partially calculated result is exposed.
+    Each pair is calculated only when its current input fingerprint differs
+    from the saved row. This supports both one-student/many-vacancy and
+    many-student/one-vacancy ranking without an N+1 cache query pattern.
     """
-    if not vacancies:
+    if not pairs:
         return {}
 
     from psycopg2.extras import Json, execute_values
     from db import connection, query
 
-    sid = student["student_id"]
+    unique_pairs = {}
+    for student, vacancy in pairs:
+        key = (student["student_id"], vacancy["vacancy_id"])
+        unique_pairs[key] = (student, vacancy)
+
+    pair_keys = list(unique_pairs)
+    student_ids = [key[0] for key in pair_keys]
+    vacancy_ids = [key[1] for key in pair_keys]
     version = model_version()
     active_formula = formula_version()
-    vacancy_ids = [vacancy["vacancy_id"] for vacancy in vacancies]
-    by_id = {vacancy["vacancy_id"]: vacancy for vacancy in vacancies}
 
-    # Read the saved rows and a fingerprint of the complete skill catalogue in
-    # one database round trip. The catalogue affects TF-IDF weighting and the
-    # available skill vectors, so a taxonomy edit must invalidate old scores.
     cache_state = query(
         """WITH catalogue AS (
                SELECT md5(COALESCE(string_agg(
@@ -144,42 +146,54 @@ def get_many(student, vacancies, compute_fn):
                           E'\\n' ORDER BY skill_id
                       ), '')) AS catalogue_version
                  FROM skill
+           ), wanted AS (
+               SELECT * FROM unnest(%s::integer[], %s::integer[])
+                    AS pair(student_id, vacancy_id)
            ), cached AS (
-               SELECT vacancy_id, input_hash, model_version, formula_version,
-                      payload, computed_at
-                 FROM match_cache
-                WHERE student_id=%s AND vacancy_id = ANY(%s)
-                  AND status='completed'
+               SELECT mc.student_id, mc.vacancy_id, mc.input_hash,
+                      mc.model_version, mc.formula_version, mc.payload,
+                      mc.computed_at
+                 FROM match_cache mc
+                WHERE EXISTS (
+                    SELECT 1 FROM wanted
+                     WHERE wanted.student_id=mc.student_id
+                       AND wanted.vacancy_id=mc.vacancy_id
+                )
+                  AND mc.status='completed'
            )
            SELECT catalogue.catalogue_version,
                   COALESCE(
                       json_agg(json_build_object(
+                          'student_id', cached.student_id,
                           'vacancy_id', cached.vacancy_id,
                           'input_hash', cached.input_hash,
                           'model_version', cached.model_version,
                           'formula_version', cached.formula_version,
                           'payload', cached.payload,
                           'computed_at', cached.computed_at
-                      )) FILTER (WHERE cached.vacancy_id IS NOT NULL),
+                      )) FILTER (WHERE cached.student_id IS NOT NULL),
                       '[]'::json
                   ) AS cached_rows
              FROM catalogue LEFT JOIN cached ON TRUE
             GROUP BY catalogue.catalogue_version""",
-        (sid, vacancy_ids),
+        (student_ids, vacancy_ids),
         one=True,
     )
     version = "%s|catalogue=%s" % (version, cache_state["catalogue_version"])
     fingerprints = {
-        vacancy_id: input_fingerprint(student, vacancy, model=version, formula=active_formula)
-        for vacancy_id, vacancy in by_id.items()
+        key: input_fingerprint(student, vacancy, model=version, formula=active_formula)
+        for key, (student, vacancy) in unique_pairs.items()
     }
-    stored = {row["vacancy_id"]: row for row in cache_state["cached_rows"]}
+    stored = {
+        (row["student_id"], row["vacancy_id"]): row
+        for row in cache_state["cached_rows"]
+    }
+
     results = {}
     pending = []
-
-    for vacancy_id, vacancy in by_id.items():
-        row = stored.get(vacancy_id)
-        if (row and row["input_hash"].strip() == fingerprints[vacancy_id]
+    for key, (student, vacancy) in unique_pairs.items():
+        row = stored.get(key)
+        if (row and row["input_hash"].strip() == fingerprints[key]
                 and row["model_version"] == version
                 and row["formula_version"] == active_formula):
             payload = row["payload"]
@@ -188,19 +202,16 @@ def get_many(student, vacancies, compute_fn):
             result = dict(payload)
             result["computed_at"] = row["computed_at"]
             result["cache_hit"] = True
-            results[vacancy_id] = result
+            results[key] = result
             continue
 
         result = dict(compute_fn(student, vacancy))
         computed_at = result.pop("computed_at", None)
         total = float(result["total_score"])
-        safe_payload = _stable_value(result)
-        results[vacancy_id] = {
-            **result, "computed_at": computed_at, "cache_hit": False
-        }
+        results[key] = {**result, "computed_at": computed_at, "cache_hit": False}
         pending.append((
-            sid, vacancy_id, total, fingerprints[vacancy_id], version,
-            active_formula, Json(safe_payload), computed_at,
+            key[0], key[1], total, fingerprints[key], version,
+            active_formula, Json(_stable_value(result)), computed_at,
         ))
 
     if pending:
@@ -231,6 +242,24 @@ def get_many(student, vacancies, compute_fn):
             )
 
     return results
+
+
+def get_many(student, vacancies, compute_fn):
+    """Return a student's results for many vacancies, keyed by vacancy id."""
+    sid = student["student_id"]
+    pairs = [(student, vacancy) for vacancy in vacancies]
+    results = get_pairs(pairs, compute_fn)
+    return {vid: results[(sid, vid)] for vid in (v["vacancy_id"] for v in vacancies)}
+
+
+def get_many_students(students, vacancy, compute_fn):
+    """Return one vacancy's results for many students, keyed by student id."""
+    pairs = [(student, vacancy) for student in students]
+    results = get_pairs(pairs, compute_fn)
+    return {
+        student["student_id"]: results[(student["student_id"], vacancy["vacancy_id"])]
+        for student in students
+    }
 
 
 def get_or_compute(student, vacancy, compute_fn):
