@@ -33,5 +33,5 @@ jobs:
           python-version: "3.11"
       - name: Compile matching modules
         run: python -m py_compile MODULE3.py matching.py match_cache.py
-      - name: Run cache fingerprint tests
+      - name: Run persistent cache unit tests
         run: python -m unittest test_match_cache -v
