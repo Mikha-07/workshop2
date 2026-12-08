@@ -201,7 +201,7 @@ def get_pairs(pairs, compute_fn):
         one=True,
     )
     version = "%s|catalogue=%s" % (version, cache_state["catalogue_version"])
-    _ensure_catalogue_current(cache_state["catalogue_version"])
+    _ensure_catalogue_current(version)
     fingerprints = {
         key: input_fingerprint(student, vacancy, model=version, formula=active_formula)
         for key, (student, vacancy) in unique_pairs.items()
