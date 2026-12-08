@@ -198,11 +198,13 @@ threshold, matcher source and scoring-function source. Changed inputs produce
 a cache miss and replace that pair's row on the next request. Stale rows are
 never returned as current.
 
-The cache reads all of one student's requested vacancy rows in one query and
-writes misses in one batch, rather than issuing one database round trip per
-vacancy. A composite primary key prevents duplicate current rows. Concurrent
-cold requests may do duplicate calculation, but the atomic upsert leaves one
-complete current result. The cache stores no CV text or source documents.
+The cache reads all requested student-vacancy pairs and the skill-catalogue
+fingerprint in one query, then writes all misses in one batch. This covers both
+one student's vacancy ranking and one vacancy's student ranking; application
+refreshes batch their unique pairs and deduplicate repeated applications. A
+composite primary key prevents duplicate current rows. Concurrent cold requests
+may do duplicate calculation, but the atomic upsert leaves one complete current
+result. The cache stores no CV text or source documents.
 
 For a fine-tuned model whose weights change without changing the configured
 model path, set `BGE_MODEL_VERSION` to a new identifier when deploying that
