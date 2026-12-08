@@ -10,6 +10,7 @@ import match_cache
 
 class MatchCacheFingerprintTests(unittest.TestCase):
     def setUp(self):
+        match_cache._CATALOGUE_VERSION = None
         self.student = {
             "student_id": 7,
             "full_name": "Student A",
@@ -108,6 +109,8 @@ class MatchCacheFingerprintTests(unittest.TestCase):
             yield Connection()
 
         fake_db.connection = connection
+        fake_skillmatch = types.ModuleType("skillmatch")
+        fake_skillmatch.clear_cache = Mock()
         fake_psycopg2 = types.ModuleType("psycopg2")
         fake_extras = types.ModuleType("psycopg2.extras")
         fake_extras.Json = lambda value: value
@@ -115,10 +118,11 @@ class MatchCacheFingerprintTests(unittest.TestCase):
         fake_psycopg2.extras = fake_extras
         modules = {
             "db": fake_db,
+            "skillmatch": fake_skillmatch,
             "psycopg2": fake_psycopg2,
             "psycopg2.extras": fake_extras,
         }
-        return modules, fake_db, fake_extras
+        return modules, fake_db, fake_extras, fake_skillmatch
 
     def _computed_match(self, student, vacancy):
         return {
@@ -151,7 +155,7 @@ class MatchCacheFingerprintTests(unittest.TestCase):
             "payload": {"total_score": 91.0, "matched_skills": ["Python"]},
             "computed_at": datetime(2026, 12, 8, tzinfo=timezone.utc),
         }
-        modules, fake_db, extras = self._fake_database([cached])
+        modules, fake_db, extras, fake_skillmatch = self._fake_database([cached])
         compute = Mock()
         with patch.dict(sys.modules, modules), \
              patch.object(match_cache, "model_version", return_value="model-v1"), \
@@ -287,6 +291,22 @@ class MatchCacheFingerprintTests(unittest.TestCase):
         fake_skillmatch.backend.assert_not_called()
         self.assertIn("backend-config=auto", identity)
         self.assertIn("BAAI/bge-small-en-v1.5", identity)
+
+
+    def test_catalogue_change_clears_process_local_skill_vectors(self):
+        modules, fake_db, extras, fake_skillmatch = self._fake_database([])
+        compute = Mock(side_effect=self._computed_match)
+        with patch.dict(sys.modules, modules), \
+             patch.object(match_cache, "model_version", return_value="model-v1"), \
+             patch.object(match_cache, "formula_version", return_value="formula-v1"):
+            match_cache.get_many(self.student, [self.vacancy], compute)
+            fake_db.query.return_value = {
+                "catalogue_version": "catalogue-v2",
+                "cached_rows": [],
+            }
+            match_cache.get_many(self.student, [self.vacancy], compute)
+
+        self.assertEqual(fake_skillmatch.clear_cache.call_count, 2)
 
     def test_empty_batch_does_not_touch_database(self):
         modules, fake_db, extras = self._fake_database([])
