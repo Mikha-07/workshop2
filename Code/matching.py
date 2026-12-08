@@ -10,7 +10,7 @@ exactly one implementation of the formula:
     CGPA        70-100 when it meets the vacancy minimum, below 50 when it does
                 not
     programme   same programme 100, related programme 50, other 0
-    TUAH        student-reported score normalised to 0-100 against 400 points
+    TUAH        student-reported total mapped to official star band (0-100 in 20-point steps)
 
 Those four 0-100 parts are combined with the weights the employer saved for
 that vacancy in match_config, so one student can rank differently for two
@@ -245,7 +245,7 @@ PART_NOTES = {
                     "a skill credited through a close one earns its share of it"),
     "cgpa_score": "70 at the vacancy minimum, rising to 100 at 4.00; below it, under 50",
     "programme_score": "same programme 100 \u00b7 related 50 \u00b7 other 0",
-    "experience_score": "student-reported TUAH score ÷ 400 × 100, capped at 100; missing scores are excluded",
+    "experience_score": "student-reported TUAH total mapped by official star band: 0, 20, 40, 60, 80 or 100; missing scores are excluded",
 }
 
 
