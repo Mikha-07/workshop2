@@ -355,6 +355,16 @@ def compute_match(student, vac):
     }
 
 
+def cached_compute_match(student, vacancy):
+    """Return the current saved match, calculating it only when inputs changed.
+
+    The cache is keyed by student/vacancy and fingerprints every scoring input,
+    including the active skill-matching backend/model and formula version.
+    """
+    from match_cache import get_or_compute
+    return get_or_compute(student, vacancy, compute_match)
+
+
 def match_from_row(m, vacancy=None):
     """A stored match in the same shape compute_match returns.
 
@@ -417,7 +427,7 @@ def view_app(a, v, m, interviews, offer, student):
     """An application plus what the pages need: vacancy, match, tag text and colour, next interview."""
     # Scored from the profile as it is now, so a skill or CV confirmed after
     # applying shows up. The stored row only says when it was last saved.
-    match = compute_match(student, v)
+    match = cached_compute_match(student, v)
     match["computed_at"] = m["computed_at"] if m else None
     label = cls = a["status"]
     if a["status"] == "closed":
@@ -492,7 +502,7 @@ def timeline(a):
 
 
 def vacancy_row(v, applications):
-    return {"v": v, "match": compute_match(g.student, v), "fit": pref_fit(v, g.student["preference"]),
+    return {"v": v, "match": cached_compute_match(g.student, v), "fit": pref_fit(v, g.student["preference"]),
             "application": applications.get(v["vacancy_id"])}
 
 
