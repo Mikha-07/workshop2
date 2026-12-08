@@ -91,8 +91,7 @@ class MatchCachePostgresTests(unittest.TestCase):
                 "computed_at": datetime.now(timezone.utc),
             }
 
-        with patch.object(match_cache, "model_version", return_value="test-model"), \\
-             patch.object(match_cache, "formula_version", return_value="test-formula"):
+        with patch.object(match_cache, "model_version", return_value="test-model"), patch.object(match_cache, "formula_version", return_value="test-formula"):
             first = match_cache.get_many(self.student, [self.vacancy], compute)[22]
             second = match_cache.get_many(self.student, [self.vacancy], compute)[22]
             self.assertFalse(first["cache_hit"])
