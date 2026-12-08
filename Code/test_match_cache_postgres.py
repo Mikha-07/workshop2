@@ -1,37 +1,55 @@
 """PostgreSQL integration test for the persistent match cache.
 
-Uses a disposable schema and synthetic records; no student or vacancy data.
+All test tables live in a uniquely named disposable schema. The test never
+creates, drops, or modifies application tables in the database's public schema.
+Use MATCH_CACHE_TEST_DATABASE_URL to make the test database explicit.
 """
 
 import os
+import sys
+import types
 import unittest
+import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
 import psycopg2
+from psycopg2.extras import RealDictCursor
 
 import match_cache
 
 
-DSN = os.environ.get("DATABASE_URL")
+DSN = os.environ.get("MATCH_CACHE_TEST_DATABASE_URL")
 
 
-@unittest.skipUnless(DSN, "DATABASE_URL is not configured")
+@unittest.skipUnless(
+    DSN,
+    "MATCH_CACHE_TEST_DATABASE_URL is not configured; refusing to use DATABASE_URL",
+)
 class MatchCachePostgresTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.direct = psycopg2.connect(DSN)
+        cls.schema = "li_match_cache_test_" + uuid.uuid4().hex
+        cls.admin = psycopg2.connect(DSN)
+        with cls.admin:
+            with cls.admin.cursor() as cur:
+                cur.execute('CREATE SCHEMA "{}"'.format(cls.schema))
+
+        cls.connection_options = "-c search_path={},public".format(cls.schema)
+        cls.direct = psycopg2.connect(DSN, options=cls.connection_options)
         with cls.direct:
             with cls.direct.cursor() as cur:
-                cur.execute("DROP TABLE IF EXISTS match_cache, student, vacancy, skill CASCADE")
                 cur.execute("CREATE TABLE student (student_id INTEGER PRIMARY KEY)")
                 cur.execute("CREATE TABLE vacancy (vacancy_id INTEGER PRIMARY KEY)")
-                cur.execute("""CREATE TABLE skill (
-                    skill_id INTEGER PRIMARY KEY,
-                    skill_name TEXT NOT NULL,
-                    category TEXT
-                )""")
+                cur.execute(
+                    """CREATE TABLE skill (
+                        skill_id INTEGER PRIMARY KEY,
+                        skill_name TEXT NOT NULL,
+                        category TEXT
+                    )"""
+                )
                 migration = (
                     Path(__file__).parent / "migrations" /
                     "2026-12-08_match_cache.sql"
@@ -43,17 +61,44 @@ class MatchCachePostgresTests(unittest.TestCase):
                     "INSERT INTO skill VALUES (12, 'Python', 'Programming')"
                 )
 
+        # match_cache imports db lazily. Supply a test-only adapter whose
+        # connections are explicitly scoped to this disposable schema. This
+        # avoids using the application's shared connection pool or public data.
+        cls.test_db = types.ModuleType("db")
+
+        @contextmanager
+        def test_connection():
+            conn = psycopg2.connect(DSN, options=cls.connection_options)
+            try:
+                yield conn
+            finally:
+                conn.close()
+
+        def test_query(sql, params=None, one=False):
+            with test_connection() as conn:
+                with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                    cur.execute(sql, params)
+                    if one:
+                        row = cur.fetchone()
+                        return dict(row) if row is not None else None
+                    return [dict(row) for row in cur.fetchall()]
+
+        cls.test_db.connection = test_connection
+        cls.test_db.query = test_query
+
     @classmethod
     def tearDownClass(cls):
         try:
-            import db
-            db._get_read_pool().closeall()
-            db._get_pool().closeall()
-        except Exception:
-            pass
-        cls.direct.close()
+            with cls.admin:
+                with cls.admin.cursor() as cur:
+                    cur.execute('DROP SCHEMA IF EXISTS "{}" CASCADE'.format(cls.schema))
+        finally:
+            cls.direct.close()
+            cls.admin.close()
 
     def setUp(self):
+        self.db_patch = patch.dict(sys.modules, {"db": self.test_db})
+        self.db_patch.start()
         self.student = {
             "student_id": 7,
             "programme": "Artificial Intelligence",
@@ -70,6 +115,9 @@ class MatchCachePostgresTests(unittest.TestCase):
                 {"skill_id": 12, "name": "Python", "required": True, "weight": 1.0}
             ],
         }
+
+    def tearDown(self):
+        self.db_patch.stop()
 
     def test_cache_hit_profile_and_catalogue_invalidation(self):
         calls = []
@@ -91,7 +139,8 @@ class MatchCachePostgresTests(unittest.TestCase):
                 "computed_at": datetime.now(timezone.utc),
             }
 
-        with patch.object(match_cache, "model_version", return_value="test-model"), patch.object(match_cache, "formula_version", return_value="test-formula"):
+        with patch.object(match_cache, "model_version", return_value="test-model"), \
+             patch.object(match_cache, "formula_version", return_value="test-formula"):
             first = match_cache.get_many(self.student, [self.vacancy], compute)[22]
             second = match_cache.get_many(self.student, [self.vacancy], compute)[22]
             self.assertFalse(first["cache_hit"])
@@ -105,13 +154,19 @@ class MatchCachePostgresTests(unittest.TestCase):
 
             with self.direct:
                 with self.direct.cursor() as cur:
-                    cur.execute("UPDATE skill SET category='Programming and Data' WHERE skill_id=12")
+                    cur.execute(
+                        "UPDATE skill SET category='Programming and Data' "
+                        "WHERE skill_id=12"
+                    )
             fourth = match_cache.get_many(changed_student, [self.vacancy], compute)[22]
             self.assertFalse(fourth["cache_hit"])
             self.assertEqual(len(calls), 3)
 
         with self.direct.cursor() as cur:
-            cur.execute("SELECT count(*) FROM match_cache WHERE student_id=7 AND vacancy_id=22")
+            cur.execute(
+                "SELECT count(*) FROM match_cache "
+                "WHERE student_id=7 AND vacancy_id=22"
+            )
             self.assertEqual(cur.fetchone()[0], 1)
 
 
