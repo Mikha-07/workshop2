@@ -1,8 +1,16 @@
+import sys
 import unittest
+from pathlib import Path
 
 from train_bge_skill_transfer import (
     best_threshold, make_role_text, metrics, split_by_unordered_pair,
 )
+
+# The production wrapper is the source of truth for runtime input formatting.
+CODE_DIR = Path(__file__).resolve().parents[1] / "Code"
+if str(CODE_DIR) not in sys.path:
+    sys.path.insert(0, str(CODE_DIR))
+import skillmatch
 
 
 def annotation(a, b, label):
@@ -41,6 +49,21 @@ class BgeSkillTransferTrainingTests(unittest.TestCase):
         left, right = make_role_text(annotation(1, 2, 1))
         self.assertTrue(left.startswith("Vacancy requires:"))
         self.assertTrue(right.startswith("Student has:"))
+
+    def test_training_text_matches_production_context_wrapper(self):
+        # This is the exact format emitted by training/prepare_dataset.py:
+        # catalogue name plus the maintained Code/skillmatch.py alias.
+        row = {"skill_name": "Python"}
+        aliases = skillmatch.ALIASES["Python"]
+        training_row = {
+            "sentence1": f"Python. {aliases}",
+            "sentence2": f"Python. {aliases}",
+            "skill1": "Python",
+            "skill2": "Python",
+        }
+        vacancy_text, student_text = make_role_text(training_row)
+        self.assertEqual(vacancy_text, skillmatch.context_wrapper("vacancy", row))
+        self.assertEqual(student_text, skillmatch.context_wrapper("student", row))
 
     def test_metrics(self):
         self.assertEqual(metrics([0.9, 0.1], [1, 0], 0.5)["accuracy"], 1.0)
