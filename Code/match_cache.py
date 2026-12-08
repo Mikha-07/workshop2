@@ -33,9 +33,9 @@ def model_version():
         ).hexdigest()[:16]
     except (OSError, TypeError):
         matcher_source = os.environ.get("SKILL_MATCHER_VERSION", "skillmatch-v1")
-    return "%s|model=%s|backend-config=%s|threshold-config=%s|source=%s|cache-schema=%s" % (
-        configured, configured, backend_config, threshold_config,
-        matcher_source, CACHE_SCHEMA_VERSION
+    return "model=%s|backend-config=%s|threshold-config=%s|source=%s|cache-schema=%s" % (
+        configured, backend_config, threshold_config, matcher_source,
+        CACHE_SCHEMA_VERSION
     )
 
 
