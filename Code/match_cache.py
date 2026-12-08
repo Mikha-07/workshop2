@@ -56,6 +56,7 @@ def formula_version():
         tuah.matching_score,
         input_fingerprint,
         _stable_value,
+        _ensure_catalogue_current,
         model_version,
     )
     source = "\n".join(inspect.getsource(function) for function in functions)
