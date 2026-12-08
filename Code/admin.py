@@ -1317,6 +1317,41 @@ def student_facts(student_id):
         (full_name, matric, programme, cgpa, status, committee_id, student_id),
     )
 
+    # If the administrator leaves the committee unset, use the same
+    # conservative programme mapping as registration and student profile save.
+    # An explicit committee_id above always takes precedence.
+    if committee_id is None and programme:
+        def assign_from_programme(cur):
+            cur.execute(
+                "SELECT committee_id FROM student WHERE student_id=%s FOR UPDATE",
+                (student_id,),
+            )
+            current = cur.fetchone()
+            if not current or current["committee_id"] is not None:
+                return
+            mapped_id = committee_assignment.find_committee_id(cur, programme)
+            if mapped_id is None:
+                return
+            cur.execute(
+                """
+                UPDATE student SET committee_id=%s
+                WHERE student_id=%s AND committee_id IS NULL
+                RETURNING user_id
+                """,
+                (mapped_id, student_id),
+            )
+            assigned = cur.fetchone()
+            if assigned:
+                cur.execute(
+                    """
+                    INSERT INTO notification (user_id, application_id, message)
+                    VALUES (%s, NULL, %s)
+                    """,
+                    (assigned["user_id"],
+                     "You were automatically assigned to your programme's committee group."),
+                )
+        transaction(assign_from_programme)
+
     # The profile cache in profiles.py may still hold the old name for a few seconds.
     try:
         import profiles
