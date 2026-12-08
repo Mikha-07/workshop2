@@ -1,6 +1,6 @@
 -- Store the TUAH Index score reported by the student.
 -- LI-Match does not calculate or verify the Index; NULL means not supplied.
--- The original value is retained. Matching normalises min(score, 400) to 0-100.
+-- The original value is retained. Matching maps the official star band to 0, 20, 40, 60, 80, or 100 points.
 BEGIN;
 ALTER TABLE student
     ADD COLUMN IF NOT EXISTS tuah_score NUMERIC(10,2);
