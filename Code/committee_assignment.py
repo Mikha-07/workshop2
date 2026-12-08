@@ -114,3 +114,20 @@ def resolve_admin_assignment(cursor, programme, selected_committee_id):
         return selected_committee_id, "manual"
     mapped_id = find_committee_id(cursor, programme)
     return mapped_id, "automatic" if mapped_id is not None else None
+
+
+
+def sync_student_placements(cursor, student_id, committee_id):
+    """Keep existing placement supervision aligned with a changed student assignment."""
+    cursor.execute(
+        """
+        UPDATE placement AS p
+        SET committee_id=%s
+        FROM offer AS o
+        JOIN application AS a ON a.application_id=o.application_id
+        WHERE p.offer_id=o.offer_id
+          AND a.student_id=%s
+          AND p.committee_id IS DISTINCT FROM %s
+        """,
+        (committee_id, student_id, committee_id),
+    )
