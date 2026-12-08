@@ -17,7 +17,12 @@ class BgePairAnnotationTests(unittest.TestCase):
             ]
             source.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
             tasks = load_tasks(source)
-            self.assertEqual(tasks[0]["task_id"], "1:2")
+            self.assertEqual([task["task_id"] for task in tasks], ["1:2", "2:1"])
+            self.assertEqual(tasks[1]["skill1"], "PostgreSQL")
+            self.assertEqual(tasks[1]["skill2"], "SQL")
+            self.assertEqual(tasks[1]["sentence1"], "PostgreSQL")
+            self.assertEqual(tasks[1]["sentence2"], "SQL")
+            self.assertTrue(tasks[1]["generated_reverse_direction"])
 
     def test_rejects_prelabelled_and_duplicate_pairs(self):
         with tempfile.TemporaryDirectory() as directory:
