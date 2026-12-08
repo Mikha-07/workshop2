@@ -1320,18 +1320,11 @@ def student_facts(student_id):
         if not current:
             raise LookupError
 
-        if committee_id is not None:
-            # An explicit committee selection in the admin form is a manual
-            # decision and must never be silently replaced by programme rules.
-            final_committee_id = committee_id
-            assignment_source = "manual"
-        else:
-            # A blank selection means use the conservative programme mapping.
-            # This also refreshes old automatic assignments when the programme
-            # changes, and clears stale automatic assignments for unmapped
-            # programmes or ambiguous/missing committee accounts.
-            final_committee_id = committee_assignment.find_committee_id(cur, programme)
-            assignment_source = "automatic" if final_committee_id is not None else None
+        # Explicit choices are manual; a blank choice refreshes the
+        # programme mapping and clears stale/unresolvable automatic assignments.
+        final_committee_id, assignment_source = (
+            committee_assignment.resolve_admin_assignment(cur, programme, committee_id)
+        )
 
         cur.execute(
             """
