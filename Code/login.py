@@ -94,28 +94,35 @@ def assign_committee_on_first_login(user_id):
         committee_id = committee_assignment.find_committee_id(
             cur, student["programme"]
         )
-        if committee_id is None:
+        if committee_id == student["committee_id"]:
             return False
 
         cur.execute(
             """
             UPDATE student
-            SET committee_id=%s, committee_assignment_source='automatic'
-            WHERE student_id=%s AND (committee_id IS NULL OR committee_assignment_source='automatic')
+            SET committee_id=%s,
+                committee_assignment_source=%s
+            WHERE student_id=%s
+              AND (committee_id IS NULL OR committee_assignment_source='automatic')
             RETURNING student_id
             """,
-            (committee_id, student["student_id"]),
+            (committee_id, "automatic" if committee_id is not None else None,
+             student["student_id"]),
         )
         if not cur.fetchone():
             return False
 
+        message = (
+            "You were automatically assigned to your programme's committee group."
+            if committee_id is not None else
+            "Your previous automatic committee assignment was cleared because your programme has no unique mapped committee account."
+        )
         cur.execute(
             """
             INSERT INTO notification (user_id, application_id, message)
             VALUES (%s, NULL, %s)
             """,
-            (user_id,
-             "You were automatically assigned to your programme's committee group."),
+            (user_id, message),
         )
         return True
 
