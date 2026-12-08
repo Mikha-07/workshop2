@@ -1,0 +1,26 @@
+name: BGE training data tests
+
+on:
+  push:
+    branches:
+      - feature/bge-colab-restart
+  pull_request:
+    paths:
+      - "training/**"
+      - ".github/workflows/bge-training-tests.yml"
+
+jobs:
+  bge-data-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run BGE dataset preparation tests
+        working-directory: training
+        run: |
+          python -m unittest -v \
+            test_prepare_bge_colab_dataset \
+            test_select_bge_review_pairs \
+            test_prepare_bge_reviewed_dataset
