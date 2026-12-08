@@ -58,6 +58,7 @@ def formula_version():
         _stable_value,
         _ensure_matcher_cache_current,
         model_version,
+        get_pairs,
     )
     source = "\n".join(inspect.getsource(function) for function in functions)
     source += "|cache-schema=%s" % CACHE_SCHEMA_VERSION
