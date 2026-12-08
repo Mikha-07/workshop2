@@ -179,6 +179,22 @@ def load_annotations(path: Path, task_ids: set[str]) -> dict[str, dict]:
     return result
 
 
+def annotation_for_task(task: dict, label: int, note: str, reviewed_at_utc: str) -> dict:
+    """Persist the exact catalogue text shown to the reviewer for fine-tuning."""
+    return {
+        "task_id": task["task_id"],
+        "skill1_id": task["skill1_id"],
+        "skill2_id": task["skill2_id"],
+        "skill1": task["skill1"],
+        "skill2": task["skill2"],
+        "sentence1": task.get("sentence1") or task["skill1"],
+        "sentence2": task.get("sentence2") or task["skill2"],
+        "label": label,
+        "note": note,
+        "reviewed_at_utc": reviewed_at_utc,
+    }
+
+
 def save_annotations(path: Path, annotations: dict[str, dict]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(path.suffix + ".tmp")
@@ -246,16 +262,9 @@ def make_handler(tasks: list[dict], output: Path):
                         self._json(200, {"cleared": True})
                         return
                     task = task_by_id[task_id]
-                    annotation = {
-                        "task_id": task_id,
-                        "skill1_id": task["skill1_id"],
-                        "skill2_id": task["skill2_id"],
-                        "skill1": task["skill1"],
-                        "skill2": task["skill2"],
-                        "label": label,
-                        "note": note,
-                        "reviewed_at_utc": datetime.now(timezone.utc).isoformat(),
-                    }
+                    annotation = annotation_for_task(
+                        task, label, note, datetime.now(timezone.utc).isoformat()
+                    )
                     annotations[task_id] = annotation
                     save_annotations(output, annotations)
                 self._json(200, {"annotation": annotation})
