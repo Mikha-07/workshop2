@@ -214,7 +214,19 @@ SentenceTransformer just to discover whether a saved result can be reused; a
 cache hit can therefore avoid a cold BGE model load as well as the similarity
 calculation. If model availability or weights change while the configured
 backend remains `auto`, set `BGE_MODEL_VERSION` to a new identifier so old
-results are invalidated. The additive migration has not been applied to any
+results are invalidated. After applying the migration in a test/staging database, compare one
+uncached score with repeated cache hits (the script prints IDs, scores and
+timings only; it does not print profile or CV contents):
+
+```powershell
+py benchmark_match_cache.py --student-id 123 --vacancy-id 456 --repeat 5
+```
+
+Replace the IDs with existing test records. The first cached call reports
+whether it was a hit or miss; repeated calls should be hits. This measures
+matching/cache work only, not complete page-render latency.
+
+The additive migration has not been applied to any
 live database as part of this change.
 
 ## Automatic committee assignment
