@@ -1,9 +1,16 @@
 import unittest
+from unittest.mock import Mock, call, patch
 
 import skillmatch
 
 
 class SkillMatchContextWrapperTests(unittest.TestCase):
+    def setUp(self):
+        skillmatch._encoded_context.cache_clear()
+
+    def tearDown(self):
+        skillmatch._encoded_context.cache_clear()
+
     def test_vacancy_wrapper_uses_directional_prefix_and_catalogue_text(self):
         row = {"skill_name": "Python", "category": "Programming"}
         text = skillmatch.context_wrapper("vacancy", row)
@@ -24,6 +31,29 @@ class SkillMatchContextWrapperTests(unittest.TestCase):
         self.assertNotIn("Intermediate", text)
         self.assertNotIn("project", text.lower())
         self.assertNotIn("experience", text.lower())
+
+    def test_contextual_similarity_encodes_both_directions_and_returns_cosine(self):
+        encoder = Mock()
+        encoder.encode.side_effect = [
+            [[1.0, 0.0]],
+            [[0.6, 0.8]],
+        ]
+        with patch.object(skillmatch, "model", return_value=encoder):
+            score = skillmatch.contextual_similarity(
+                {"skill_name": "Python"},
+                {"skill_name": "Java"},
+            )
+
+        self.assertAlmostEqual(score, 0.6)
+        self.assertEqual(
+            encoder.encode.call_args_list,
+            [
+                call(["Vacancy requires: Python. py python3 pandas numpy scripting"],
+                     normalize_embeddings=True, show_progress_bar=False),
+                call(["Student has: Java. jvm javac java8"],
+                     normalize_embeddings=True, show_progress_bar=False),
+            ],
+        )
 
 
 if __name__ == "__main__":
