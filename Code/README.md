@@ -168,7 +168,7 @@ Apply the additive database migration before running the updated application:
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/2026-12-08_tuah_score.sql
 ```
 
-The reported score is retained unchanged. For matching only, LI-Match converts it to a 0–100 contribution using `min(reported_score, 400) / 400 * 100`. A missing score is unavailable and its factor weight is redistributed by the existing weighted-average logic. The 400-point saturation threshold is the upper edge of the bounded four-star band; scores above 400 enter the open-ended five-star band. They remain visible in the profile but do not add more matching points.
+The reported score is retained unchanged. For matching only, LI-Match maps the official TUAH star band to a discrete 0–100 contribution: below 81 points = 0; 81–100 = 20; 101–200 = 40; 201–300 = 60; 301–400 = 80; above 400 = 100. For example, the supplied TUAH screenshot shows 185 total points and two stars, so it contributes 40 matching points. A missing score is unavailable and its factor weight is redistributed by the existing weighted-average logic. LI-Match does not calculate the Index or independently verify the reported score.
 
 The fourth matching weight continues to use the legacy database column name `match_config.experience_weight` so existing installations and stored vacancy configurations remain compatible. In the application UI and matching explanations, that factor is labelled **TUAH Index**; work-experience records remain in the student's profile but no longer contribute to the match score.
 
