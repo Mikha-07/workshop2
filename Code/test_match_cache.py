@@ -1,4 +1,9 @@
 import unittest
+import sys
+import types
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from unittest.mock import Mock, patch
 
 import match_cache
 
@@ -79,6 +84,130 @@ class MatchCacheFingerprintTests(unittest.TestCase):
         changed_vacancy["title"] = "Different display title"
         self.assertEqual(original, match_cache.input_fingerprint(
             changed, changed_vacancy, model="test-model", formula="v1"))
+
+    def _fake_database(self, cached_rows):
+        fake_db = types.ModuleType("db")
+        fake_db.query = Mock(return_value={
+            "catalogue_version": "catalogue-v1",
+            "cached_rows": cached_rows,
+        })
+
+        class Cursor:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        class Connection:
+            def cursor(self):
+                return Cursor()
+
+        @contextmanager
+        def connection():
+            yield Connection()
+
+        fake_db.connection = connection
+        fake_psycopg2 = types.ModuleType("psycopg2")
+        fake_extras = types.ModuleType("psycopg2.extras")
+        fake_extras.Json = lambda value: value
+        fake_extras.execute_values = Mock()
+        fake_psycopg2.extras = fake_extras
+        modules = {
+            "db": fake_db,
+            "psycopg2": fake_psycopg2,
+            "psycopg2.extras": fake_extras,
+        }
+        return modules, fake_db, fake_extras
+
+    def _computed_match(self, student, vacancy):
+        return {
+            "total_score": 75.0,
+            "skill_score": 80.0,
+            "cgpa_score": 70.0,
+            "programme_score": 100.0,
+            "tuah_score": 40.0,
+            "experience_score": 40.0,
+            "matched_skills": ["Python"],
+            "similar_skills": [],
+            "missing_skills": [],
+            "missing_required": [],
+            "weights_used": {"skills": 0.4},
+            "computed_at": datetime(2026, 12, 8, tzinfo=timezone.utc),
+        }
+
+    def test_cache_hit_skips_compute_and_write(self):
+        version = "model-v1|catalogue=catalogue-v1"
+        formula = "formula-v1"
+        fingerprint = match_cache.input_fingerprint(
+            self.student, self.vacancy, model=version, formula=formula
+        )
+        cached = {
+            "vacancy_id": 22,
+            "input_hash": fingerprint,
+            "model_version": version,
+            "formula_version": formula,
+            "payload": {"total_score": 91.0, "matched_skills": ["Python"]},
+            "computed_at": datetime(2026, 12, 8, tzinfo=timezone.utc),
+        }
+        modules, fake_db, extras = self._fake_database([cached])
+        compute = Mock()
+        with patch.dict(sys.modules, modules), \
+             patch.object(match_cache, "model_version", return_value="model-v1"), \
+             patch.object(match_cache, "formula_version", return_value=formula):
+            results = match_cache.get_many(self.student, [self.vacancy], compute)
+
+        self.assertEqual(fake_db.query.call_count, 1)
+        self.assertTrue(fake_db.query.call_args.kwargs["one"])
+        compute.assert_not_called()
+        extras.execute_values.assert_not_called()
+        self.assertTrue(results[22]["cache_hit"])
+        self.assertEqual(results[22]["total_score"], 91.0)
+
+    def test_cache_miss_computes_and_batch_saves(self):
+        modules, fake_db, extras = self._fake_database([])
+        compute = Mock(side_effect=self._computed_match)
+        with patch.dict(sys.modules, modules), \
+             patch.object(match_cache, "model_version", return_value="model-v1"), \
+             patch.object(match_cache, "formula_version", return_value="formula-v1"):
+            results = match_cache.get_many(
+                self.student,
+                [self.vacancy, {**self.vacancy, "vacancy_id": 23}],
+                compute,
+            )
+
+        self.assertEqual(fake_db.query.call_count, 1)
+        self.assertEqual(compute.call_count, 2)
+        extras.execute_values.assert_called_once()
+        self.assertEqual(len(extras.execute_values.call_args.args[2]), 2)
+        self.assertFalse(results[22]["cache_hit"])
+        self.assertFalse(results[23]["cache_hit"])
+
+    def test_stale_fingerprint_recomputes(self):
+        modules, fake_db, extras = self._fake_database([{
+            "vacancy_id": 22,
+            "input_hash": "old-hash",
+            "model_version": "model-v1|catalogue=catalogue-v1",
+            "formula_version": "formula-v1",
+            "payload": {"total_score": 91.0},
+            "computed_at": datetime(2026, 12, 7, tzinfo=timezone.utc),
+        }])
+        compute = Mock(side_effect=self._computed_match)
+        with patch.dict(sys.modules, modules), \
+             patch.object(match_cache, "model_version", return_value="model-v1"), \
+             patch.object(match_cache, "formula_version", return_value="formula-v1"):
+            result = match_cache.get_many(self.student, [self.vacancy], compute)[22]
+
+        compute.assert_called_once()
+        extras.execute_values.assert_called_once()
+        self.assertFalse(result["cache_hit"])
+        self.assertEqual(result["total_score"], 75.0)
+
+    def test_empty_batch_does_not_touch_database(self):
+        modules, fake_db, extras = self._fake_database([])
+        with patch.dict(sys.modules, modules):
+            self.assertEqual(match_cache.get_many(self.student, [], Mock()), {})
+        fake_db.query.assert_not_called()
 
 
 if __name__ == "__main__":
