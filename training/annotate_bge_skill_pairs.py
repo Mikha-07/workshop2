@@ -195,6 +195,22 @@ def annotation_for_task(task: dict, label: int, note: str, reviewed_at_utc: str)
     }
 
 
+def enrich_existing_annotations(annotations: dict[str, dict], tasks: list[dict]) -> bool:
+    """Backfill exact sentence text into annotations created by older UI versions."""
+    changed = False
+    task_by_id = {task["task_id"]: task for task in tasks}
+    for task_id, annotation in annotations.items():
+        task = task_by_id[task_id]
+        for field, fallback in (
+            ("sentence1", task.get("sentence1") or task["skill1"]),
+            ("sentence2", task.get("sentence2") or task["skill2"]),
+        ):
+            if not annotation.get(field):
+                annotation[field] = fallback
+                changed = True
+    return changed
+
+
 def save_annotations(path: Path, annotations: dict[str, dict]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(path.suffix + ".tmp")
@@ -209,6 +225,9 @@ def save_annotations(path: Path, annotations: dict[str, dict]) -> None:
 def make_handler(tasks: list[dict], output: Path):
     task_by_id = {row["task_id"]: row for row in tasks}
     annotations = load_annotations(output, set(task_by_id))
+    if enrich_existing_annotations(annotations, tasks):
+        # Preserve existing human labels while upgrading their training text.
+        save_annotations(output, annotations)
     lock = threading.Lock()
 
     class Handler(BaseHTTPRequestHandler):
