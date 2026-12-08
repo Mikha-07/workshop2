@@ -33,6 +33,14 @@ class SelectBgeReviewPairsTests(unittest.TestCase):
         )
         self.assertEqual([row["pair_group_id"] for row in pairs], ["2:3"])
 
+    def test_excludes_legacy_seed_pairs_that_only_have_names(self):
+        pairs = candidate_pairs(
+            self.catalogue,
+            [{"skill1": "Java", "skill2": "Python", "label": 0}],
+            [],
+        )
+        self.assertEqual([row["pair_group_id"] for row in pairs], ["1:3", "2:3"])
+
     def test_canonical_order_preserves_matching_names_and_alias_sentences(self):
         pairs = candidate_pairs(self.catalogue, [], [])
         row = next(item for item in pairs if item["pair_group_id"] == "1:2")
