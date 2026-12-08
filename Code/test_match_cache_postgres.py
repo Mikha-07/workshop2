@@ -70,7 +70,10 @@ class MatchCachePostgresTests(unittest.TestCase):
         def test_connection():
             conn = psycopg2.connect(DSN, options=cls.connection_options)
             try:
-                yield conn
+                # Match the application's connection() transaction semantics:
+                # commit successful writes and roll back exceptions.
+                with conn:
+                    yield conn
             finally:
                 conn.close()
 
