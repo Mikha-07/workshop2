@@ -11,6 +11,7 @@ import os
 
 FORMULA_VERSION = os.environ.get("MATCH_FORMULA_VERSION", "tuah-starband-v1")
 CACHE_SCHEMA_VERSION = 1
+_CATALOGUE_VERSION = None
 
 
 def model_version():
@@ -80,6 +81,16 @@ def _stable_value(value):
     if value is None or isinstance(value, (str, int, bool)):
         return value
     return str(value)
+
+
+def _ensure_catalogue_current(version):
+    """Clear skillmatch's process-local vectors when the DB taxonomy changes."""
+    global _CATALOGUE_VERSION
+    if _CATALOGUE_VERSION != version:
+        import skillmatch
+
+        skillmatch.clear_cache()
+        _CATALOGUE_VERSION = version
 
 
 def input_fingerprint(student, vacancy, model=None, formula=None):
@@ -189,6 +200,7 @@ def get_pairs(pairs, compute_fn):
         one=True,
     )
     version = "%s|catalogue=%s" % (version, cache_state["catalogue_version"])
+    _ensure_catalogue_current(cache_state["catalogue_version"])
     fingerprints = {
         key: input_fingerprint(student, vacancy, model=version, formula=active_formula)
         for key, (student, vacancy) in unique_pairs.items()
