@@ -3,7 +3,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from annotate_bge_skill_pairs import (\n    annotation_for_task, enrich_existing_annotations, load_annotations, load_tasks, save_annotations,\n)
+from annotate_bge_skill_pairs import (
+    annotation_for_task, enrich_existing_annotations, load_annotations, load_tasks, save_annotations,
+)
 
 
 class BgePairAnnotationTests(unittest.TestCase):
