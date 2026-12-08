@@ -162,11 +162,13 @@ def get_pairs(pairs, compute_fn):
 
     cache_state = query(
         """WITH catalogue AS (
-               SELECT md5(COALESCE(string_agg(
-                          skill_id::text || ':' || COALESCE(skill_name, '') || ':' ||
-                          COALESCE(category, ''),
-                          E'\\n' ORDER BY skill_id
-                      ), '')) AS catalogue_version
+               SELECT md5(COALESCE(
+                          jsonb_agg(
+                              jsonb_build_array(skill_id, skill_name, category)
+                              ORDER BY skill_id
+                          )::text,
+                          '[]'
+                      )) AS catalogue_version
                  FROM skill
            ), wanted AS (
                SELECT * FROM unnest(%s::integer[], %s::integer[])
