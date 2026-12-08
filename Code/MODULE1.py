@@ -853,6 +853,9 @@ def profile(student):
                             )
                             assigned = cur.fetchone()
                             if assigned:
+                                committee_assignment.sync_student_placements(
+                                    cur, row["student_id"], committee_id
+                                )
                                 message = (
                                     "You were automatically assigned to your programme's committee group."
                                     if committee_id is not None else
@@ -1697,6 +1700,9 @@ def save_review(student, cv, data, cgpa, sections=None):
                     )
                     assigned = cur.fetchone()
                     if assigned:
+                        committee_assignment.sync_student_placements(
+                            cur, student_id, committee_id
+                        )
                         message = (
                             "You were automatically assigned to your programme's committee group."
                             if committee_id is not None else
