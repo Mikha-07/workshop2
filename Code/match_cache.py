@@ -19,18 +19,23 @@ def model_version():
     import skillmatch
 
     configured = (os.environ.get("BGE_MODEL_VERSION")
-                  or os.environ.get("BGE_MODEL_NAME")
                   or getattr(skillmatch, "MODEL_NAME", "unknown"))
-    backend = skillmatch.backend()
-    threshold = skillmatch.min_similarity()
+    # Do not call skillmatch.backend() or min_similarity() here: both can
+    # instantiate SentenceTransformer on a cold process. A valid persistent
+    # cache hit must not load BGE merely to decide whether BGE can be skipped.
+    backend_config = (os.environ.get(skillmatch.BACKEND_ENV) or "auto").strip().lower()
+    threshold_config = os.environ.get(skillmatch.MIN_ENV) or json.dumps(
+        skillmatch.MIN_SIMILARITY, sort_keys=True
+    )
     try:
         matcher_source = hashlib.sha256(
             inspect.getsource(skillmatch).encode("utf-8")
         ).hexdigest()[:16]
     except (OSError, TypeError):
         matcher_source = os.environ.get("SKILL_MATCHER_VERSION", "skillmatch-v1")
-    return "%s|%s|threshold=%s|source=%s|cache-schema=%s" % (
-        backend, configured, threshold, matcher_source, CACHE_SCHEMA_VERSION
+    return "%s|model=%s|backend-config=%s|threshold-config=%s|source=%s|cache-schema=%s" % (
+        configured, configured, backend_config, threshold_config,
+        matcher_source, CACHE_SCHEMA_VERSION
     )
 
 
