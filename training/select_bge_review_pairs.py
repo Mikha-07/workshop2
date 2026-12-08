@@ -43,10 +43,15 @@ def unordered_key(a: Any, b: Any) -> tuple[int, int]:
     return tuple(sorted((a, b)))
 
 
-def reviewed_pair_keys(rows: list[dict[str, Any]]) -> set[tuple[int, int]]:
+def reviewed_pair_keys(rows: list[dict[str, Any]],
+                       name_to_id: dict[str, int]) -> set[tuple[int, int]]:
     keys = set()
     for row in rows:
         a, b = row.get("skill1_id"), row.get("skill2_id")
+        if type(a) is not int:
+            a = name_to_id.get(str(row.get("skill1") or "").strip().casefold())
+        if type(b) is not int:
+            b = name_to_id.get(str(row.get("skill2") or "").strip().casefold())
         if type(a) is int and type(b) is int and a != b:
             keys.add(unordered_key(a, b))
     return keys
@@ -57,7 +62,17 @@ def candidate_pairs(
     seed: list[dict[str, Any]],
     reviewed: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    excluded = reviewed_pair_keys(seed) | reviewed_pair_keys(reviewed)
+    name_to_id: dict[str, int] = {}
+    for row in catalogue:
+        for side in (1, 2):
+            name = str(row.get(f"skill{side}") or "").strip().casefold()
+            sid = row.get(f"skill{side}_id")
+            if name and type(sid) is int:
+                previous = name_to_id.setdefault(name, sid)
+                if previous != sid:
+                    raise ValueError(f"Conflicting catalogue IDs for skill {name!r}")
+    excluded = (reviewed_pair_keys(seed, name_to_id)
+                | reviewed_pair_keys(reviewed, name_to_id))
     unique: dict[tuple[int, int], dict[str, Any]] = {}
     for line_no, row in enumerate(catalogue, 1):
         a, b = row.get("skill1_id"), row.get("skill2_id")
