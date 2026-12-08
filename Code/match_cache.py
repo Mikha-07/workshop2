@@ -45,10 +45,15 @@ def formula_version():
         MODULE3.combine,
         MODULE3.cgpa_score,
         MODULE3.programme_score,
+        MODULE3.programme_key,
+        MODULE3.num,
         tuah.matching_score,
     )
     source = "\\n".join(inspect.getsource(function) for function in functions)
-    source += json.dumps(_stable_value(MODULE3.PROF_CREDIT), sort_keys=True)
+    source += json.dumps(_stable_value({
+        "proficiency_credit": MODULE3.PROF_CREDIT,
+        "related_programmes": MODULE3.RELATED_KEYS,
+    }), sort_keys=True)
     digest = hashlib.sha256(source.encode("utf-8")).hexdigest()[:16]
     return "%s|%s" % (FORMULA_VERSION, digest)
 
