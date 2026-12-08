@@ -9,7 +9,7 @@ exactly one implementation of the formula:
                 student is at it (basic 0.60, intermediate 0.85, advanced 1.00)
     CGPA        70-100 when it meets the vacancy minimum, below 50 when it does
                 not
-    programme   same programme 100, related programme 50, other 0
+    programme   same recognised programme family 100, reviewed related family 50, other 0
     TUAH        student-reported total mapped to official star band (0-100 in 20-point steps)
 
 Those four 0-100 parts are combined with the weights the employer saved for
@@ -133,6 +133,13 @@ EXPERIENCE_SQL = """
     ORDER BY start_date DESC NULLS LAST
 """
 
+EDUCATION_SQL = """
+    SELECT student_id, qualification, field_of_study, description
+    FROM student_education
+    WHERE student_id = ANY(%s)
+    ORDER BY (start_date IS NULL), start_date DESC NULLS LAST
+"""
+
 PREFERENCE_SQL = """
     SELECT student_id, pref_location, pref_industry, pref_duration_months, min_allowance
     FROM li_preference
@@ -141,7 +148,7 @@ PREFERENCE_SQL = """
 
 
 def load_students(student_ids=None):
-    """Every student with the parts the calculation needs, in four queries.
+    """Every student with the parts the calculation needs, including education curriculum evidence.
 
     The same shape MODULE3.load_student builds for one person, so the engine
     can score a whole cohort without a query per student.
@@ -169,6 +176,10 @@ def load_students(student_ids=None):
     for r in query(EXPERIENCE_SQL, (ids,)):
         experience[r["student_id"]].append(r)
 
+    education = defaultdict(list)
+    for r in query(EDUCATION_SQL, (ids,)):
+        education[r["student_id"]].append(r)
+
     preferences = {
         r["student_id"]: {
             "pref_location": r["pref_location"],
@@ -191,6 +202,7 @@ def load_students(student_ids=None):
         "committee_id": r["committee_id"],
         "skills": skills[r["student_id"]],
         "experience": experience[r["student_id"]],
+        "education": education[r["student_id"]],
         "preference": preferences.get(r["student_id"]),
         "cvs": [],
     } for r in rows]
@@ -279,6 +291,21 @@ def breakdown(student, vacancy, stored=None):
             weight = None
 
         note = PART_NOTES[key]
+
+        if match and key == "programme_score":
+            analysis = match.get("programme_analysis") or {}
+            suggestions = analysis.get("suggestions") or []
+            if suggestions:
+                top = suggestions[0]
+                engine = (analysis.get("engine") or "unknown").upper()
+                note += (" · curriculum analysis (%s, diagnostic only; not included "
+                         "in score) suggests %s (%.3f). Review the programme "
+                         "curriculum before treating this as a classification."
+                         % (engine, top["family"], top["similarity"]))
+            elif analysis.get("status") == "insufficient_curriculum":
+                note += (" · no curriculum description is available yet; add "
+                         "course/module details to the student's Education description "
+                         "to receive an AI suggestion.")
 
         # Say which skills were credited only because they are close to one the
         # vacancy asks for, so the score can still be defended line by line.
@@ -474,11 +501,20 @@ def explain(parts, total, match, vacancy, student):
         lines.append("Programme: this vacancy names no preferred programme, so this "
                      "part is left out.")
     else:
-        fit = {100.0: "the same programme, which is full marks",
-               50.0: "a related programme, which counts half",
-               0.0: "not the programme asked for"}.get(prog_part["score"], "partly matching")
-        lines.append("Programme: the vacancy prefers %s and the student is on %s - %s, "
-                     "so %.1f of 100 and %.1f points."
+        programme_fit = MODULE3.programmematch.compare(
+            student.get("programme"), programme
+        )
+        if programme_fit["status"] == "unclassified":
+            fit = ("the programme title could not be mapped confidently to the "
+                   "recognised taxonomy; it receives no programme-fit points")
+        elif prog_part["score"] == 100:
+            fit = "the same recognised programme family, which earns full marks"
+        elif prog_part["score"] == 50:
+            fit = "a reviewed related programme family, which earns half marks"
+        else:
+            fit = "not recognised as the same or a reviewed related programme family"
+        lines.append("Programme: the vacancy prefers %s and the student is on %s - %s. "
+                     "This part scores %.1f of 100 and adds %.1f points."
                      % (programme or "any programme", student.get("programme") or "none",
                         fit, prog_part["score"], prog_part["points"] or 0))
 

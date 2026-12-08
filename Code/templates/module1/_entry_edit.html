@@ -12,7 +12,7 @@
     ('field_of_study', 'Field of study', 'text'),
     ('start_date', 'Start year', 'year'),
     ('end_date', 'End year', 'year'),
-    ('description', 'Notes', 'textarea')
+    ('description', 'Curriculum / course details', 'textarea')
   ],
   'experience': [
     ('title', 'Job title', 'text'),
@@ -62,7 +62,10 @@
         {% elif field_type == 'url' %}
         <input type="url" name="{{ name }}" maxlength="200" value="{{ item[name] or '' }}">
         {% elif field_type == 'textarea' %}
-        <textarea name="{{ name }}" rows="2">{{ item[name] or '' }}</textarea>
+        <textarea name="{{ name }}" rows="3" maxlength="200">{{ item[name] or '' }}</textarea>
+        {% if kind == 'education' and name == 'description' %}
+        <span class="hint">Add actual modules/topics from your course. LI-Match AI uses these details to suggest a programme family; the suggestion does not change your score.</span>
+        {% endif %}
         {% else %}
         <input type="text" name="{{ name }}" maxlength="200" value="{{ item[name] or '' }}">
         {% endif %}

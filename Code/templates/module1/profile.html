@@ -292,8 +292,10 @@
         <label>End year
           <input type="number" name="end_date" min="1950" max="2100" placeholder="e.g. 2024" inputmode="numeric">
         </label>
-        <label class="full">Notes
-          <textarea name="description" rows="2"></textarea>
+        <label class="full">Curriculum / course details
+          <textarea name="description" rows="3" maxlength="200"
+                    placeholder="List modules/topics, e.g. algorithms, software testing, databases, networking, machine learning."></textarea>
+          <span class="hint">These details help LI-Match AI suggest an academic programme family. Add actual modules/topics from your course; suggestions are advisory and do not change your match score.</span>
         </label>
       </div>
       <button class="btn small" type="submit">Add education</button>

@@ -11,6 +11,8 @@ from psycopg2.extras import Json
 
 import options
 import qualification
+import programmematch
+import programme_intelligence
 import skillmatch
 import tuah
 import cvtext
@@ -54,14 +56,6 @@ bp = Blueprint("module3", __name__, url_prefix="/module3")
 
 PROF_CREDIT = {"basic": 0.60, "inter": 0.85, "adv": 1.00}      # how much a skill counts
 PROF_LABEL = {"basic": "Basic", "inter": "Intermediate", "adv": "Advanced"}
-
-# programmes that count as "related" (half marks) for the programme score
-RELATED_GROUPS = [
-    {"Software Engineering", "Computer Science", "Information Systems", "Database Management"},
-    {"Artificial Intelligence", "Data Science", "Computer Science"},
-    {"Computer Networking", "Cyber Security", "Computer Science"},
-    {"Multimedia / Interactive Media", "Software Engineering"},
-]
 
 EVENT_TITLE = {"applied": "Application submitted", "shortlisted": "Shortlisted by the employer",
                "interview": "Moved to the interview stage", "offered": "Offer issued",
@@ -129,6 +123,9 @@ def load_student(user_id):
     skills = query("SELECT skill_id, proficiency FROM student_skill WHERE student_id=%s AND is_confirmed", (sid,))
     experience = query("""SELECT title, organisation, start_date, end_date, description FROM student_experience
                           WHERE student_id=%s AND is_confirmed ORDER BY start_date DESC NULLS LAST""", (sid,))
+    education = query("""SELECT qualification, field_of_study, description
+                          FROM student_education WHERE student_id=%s
+                          ORDER BY (start_date IS NULL), start_date DESC NULLS LAST""", (sid,))
     pref = query("SELECT * FROM li_preference WHERE student_id=%s", (sid,), one=True)
     cvs = query("""SELECT cv_id, file_path, file_type, is_active, uploaded_at FROM student_cv
                            WHERE student_id=%s ORDER BY is_active DESC, uploaded_at DESC""", (sid,))
@@ -143,6 +140,7 @@ def load_student(user_id):
         "profile_status": s.get("profile_status"),
         "skills": {r["skill_id"]: r["proficiency"] or "basic" for r in skills},
         "experience": experience,
+        "education": education,
         "preference": ({"pref_location": pref["pref_location"], "pref_industry": pref["pref_industry"],
                         "pref_duration_months": pref["pref_duration_months"],
                         "min_allowance": num(pref["min_allowance"])} if pref else None),
@@ -216,27 +214,11 @@ def load_vacancies(vacancy_ids=None, published_only=False, include_deleted=False
 # ===================================================================
 #  MATCHING ENGINE
 # ===================================================================
-def programme_key(programme):
-    """Programme names compare ignoring case and stray spaces (CSV imports)."""
-    return (programme or "").strip().casefold()
-
-
-RELATED_KEYS = [{programme_key(p) for p in group} for group in RELATED_GROUPS]
-
-
-def programme_score(student_programme, vacancy_programme):
-    """Same programme 100, related 50, other 0. None when the vacancy asks for none."""
-    wanted = programme_key(vacancy_programme)
-    if not wanted:
-        return None
-    mine = programme_key(student_programme)
-    if mine == wanted:
-        return 100.0
-    if any(mine in group and wanted in group for group in RELATED_KEYS):
-        return 50.0
-    return 0.0
-
-
+def programme_score(student_programme, vacancy_programme):
+    """Canonical programme family: same 100, reviewed related 50, other 0."""
+    return programmematch.score(student_programme, vacancy_programme)
+
+
 def cgpa_score(cgpa, minimum):
     """0-100: 70 at the vacancy minimum, rising to 100 at 4.00; below it, under 50.
 
@@ -329,7 +311,13 @@ def compute_match(student, vac):
     skill = min(100.0, got / total_w * 100) if total_w else None
 
     cgpa = cgpa_score(student["cgpa"], vac["min_cgpa"])
-    prog = programme_score(student["programme"], vac["programme"])
+    prog = programme_score(student["programme"], vac["programme"])
+    programme_analysis = (programme_intelligence.analyse(
+        student.get("programme"), student.get("education") or []
+    ) if vac.get("programme") else {
+        "status": "not_required", "engine": None, "suggestions": [],
+        "used_for_score": False,
+    })
 
     # TUAH is calculated outside LI-Match and reported by the student.
     # Convert its official star band to a discrete 0-100 matching contribution.
@@ -347,9 +335,10 @@ def compute_match(student, vac):
         "total_score": round(total, 1),
         "skill_score": round(skill, 1) if skill is not None else None,
         "cgpa_score": round(cgpa, 1),
-        "programme_score": round(prog, 1) if prog is not None else None,
+        "programme_score": round(prog, 1) if prog is not None else None,
+        "programme_analysis": programme_analysis,
         "tuah_score": round(tuah_score, 1) if tuah_score is not None else None,
-        "experience_score": round(tuah_score, 1) if tuah_score is not None else None,
+        "experience_score": round(tuah_score, 1) if tuah_score is not None else None,
         "matched_skills": matched, "similar_skills": similar,
         "missing_skills": missing, "missing_required": missing_required,
         "weights_used": used, "computed_at": datetime.now(),
