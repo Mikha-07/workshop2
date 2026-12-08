@@ -1308,50 +1308,61 @@ def student_facts(student_id):
         flash(error, "error")
         return back
 
-    query(
-        """
-        UPDATE student
-        SET full_name=%s, matric_no=%s, programme=%s, cgpa=%s,
-            profile_status=%s, committee_id=%s
-        WHERE student_id=%s
-        """,
-        (full_name, matric, programme, cgpa, status, committee_id, student_id),
-    )
+    def save_student_facts(cur):
+        # Lock the row so a concurrent login/profile save cannot race this
+        # administrator correction or overwrite assignment provenance.
+        cur.execute(
+            "SELECT committee_id, committee_assignment_source, user_id "
+            "FROM student WHERE student_id=%s FOR UPDATE",
+            (student_id,),
+        )
+        current = cur.fetchone()
+        if not current:
+            raise LookupError
 
-    # If the administrator leaves the committee unset, use the same
-    # conservative programme mapping as registration and student profile save.
-    # An explicit committee_id above always takes precedence.
-    if committee_id is None and programme:
-        def assign_from_programme(cur):
-            cur.execute(
-                "SELECT committee_id FROM student WHERE student_id=%s FOR UPDATE",
-                (student_id,),
-            )
-            current = cur.fetchone()
-            if not current or current["committee_id"] is not None:
-                return
-            mapped_id = committee_assignment.find_committee_id(cur, programme)
-            if mapped_id is None:
-                return
-            cur.execute(
-                """
-                UPDATE student SET committee_id=%s
-                WHERE student_id=%s AND committee_id IS NULL
-                RETURNING user_id
-                """,
-                (mapped_id, student_id),
-            )
-            assigned = cur.fetchone()
-            if assigned:
+        if committee_id is not None:
+            # An explicit committee selection in the admin form is a manual
+            # decision and must never be silently replaced by programme rules.
+            final_committee_id = committee_id
+            assignment_source = "manual"
+        else:
+            # A blank selection means use the conservative programme mapping.
+            # This also refreshes old automatic assignments when the programme
+            # changes, and clears stale automatic assignments for unmapped
+            # programmes or ambiguous/missing committee accounts.
+            final_committee_id = committee_assignment.find_committee_id(cur, programme)
+            assignment_source = "automatic" if final_committee_id is not None else None
+
+        cur.execute(
+            """
+            UPDATE student
+            SET full_name=%s, matric_no=%s, programme=%s, cgpa=%s,
+                profile_status=%s, committee_id=%s,
+                committee_assignment_source=%s
+            WHERE student_id=%s
+            """,
+            (full_name, matric, programme, cgpa, status,
+             final_committee_id, assignment_source, student_id),
+        )
+
+        if final_committee_id != current["committee_id"]:
+            if final_committee_id is not None and assignment_source == "automatic":
+                message = "You were automatically assigned to your programme's committee group."
+            elif final_committee_id is None and current["committee_id"] is not None:
+                message = "Your previous automatic committee assignment was cleared because your programme no longer has a unique mapped committee account."
+            else:
+                message = None
+            if message:
                 cur.execute(
-                    """
-                    INSERT INTO notification (user_id, application_id, message)
-                    VALUES (%s, NULL, %s)
-                    """,
-                    (assigned["user_id"],
-                     "You were automatically assigned to your programme's committee group."),
+                    "INSERT INTO notification (user_id, application_id, message) "
+                    "VALUES (%s, NULL, %s)",
+                    (current["user_id"], message),
                 )
-        transaction(assign_from_programme)
+
+    try:
+        transaction(save_student_facts)
+    except LookupError:
+        abort(404)
 
     # The profile cache in profiles.py may still hold the old name for a few seconds.
     try:
