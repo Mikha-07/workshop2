@@ -1,69 +1,32 @@
-"""Skill similarity for LI-Match AI: TF-IDF or sentence embeddings, compared
-with cosine similarity.
+"""Directional skill similarity for LI-Match AI.
 
-This is the AI half of Module 3. The rest of a match (CGPA, programme,
-experience, and the employer's weights) stays plain arithmetic in
-``MODULE3.compute_match``; this file only answers one question:
+This module compares a vacancy-required skill with a student-held skill.
+When BGE is available, production uses role-specific text:
 
-    how close is the skill a vacancy asks for to a skill the student has?
+    Vacancy requires: <catalogue skill name and aliases>
+    Student has: <catalogue skill name and aliases>
 
-Every skill in the ``skill`` catalogue becomes a short document made of its
-name, its category and the aliases below (e.g. React also carries "reactjs",
-"jsx", "frontend"). In the TF-IDF engine each document is turned into a weight
-vector and two skills are compared with cosine similarity, so words that are
-common across the whole catalogue (like "development") carry little weight
-while words that are rare and shared (like "frontend") carry a lot.
+The role wrappers are deliberately directional and match the text format in
+training/train_bge_skill_transfer.py. Similarity is only a measure of semantic
+relatedness; the existing threshold decides whether a related skill can earn
+partial matching credit. TF-IDF remains the lightweight fallback when the
+embedding backend is unavailable.
 
-Why the aliases: skill names are only one to three words long, so "React" and
-"Vue.js" would share no words at all and score 0 without them. The alias list
-is the small domain taxonomy the proposal calls for; the weighting itself is
-still learned from the catalogue, by TF-IDF or by the language model.
+The current embedding threshold (0.72) was calibrated on the previous,
+unwrapped representation. It is retained only as a conservative transitional
+setting; it is NOT validated for the directional context wrappers. Recalibrate
+it using the new human-reviewed validation split before production rollout.
+Do not tune against the held-out test split. No fine-tuned model is loaded by
+this module unless the model configuration is explicitly changed.
 
-Two engines can compare the skills, and both are scored in skillmatch_eval.py
-against labelled pairs so the choice is measured rather than guessed:
+Catalogue names and maintained aliases are the only text used here. The
+matcher does not invent CV evidence, proficiency, or student-held skills.
 
-  tfidf      the words of each skill, weighted by how rare they are in the
-             catalogue. Standard library only, no download, same answer every
-             run - but "Kotlin" and "Java" share no word, so it needs aliases.
-  embedding  a sentence-transformer model (BGE-small, about 130 MB) that turns
-             each skill into 384 numbers encoding what it means, so a skill can
-             be close to another one that is worded differently.
-
-Measured on the 65 labelled pairs in skillmatch_eval.py, counting a pair as
-found when it makes the bar:
-
-  engine         bar    precision  recall  F1     related pairs found
-  tfidf          0.35   1.00       0.37    0.54   13 of 35
-  bge-small      0.72   0.89       0.49    0.63   17 of 35
-
-The model finds the pairs the words-only engine cannot see at all ("Java" and
-"Kotlin" share no word, "Laravel" and "Django" only aliases), and the ones it
-still misses are the wordy ones ("Object-Oriented Programming" for "Java") that
-no short text gives away.
-
-Why 0.72 and not the 0.59 that scores best on the labelled pairs (F1 0.89): on
-text this short the model rates every pair of computer-science skills fairly
-high, so a low bar credits things no employer would accept - at 0.59 it counted
-"Data Structures & Algorithms" as close to "Operating Systems", at 0.68
-"Operating Systems" as close to "Time Management". Those pairs are not in the
-labelled set, so its precision does not catch them, but they would show on a
-real application. 0.72 is the bar where every pair the full 70-skill catalogue
-turns up is one a lecturer would sign off; run
-
-    SKILLMATCH_MIN=0.68 python skillmatch_eval.py --show
-
-to see the looser bar if recall matters more than defensibility.
-
-The embedding engine is used when sentence-transformers and PyTorch are
-installed and the model is already on this computer; otherwise the app falls
-back to TF-IDF and keeps working, so nobody else on the team has to install a
-2 GB dependency to run the project.
-
-    python skillmatch.py                     # pairs at or above the threshold
-    python skillmatch.py --min 0.5           # only the closest pairs
-    python skillmatch.py --skill React       # what counts as close to one skill
-    python skillmatch.py --backend tfidf     # force one engine
-    python skillmatch_eval.py                # accuracy of both engines
+    python skillmatch.py
+    python skillmatch.py --min 0.5
+    python skillmatch.py --skill React
+    python skillmatch.py --backend tfidf
+    python skillmatch_eval.py
 """
 
 import argparse
@@ -88,13 +51,12 @@ BACKEND_ENV = "SKILLMATCH_BACKEND"
 # skill whose similarity reaches this. Below it the skill is reported missing,
 # so a weak resemblance never turns into points nobody can defend.
 #
-# Each engine has its own bar: the embedding model scores every pair higher
-# than TF-IDF does (even unrelated skills share some meaning), so its bar sits
-# higher. Both numbers come from skillmatch_eval.py.
+# Each engine has its own bar. The embedding value is a transitional setting
+# from the old unwrapped representation, not yet calibrated for context_wrapper.
+# Recalibrate on the reviewed validation split before deploying the wrapper.
 MIN_SIMILARITY = {"tfidf": 0.35, "embedding": 0.72}
 
-# Optional per-run override, e.g. SKILLMATCH_MIN=0.59 to see the looser matches
-# skillmatch_eval.py talks about.
+# Optional per-run override. Do not use the held-out test split to tune it.
 MIN_ENV = "SKILLMATCH_MIN"
 
 # A shared category only nudges two skills together; it must not make every
