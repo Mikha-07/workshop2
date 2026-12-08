@@ -270,6 +270,24 @@ class MatchCacheFingerprintTests(unittest.TestCase):
         self.assertFalse(result["cache_hit"])
         self.assertEqual(result["total_score"], 75.0)
 
+
+    def test_cache_identity_does_not_load_the_embedding_model(self):
+        fake_skillmatch = types.ModuleType("skillmatch")
+        fake_skillmatch.MODEL_NAME = "BAAI/bge-small-en-v1.5"
+        fake_skillmatch.BACKEND_ENV = "SKILLMATCH_BACKEND"
+        fake_skillmatch.MIN_ENV = "SKILLMATCH_MIN"
+        fake_skillmatch.MIN_SIMILARITY = {"tfidf": 0.35, "embedding": 0.72}
+        fake_skillmatch.backend = Mock(side_effect=AssertionError(
+            "cache identity must not instantiate the embedding model"
+        ))
+        with patch.dict(sys.modules, {"skillmatch": fake_skillmatch}), \
+             patch.dict("os.environ", {}, clear=True):
+            identity = match_cache.model_version()
+
+        fake_skillmatch.backend.assert_not_called()
+        self.assertIn("backend-config=auto", identity)
+        self.assertIn("BAAI/bge-small-en-v1.5", identity)
+
     def test_empty_batch_does_not_touch_database(self):
         modules, fake_db, extras = self._fake_database([])
         with patch.dict(sys.modules, modules):
