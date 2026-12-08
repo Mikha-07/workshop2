@@ -6,6 +6,7 @@ from committee_assignment import (
     normalise_label,
     programme_group,
     resolve_admin_assignment,
+    sync_student_placements,
 )
 
 
@@ -98,6 +99,13 @@ class CommitteeLookupTests(unittest.TestCase):
                     resolve_admin_assignment(self.Cursor(rows), programme, None),
                     (None, None),
                 )
+
+    def test_placement_sync_updates_only_rows_that_differ(self):
+        cursor = self.Cursor([])
+        sync_student_placements(cursor, 7, 12)
+        self.assertIn("UPDATE placement AS p", cursor.sql)
+        self.assertIn("p.committee_id IS DISTINCT FROM %s", cursor.sql)
+        self.assertEqual(cursor.params, (12, 7, 12))
 
 
 if __name__ == "__main__":
