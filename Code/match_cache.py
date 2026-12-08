@@ -14,7 +14,8 @@ CACHE_SCHEMA_VERSION = 1
 
 
 def model_version():
-    """Identify the active matching backend and its relevant configuration."""
+    """Identify backend/model settings and hash matcher implementation source."""
+    import inspect
     import skillmatch
 
     configured = (os.environ.get("BGE_MODEL_VERSION")
@@ -22,11 +23,34 @@ def model_version():
                   or getattr(skillmatch, "MODEL_NAME", "unknown"))
     backend = skillmatch.backend()
     threshold = skillmatch.min_similarity()
-    matcher_version = (os.environ.get("SKILL_MATCHER_VERSION")
-                       or getattr(skillmatch, "MATCHER_VERSION", "skillmatch-v1"))
-    return "%s|%s|threshold=%s|matcher=%s|cache-schema=%s" % (
-        backend, configured, threshold, matcher_version, CACHE_SCHEMA_VERSION
+    try:
+        matcher_source = hashlib.sha256(
+            inspect.getsource(skillmatch).encode("utf-8")
+        ).hexdigest()[:16]
+    except (OSError, TypeError):
+        matcher_source = os.environ.get("SKILL_MATCHER_VERSION", "skillmatch-v1")
+    return "%s|%s|threshold=%s|source=%s|cache-schema=%s" % (
+        backend, configured, threshold, matcher_source, CACHE_SCHEMA_VERSION
     )
+
+
+def formula_version():
+    """Hash the scoring functions so code changes automatically invalidate rows."""
+    import inspect
+    import MODULE3
+    import tuah
+
+    functions = (
+        MODULE3.compute_match,
+        MODULE3.combine,
+        MODULE3.cgpa_score,
+        MODULE3.programme_score,
+        tuah.matching_score,
+    )
+    source = "\\n".join(inspect.getsource(function) for function in functions)
+    source += json.dumps(_stable_value(MODULE3.PROF_CREDIT), sort_keys=True)
+    digest = hashlib.sha256(source.encode("utf-8")).hexdigest()[:16]
+    return "%s|%s" % (FORMULA_VERSION, digest)
 
 
 def _stable_value(value):
@@ -100,10 +124,11 @@ def get_many(student, vacancies, compute_fn):
 
     sid = student["student_id"]
     version = model_version()
+    active_formula = formula_version()
     vacancy_ids = [vacancy["vacancy_id"] for vacancy in vacancies]
     by_id = {vacancy["vacancy_id"]: vacancy for vacancy in vacancies}
     fingerprints = {
-        vacancy_id: input_fingerprint(student, vacancy, model=version)
+        vacancy_id: input_fingerprint(student, vacancy, model=version, formula=active_formula)
         for vacancy_id, vacancy in by_id.items()
     }
 
@@ -123,7 +148,7 @@ def get_many(student, vacancies, compute_fn):
         row = stored.get(vacancy_id)
         if (row and row["input_hash"].strip() == fingerprints[vacancy_id]
                 and row["model_version"] == version
-                and row["formula_version"] == FORMULA_VERSION):
+                and row["formula_version"] == active_formula):
             payload = row["payload"]
             if isinstance(payload, str):
                 payload = json.loads(payload)
@@ -142,7 +167,7 @@ def get_many(student, vacancies, compute_fn):
         }
         pending.append((
             sid, vacancy_id, total, fingerprints[vacancy_id], version,
-            FORMULA_VERSION, Json(safe_payload), computed_at,
+            active_formula, Json(safe_payload), computed_at,
         ))
 
     if pending:
