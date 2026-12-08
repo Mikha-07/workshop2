@@ -71,6 +71,7 @@ import math
 import os
 import re
 from collections import Counter
+from functools import lru_cache
 
 from db import query
 
@@ -305,13 +306,48 @@ def cosine(a, b):
 
 
 def sentence(row):
-    """The text the embedding model reads for one skill.
+    """The canonical catalogue description shared by training and production.
 
-    The name plus the same aliases the TF-IDF engine uses, so both engines see
-    the same description of a skill and the comparison between them is fair.
+    It uses only the catalogue name and maintained aliases; it never invents
+    student evidence or proficiency.
     """
     alias = ALIASES.get(row["skill_name"], "")
     return (row["skill_name"] + ". " + alias).strip()
+
+
+def context_wrapper(role, row):
+    """Wrap a catalogue skill in the directional task context used for BGE.
+
+    Keep these prefixes byte-for-byte aligned with
+    training/train_bge_skill_transfer.py. The role is explicit because the
+    decision is directional: what a vacancy requires versus what a student has.
+    """
+    text = sentence(row)
+    if role == "vacancy":
+        return "Vacancy requires: " + text
+    if role == "student":
+        return "Student has: " + text
+    raise ValueError("role must be 'vacancy' or 'student'")
+
+
+@lru_cache(maxsize=8192)
+def _encoded_context(text):
+    """Cache one contextual embedding per role-wrapped text per process."""
+    mdl = model()
+    if mdl is None:
+        return None
+    vector = mdl.encode([text], normalize_embeddings=True,
+                        show_progress_bar=False)[0]
+    return tuple(float(value) for value in vector)
+
+
+def contextual_similarity(wanted, have):
+    """Cosine similarity between vacancy- and student-role context wrappers."""
+    left = _encoded_context(context_wrapper("vacancy", wanted))
+    right = _encoded_context(context_wrapper("student", have))
+    if left is None or right is None:
+        return 0.0
+    return max(0.0, sum(a * b for a, b in zip(left, right)))
 
 
 def embedded(rows):
@@ -341,11 +377,11 @@ def catalogue():
 
 
 def clear_cache():
-    """Forget the catalogue and re-choose the engine (after the skill list is
-    edited, or when the backend is switched)."""
+    """Forget catalogue and text embeddings after taxonomy/backend changes."""
     global _CATALOGUE, _BACKEND
     _CATALOGUE = None
     _BACKEND = None
+    _encoded_context.cache_clear()
 
 
 def score(a, b):
@@ -392,7 +428,10 @@ def best_match(wanted_id, have, credits=None, minimum=None):
         have_skill = cat.get(have_id)
         if not have_skill or have_id == wanted_id:
             continue
-        near = score(wanted, have_skill)
+        # Production BGE compares the same directional role wrappers used
+        # by the fine-tuning pipeline. TF-IDF remains the unchanged fallback.
+        near = (contextual_similarity(wanted, have_skill)
+                if backend() == "embedding" else score(wanted, have_skill))
         if near < minimum:
             continue
         credit = near * credits.get(level, 1.0)
