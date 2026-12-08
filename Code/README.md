@@ -57,6 +57,34 @@ TF-IDF with its own threshold instead of failing, and the pages that show the
 engine say so. The matching formula in `MODULE3.compute_match` and the weights
 in `match_config` are the same whichever engine runs.
 
+### Directional BGE context wrappers
+
+Production BGE skill-transfer comparisons use the same role prefixes as the
+fine-tuning pipeline:
+
+- Vacancy side: `Vacancy requires: <catalogue skill name and maintained aliases>`
+- Student side: `Student has: <catalogue skill name and maintained aliases>`
+
+The wrapper makes the direction of the decision explicit without changing
+student or vacancy forms, database columns, skill IDs, proficiency credits, or
+the overall match formula. The original skill text remains intact. TF-IDF
+fallback behaviour is unchanged.
+
+The current student-skill table stores skill ID, proficiency, source and
+confirmation state; it does not store a reliable per-skill evidence passage.
+Therefore the wrapper deliberately does **not** invent CV evidence or add
+unverified project descriptions. Vacancy descriptions are not appended to
+every required skill because doing so would mix unrelated job text into each
+skill vector. A future evidence-aware wrapper needs a reliable persisted
+skill-to-evidence link and matching training examples.
+
+**Threshold caution:** the existing BGE similarity threshold (0.72) was
+calibrated on the previous unwrapped catalogue representation. Directional
+wrappers change the score distribution. Treat 0.72 as a conservative
+transitional value, not a newly validated threshold; calibrate a production
+threshold on the new human-reviewed validation split before deploying a
+fine-tuned model or changing the threshold. The test split must remain untouched.
+
 ## Diploma and Degree students
 
 Both study levels use the same modules; there is no separate Diploma portal.

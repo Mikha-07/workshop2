@@ -158,13 +158,13 @@ After the exporter creates `bge_pairs_needing_review.jsonl`, start the local-onl
 py training/annotate_bge_skill_pairs.py training/exports/run-.../bge_pairs_needing_review.jsonl
 ```
 
-Open **http://127.0.0.1:8766**. Each decision is saved immediately to `bge_pair_annotations.jsonl` beside the input file. Stop with Ctrl+C; rerunning the same command resumes existing decisions. The source pair queue is never modified.
+Open **http://127.0.0.1:8766**. The UI automatically creates the reverse direction for every unordered catalogue pair, unless that direction is already present. Each direction must be labelled independently because transferability is directional. Each decision is saved immediately to `bge_pair_annotations.jsonl` beside the input file. Stop with Ctrl+C; rerunning the same command resumes existing decisions. The source pair queue is never modified.
 
 The decision is directional:
 - **1 — transferable:** the student's held skill (skill2) can practically satisfy the vacancy's wanted skill (skill1).
 - **0 — not transferable:** it cannot practically satisfy that requirement.
 
-Judge practical transfer, not just topical similarity. Leave a pair unlabelled when uncertain; use a note for borderline cases. Reversed pairs are separate decisions. The annotation file records skill IDs/names, label, optional note and timestamp; it does not duplicate embedding sentence text.
+Judge practical transfer, not just topical similarity. Leave a pair unlabelled when uncertain; use a note for borderline cases. Reversed pairs are separate decisions. The annotation file records both directional skill IDs/names, the exact catalogue sentence text (including maintained aliases), label, optional note and timestamp. Keeping the sentence text ensures fine-tuning sees the same underlying skill descriptions as production.
 
 This is a single-reviewer annotation workflow. Do not call these labels independently verified ground truth, and do not use a random subset from the same review session as an independent human evaluation. The annotation UI does not train a model or alter runtime matching.
 
@@ -244,53 +244,61 @@ The script accepts validation tasks only and rejects training or test rows. It w
 
 This is a separate research experiment. It does not replace the runtime matcher or alter the matching score.
 
-The review queue exported by the dataset-preparation step contains one orientation for each unordered catalogue pair. Transfer is directional: a student's held skill may satisfy a vacancy's wanted skill without the reverse being true. Prepare a balanced review queue with both orientations:
+First generate the catalogue and legacy seed files using the read-only dataset exporter. Then select a review batch with the compatible hard-pair selector:
 
 ```powershell
-py training/prepare_bge_finetune_review.py training/exports/run-.../bge_pairs_needing_review.jsonl --out training/exports/run-.../bge_finetune_review_tasks.jsonl --pairs-to-review 100
+py training/select_bge_review_pairs.py --catalogue training/exports/run-.../bge_pairs_needing_review.jsonl --seed training/exports/run-.../bge_seed_pairs.jsonl --out training/exports/run-.../bge_hard_review_batch_01.jsonl --sample-pairs 250
 ```
 
-The sampler:
-- Scores candidate pairs with the current frozen `BAAI/bge-small-en-v1.5` encoder.
-- Samples across four similarity bands and limits repeated appearances of any one skill.
-- Emits both directions for each selected unordered pair (200 review tasks for 100 unordered pairs).
-- Leaves every label null. Similarity is used only to select a diverse review sample; it is never converted into a transfer label.
-
-Use the existing local annotation UI. It displays skill 1 as the vacancy-wanted skill and skill 2 as the student's held skill:
+If resuming a previous review campaign, also pass the existing annotation file so already-reviewed unordered pairs are excluded in either direction:
 
 ```powershell
-py training/annotate_bge_skill_pairs.py training/exports/run-.../bge_finetune_review_tasks.jsonl --output training/exports/run-.../bge_finetune_annotations.jsonl
+--reviewed training/exports/run-.../bge_pair_annotations.jsonl
 ```
 
-Label 1 only when the held skill can reasonably satisfy the wanted skill; label 0 when it cannot. Judge practical transfer, not merely topic similarity. Both directions are separate decisions. Leave genuinely uncertain pairs unlabelled. The annotation UI saves each decision immediately.
+The selector:
+- Scores catalogue skill descriptions with the frozen `BAAI/bge-small-en-v1.5` encoder.
+- Prioritises the most semantically similar candidates (70% of the batch from the top two similarity quintiles by default), while retaining a smaller sample across the remaining catalogue.
+- Excludes legacy seed pairs and previously reviewed pairs as unordered groups, including older seed rows that contain names but no numeric skill IDs.
+- Writes one row per unordered pair in the exact schema expected by the current annotation UI. The UI adds the reverse direction automatically.
+- Leaves every label null. Similarity is only a review-prioritisation signal; it is never a transfer label or a claim that a pair is negative.
 
-After the review queue is labelled, fine-tune and evaluate locally:
+Start the local-only annotation UI:
 
 ```powershell
-py training/train_bge_skill_transfer.py --annotations training/exports/run-.../bge_finetune_annotations.jsonl --out training/exports/run-.../bge_skill_transfer_model --device auto
+py training/annotate_bge_skill_pairs.py training/exports/run-.../bge_hard_review_batch_01.jsonl
 ```
 
-Or use the Google Colab notebook `training/bge_skill_transfer_colab.ipynb`. Set the Colab runtime to GPU, then upload the reviewed annotation JSONL and this branch's `train_bge_skill_transfer.py`. The script now supports `--device auto` (CUDA when available, CPU otherwise), so Colab can train on its GPU rather than being forced onto CPU.
+Open **http://127.0.0.1:8766**. Each unordered pair appears in both directions and each direction must be judged independently:
+- **1 — transferable:** the student's held skill (skill2) can practically satisfy the vacancy's wanted skill (skill1).
+- **0 — not transferable:** it cannot practically satisfy that requirement.
+- Skip uncertain cases rather than guessing. Similarity bands are not labels.
+
+The annotation file preserves exact catalogue sentences and aliases. It is saved beside the input as `bge_pair_annotations.jsonl` unless `--output` is supplied.
+
+After enough pairs have been reviewed, fine-tune and evaluate locally:
+
+```powershell
+py training/train_bge_skill_transfer.py --annotations training/exports/run-.../bge_pair_annotations.jsonl --out training/exports/run-.../bge_skill_transfer_model --device auto
+```
+
+Or use the Google Colab notebook `training/bge_skill_transfer_colab.ipynb`. Set the Colab runtime to GPU, then upload the reviewed annotation JSONL and this branch's `train_bge_skill_transfer.py`.
 
 The training script:
 - Excludes the legacy 65 seed pairs because those were already used to choose the existing similarity threshold.
 - Requires both directions of each reviewed unordered pair.
 - Keeps reverse directions together in train/validation/test to prevent leakage.
-- Uses role-prefixed inputs (`Vacancy requires:` and `Student has:`) so the encoder can learn directional transfer rather than symmetric topic similarity.
-- Fine-tunes BGE with cosine-similarity loss.
-- Selects thresholds on validation only and reports test metrics separately for the existing symmetric baseline, frozen role-prefixed baseline, and fine-tuned model.
-- Writes model artifacts and `training_report.json` locally. Do not commit exports or model files.
+- Uses the same role-prefixed inputs as production (`Vacancy requires:` and `Student has:`).
+- Selects thresholds on validation only and reports test metrics separately.
 
-The first 100-pair review is a small, single-reviewer experiment. It is not enough to claim broad generalisation or to deploy automatically. The script requires both labels to be represented in every split and reports the small sample limitations. Do not tune against the test results. A second independent review or a larger benchmark would be needed before production use.
+This is a single-reviewer pilot, not enough to claim broad generalisation or deploy automatically. Keep the held-out test split untouched. Run the standard-library tests before preparing a training run:
+
+```powershell
+py -m unittest discover -s training -p "test_*.py" -v
+```
 
 Install model dependencies if missing:
 
 ```powershell
 py -m pip install sentence-transformers torch
-```
-
-Run the unit tests:
-
-```powershell
-py -m unittest discover -s training -p "test_*.py" -v
 ```

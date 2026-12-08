@@ -1,5 +1,6 @@
 import unittest
 
+from prepare_dataset import load_aliases, skill_text
 from train_bge_skill_transfer import (
     best_threshold, make_role_text, metrics, split_by_unordered_pair,
 )
@@ -41,6 +42,22 @@ class BgeSkillTransferTrainingTests(unittest.TestCase):
         left, right = make_role_text(annotation(1, 2, 1))
         self.assertTrue(left.startswith("Vacancy requires:"))
         self.assertTrue(right.startswith("Student has:"))
+
+    def test_training_text_matches_production_catalogue_alias_format(self):
+        # prepare_dataset reads this same literal ALIASES mapping from
+        # Code/skillmatch.py; production sentence() uses that mapping too.
+        aliases = load_aliases()
+        canonical = skill_text("Python", aliases)
+        training_row = {
+            "sentence1": canonical,
+            "sentence2": canonical,
+            "skill1": "Python",
+            "skill2": "Python",
+        }
+        vacancy_text, student_text = make_role_text(training_row)
+        self.assertEqual(vacancy_text, "Vacancy requires: " + canonical)
+        self.assertEqual(student_text, "Student has: " + canonical)
+        self.assertEqual(canonical, "Python. py python3 pandas numpy scripting")
 
     def test_metrics(self):
         self.assertEqual(metrics([0.9, 0.1], [1, 0], 0.5)["accuracy"], 1.0)

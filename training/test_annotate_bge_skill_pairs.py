@@ -3,7 +3,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from annotate_bge_skill_pairs import load_annotations, load_tasks, save_annotations
+from annotate_bge_skill_pairs import (
+    annotation_for_task, enrich_existing_annotations, load_annotations, load_tasks, save_annotations,
+)
 
 
 class BgePairAnnotationTests(unittest.TestCase):
@@ -17,7 +19,41 @@ class BgePairAnnotationTests(unittest.TestCase):
             ]
             source.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
             tasks = load_tasks(source)
-            self.assertEqual(tasks[0]["task_id"], "1:2")
+            self.assertEqual([task["task_id"] for task in tasks], ["1:2", "2:1"])
+            self.assertEqual(tasks[1]["skill1"], "PostgreSQL")
+            self.assertEqual(tasks[1]["skill2"], "SQL")
+            self.assertEqual(tasks[1]["sentence1"], "PostgreSQL")
+            self.assertEqual(tasks[1]["sentence2"], "SQL")
+            self.assertTrue(tasks[1]["generated_reverse_direction"])
+
+    def test_annotation_preserves_alias_sentences_and_reverse_direction(self):
+        task = {
+            "task_id": "2:1", "skill1_id": 2, "skill2_id": 1,
+            "skill1": "PostgreSQL", "skill2": "SQL",
+            "sentence1": "PostgreSQL. postgres psql sql query database",
+            "sentence2": "SQL. structured query language select join query database",
+        }
+        row = annotation_for_task(task, 1, "transferable", "2026-12-08T00:00:00+00:00")
+        self.assertEqual(row["sentence1"], task["sentence1"])
+        self.assertEqual(row["sentence2"], task["sentence2"])
+        self.assertEqual(row["skill1_id"], 2)
+        self.assertEqual(row["skill2_id"], 1)
+        self.assertEqual(row["task_id"], "2:1")
+
+    def test_existing_annotations_are_upgraded_with_alias_text(self):
+        tasks = [{
+            "task_id": "1:2", "skill1_id": 1, "skill2_id": 2,
+            "skill1": "SQL", "skill2": "PostgreSQL",
+            "sentence1": "SQL. structured query language",
+            "sentence2": "PostgreSQL. postgres psql",
+        }]
+        annotations = {"1:2": {"task_id": "1:2", "label": 1}}
+        changed = enrich_existing_annotations(annotations, tasks)
+        self.assertTrue(changed)
+        self.assertEqual(annotations["1:2"]["label"], 1)
+        self.assertEqual(annotations["1:2"]["sentence1"], tasks[0]["sentence1"])
+        self.assertEqual(annotations["1:2"]["sentence2"], tasks[0]["sentence2"])
+        self.assertFalse(enrich_existing_annotations(annotations, tasks))
 
     def test_rejects_prelabelled_and_duplicate_pairs(self):
         with tempfile.TemporaryDirectory() as directory:
