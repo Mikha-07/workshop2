@@ -53,8 +53,12 @@ def formula_version():
         MODULE3.programme_key,
         MODULE3.num,
         tuah.matching_score,
+        input_fingerprint,
+        _stable_value,
+        model_version,
     )
     source = "\n".join(inspect.getsource(function) for function in functions)
+    source += "|cache-schema=%s" % CACHE_SCHEMA_VERSION
     source += json.dumps(_stable_value({
         "proficiency_credit": MODULE3.PROF_CREDIT,
         "related_programmes": MODULE3.RELATED_KEYS,
