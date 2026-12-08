@@ -11,6 +11,7 @@ import match_cache
 class MatchCacheFingerprintTests(unittest.TestCase):
     def setUp(self):
         match_cache._CATALOGUE_VERSION = None
+        match_cache.clear_memory()
         self.student = {
             "student_id": 7,
             "full_name": "Student A",
@@ -304,9 +305,26 @@ class MatchCacheFingerprintTests(unittest.TestCase):
                 "catalogue_version": "catalogue-v2",
                 "cached_rows": [],
             }
+            # The catalogue hash is only re-read when the refresh interval is
+            # due; make the next read due so the change is observed.
+            match_cache._MEMORY_STATE["checked_at"] = 0.0
             match_cache.get_many(self.student, [self.vacancy], compute)
 
         self.assertEqual(fake_skillmatch.clear_cache.call_count, 2)
+
+    def test_repeated_read_of_same_pairs_skips_the_database(self):
+        modules, fake_db, extras, fake_skillmatch = self._fake_database([])
+        compute = Mock(side_effect=self._computed_match)
+        with patch.dict(sys.modules, modules), \
+             patch.object(match_cache, "model_version", return_value="model-v1"), \
+             patch.object(match_cache, "formula_version", return_value="formula-v1"):
+            first = match_cache.get_many(self.student, [self.vacancy], compute)
+            second = match_cache.get_many(self.student, [self.vacancy], compute)
+
+        self.assertEqual(fake_db.query.call_count, 1)
+        self.assertEqual(compute.call_count, 1)
+        self.assertEqual(first[22]["total_score"], second[22]["total_score"])
+        self.assertTrue(second[22]["cache_hit"])
 
     def test_empty_batch_does_not_touch_database(self):
         modules, fake_db, extras, fake_skillmatch = self._fake_database([])

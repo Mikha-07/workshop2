@@ -8,14 +8,51 @@ input, matcher configuration, model version, or formula version changes.
 import hashlib
 import json
 import os
+import threading
+import time
+from collections import OrderedDict
 
 FORMULA_VERSION = os.environ.get("MATCH_FORMULA_VERSION", "tuah-starband-v1")
 CACHE_SCHEMA_VERSION = 1
 _CATALOGUE_VERSION = None
 
+# Version strings hash source code, which cannot change inside a running
+# process, but building them reads and parses the matcher sources with
+# inspect.getsource: 4-6 ms on every cache call. One entry per process is
+# enough, and a code change means a new process anyway.
+_VERSION_MEMO = {}
+
+# Validated results kept per process. A page that lists ten vacancies reads the
+# cache once; the next read of the same pairs within CATALOGUE_TTL skips the
+# database entirely. Entries carry the input fingerprint and both version
+# strings, so a changed profile, TUAH value, vacancy, alias table or formula
+# can never be served from here. Only a skill-taxonomy edit made by another
+# process waits for the next catalogue refresh, which is bounded by
+# MATCH_CACHE_CATALOGUE_TTL (default 15 s) and never longer than the skill
+# catalogue that skillmatch itself keeps for the life of the process.
+_MEMORY = OrderedDict()
+_MEMORY_MAX = 8192
+_MEMORY_LOCK = threading.Lock()
+_MEMORY_STATE = {"version": None, "checked_at": 0.0}
+CATALOGUE_TTL = float(os.environ.get("MATCH_CACHE_CATALOGUE_TTL", "15"))
+
+
+def clear_memory():
+    """Forget this process's validated results (tests and taxonomy changes)."""
+    with _MEMORY_LOCK:
+        _MEMORY.clear()
+        _MEMORY_STATE["version"] = None
+        _MEMORY_STATE["checked_at"] = 0.0
+
 
 def model_version():
     """Identify backend/model settings and hash matcher implementation source."""
+    if "model" not in _VERSION_MEMO:
+        _VERSION_MEMO["model"] = _model_version()
+    return _VERSION_MEMO["model"]
+
+
+def _model_version():
     import inspect
     import skillmatch
 
@@ -42,6 +79,12 @@ def model_version():
 
 def formula_version():
     """Hash the scoring functions so code changes automatically invalidate rows."""
+    if "formula" not in _VERSION_MEMO:
+        _VERSION_MEMO["formula"] = _formula_version()
+    return _VERSION_MEMO["formula"]
+
+
+def _formula_version():
     import inspect
     import MODULE3
     import programmematch
@@ -60,7 +103,9 @@ def formula_version():
         input_fingerprint,
         _stable_value,
         _ensure_matcher_cache_current,
-        model_version,
+        _model_version,
+        _version_with_catalogue,
+        _remember,
         get_pairs,
     )
     source = "\n".join(inspect.getsource(function) for function in functions)
@@ -104,6 +149,27 @@ def _ensure_matcher_cache_current(version):
 
         skillmatch.clear_cache()
         _CATALOGUE_VERSION = version
+        # Every remembered result carries the old version string, so none of
+        # them may be served after the taxonomy changed.
+        with _MEMORY_LOCK:
+            _MEMORY.clear()
+
+
+def _version_with_catalogue(catalogue_version):
+    """The model version extended with the current skill-catalogue hash."""
+    return "%s|catalogue=%s" % (model_version(), catalogue_version)
+
+
+def _remember(key, fingerprint, version, formula, payload, computed_at):
+    """Keep one validated result for this process, bounded and oldest-first."""
+    with _MEMORY_LOCK:
+        _MEMORY[key] = {
+            "fingerprint": fingerprint, "version": version,
+            "formula": formula, "payload": payload, "computed_at": computed_at,
+        }
+        _MEMORY.move_to_end(key)
+        while len(_MEMORY) > _MEMORY_MAX:
+            _MEMORY.popitem(last=False)
 
 
 def input_fingerprint(student, vacancy, model=None, formula=None):
@@ -148,11 +214,14 @@ def input_fingerprint(student, vacancy, model=None, formula=None):
 
 
 def get_pairs(pairs, compute_fn):
-    """Load and save a batch of arbitrary student-vacancy pairs in two DB trips.
+    """Return a batch of results, reading and writing the database at most once.
 
-    Each pair is calculated only when its current input fingerprint differs
-    from the saved row. This supports both one-student/many-vacancy and
-    many-student/one-vacancy ranking without an N+1 cache query pattern.
+    Pairs this process has already validated are answered from memory, so
+    re-rendering a page costs no database round trip. Everything else is read
+    in one query (never one per pair) and recomputed results are stored in one
+    statement. Each pair is calculated only when its current input fingerprint
+    differs from the saved row. This supports both one-student/many-vacancy
+    and many-student/one-vacancy ranking without an N+1 cache query pattern.
     """
     if not pairs:
         return {}
@@ -165,11 +234,42 @@ def get_pairs(pairs, compute_fn):
         key = (student["student_id"], vacancy["vacancy_id"])
         unique_pairs[key] = (student, vacancy)
 
-    pair_keys = list(unique_pairs)
+    active_formula = formula_version()
+
+    # Fast path: results this process already validated. The saved version
+    # string includes the skill-catalogue hash, so it is only trusted while the
+    # catalogue is still known to be current (refreshed at CATALOGUE_TTL).
+    remembered = {}
+    wanted = []
+    catalogue_is_current = (
+        _MEMORY_STATE["version"] is not None
+        and (time.monotonic() - _MEMORY_STATE["checked_at"]) < CATALOGUE_TTL
+    )
+    for key, (student, vacancy) in unique_pairs.items():
+        entry = None
+        if catalogue_is_current:
+            with _MEMORY_LOCK:
+                entry = _MEMORY.get(key)
+        if (entry and entry["version"] == _MEMORY_STATE["version"]
+                and entry["formula"] == active_formula
+                and entry["fingerprint"] == input_fingerprint(
+                    student, vacancy, model=entry["version"],
+                    formula=active_formula)):
+            remembered[key] = {
+                **entry["payload"], "computed_at": entry["computed_at"],
+                "cache_hit": True,
+            }
+            with _MEMORY_LOCK:
+                _MEMORY.move_to_end(key)
+        else:
+            wanted.append(key)
+
+    if not wanted:
+        return remembered
+
+    pair_keys = wanted
     student_ids = [key[0] for key in pair_keys]
     vacancy_ids = [key[1] for key in pair_keys]
-    version = model_version()
-    active_formula = formula_version()
 
     cache_state = query(
         """WITH catalogue AS (
@@ -189,12 +289,10 @@ def get_pairs(pairs, compute_fn):
                       mc.model_version, mc.formula_version, mc.payload,
                       mc.computed_at
                  FROM match_cache mc
-                WHERE EXISTS (
-                    SELECT 1 FROM wanted
-                     WHERE wanted.student_id=mc.student_id
-                       AND wanted.vacancy_id=mc.vacancy_id
-                )
-                  AND mc.status='completed'
+                 JOIN wanted
+                   ON wanted.student_id=mc.student_id
+                  AND wanted.vacancy_id=mc.vacancy_id
+                WHERE mc.status='completed'
            )
            SELECT catalogue.catalogue_version,
                   COALESCE(
@@ -214,20 +312,24 @@ def get_pairs(pairs, compute_fn):
         (student_ids, vacancy_ids),
         one=True,
     )
-    version = "%s|catalogue=%s" % (version, cache_state["catalogue_version"])
+    version = _version_with_catalogue(cache_state["catalogue_version"])
     _ensure_matcher_cache_current(version)
+    _MEMORY_STATE["version"] = version
+    _MEMORY_STATE["checked_at"] = time.monotonic()
     fingerprints = {
-        key: input_fingerprint(student, vacancy, model=version, formula=active_formula)
-        for key, (student, vacancy) in unique_pairs.items()
+        key: input_fingerprint(unique_pairs[key][0], unique_pairs[key][1],
+                              model=version, formula=active_formula)
+        for key in wanted
     }
     stored = {
         (row["student_id"], row["vacancy_id"]): row
         for row in cache_state["cached_rows"]
     }
 
-    results = {}
+    results = dict(remembered)
     pending = []
-    for key, (student, vacancy) in unique_pairs.items():
+    for key in wanted:
+        student, vacancy = unique_pairs[key]
         row = stored.get(key)
         if (row and row["input_hash"].strip() == fingerprints[key]
                 and row["model_version"] == version
@@ -239,12 +341,16 @@ def get_pairs(pairs, compute_fn):
             result["computed_at"] = row["computed_at"]
             result["cache_hit"] = True
             results[key] = result
+            _remember(key, fingerprints[key], version, active_formula,
+                      payload, row["computed_at"])
             continue
 
         result = dict(compute_fn(student, vacancy))
         computed_at = result.pop("computed_at", None)
         total = float(result["total_score"])
         results[key] = {**result, "computed_at": computed_at, "cache_hit": False}
+        _remember(key, fingerprints[key], version, active_formula, result,
+                  computed_at)
         pending.append((
             key[0], key[1], total, fingerprints[key], version,
             active_formula, Json(_stable_value(result)), computed_at,

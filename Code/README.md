@@ -224,21 +224,30 @@ below. Numbers are medians of three HTTP requests against a warm `python app.py`
 Match-cache micro-benchmarks (single student/vacancy pair, or a 10-vacancy
 batch, via `benchmark_match_cache.py`):
 
-| Case | Time |
-| --- | --- |
-| Cold process, cache hit | ~320 ms (no BGE load) |
-| Cold process, first uncached match | 15.4 s (model load) |
-| Warm process, cached single pair | 314-350 ms |
-| Warm process, uncached 10-vacancy batch | 2.2-8.0 ms |
-| Warm process, cached 10-vacancy batch | 1.27-1.9 s |
-| Warm process, first database query of a process | 26-33 s |
+The cache read was investigated after a batch appeared slower than uncached
+scoring. It was never N+1: all pairs are read in one query, and that query
+executes in about 0.3 ms server-side even with six matching rows. The cost was
+one network round trip (about 300 ms to Neon; `SELECT 1` costs the same) per
+read, plus 4-6 ms rebuilding the version strings with `inspect.getsource` on
+every call. With the process memo below, repeated reads skip the database.
 
-So on a warm process the cache does **not** speed matching up: one batched
-cache query costs more than computing ten pairs in memory. Its real benefit is
-avoiding the 15 s cold BGE load and keeping a stable stored result. Page
-latency comes from the number of queries per page against the remote database.
-Skipping the cache when the model is already loaded, or reducing queries per
-page, is a worthwhile follow-up. No production benchmark was run.
+| Case (this development database) | Before | After |
+| --- | --- | --- |
+| Warm process, cached single pair | 330 ms | 0.2 ms |
+| Warm process, cached 6-vacancy batch | 949 ms | 1.1 ms (0.18 ms/vacancy) |
+| Warm process, cached 12 students x 1 vacancy | 1621 ms | 3.1 ms |
+| Warm process, uncached 6-vacancy batch | 15-18 ms | 15-18 ms (unchanged) |
+| Cache read after the 15 s catalogue refresh | 300-950 ms | 600-700 ms |
+| Cold cache, 6-vacancy batch (one read, scores, one write) | 1.9 s | 2.4 s |
+| Cold process, first uncached match (BGE model load) | 15.4 s | 46-138 s in this environment, unchanged |
+
+Uncached scoring has no database read at all once a page has loaded its
+student and vacancies, so for a bulk list it is a few milliseconds of CPU and
+any cache read that reaches the database loses to it. The memo is what makes
+the cached path competitive: warm reads are query-free, and a cold miss still
+pays exactly one read and one batched write. Cold-cache and refresh figures
+are dominated by round-trip jitter on this link (600 ms-1.5 s per query), not
+by batch size or serialisation. No production benchmark was run.
 
 One reliability fix came out of the same measurements: Neon closes pooled
 connections that have been idle for a while, and psycopg2 only notices when a
@@ -354,6 +363,23 @@ refreshes batch their unique pairs and deduplicate repeated applications. A
 composite primary key prevents duplicate current rows. Concurrent cold requests
 may do duplicate calculation, but the atomic upsert leaves one complete current
 result. The cache stores no CV text or source documents.
+
+Repeated reads of the same pairs are answered from a small process-local memo of
+already-validated results, so re-rendering a list costs no database round trip.
+Each memo entry carries the same input fingerprint and both version strings as
+the stored row, so a changed profile, TUAH value, vacancy requirement, alias
+table or scoring formula invalidates it immediately. The skill-catalogue hash is
+re-read at most once every `MATCH_CACHE_CATALOGUE_TTL` seconds (default 15);
+that interval bounds how long an edit made by another process can go unnoticed,
+and is still far tighter than the process-lifetime skill catalogue `skillmatch`
+keeps. On the development database, where one round trip costs about 300 ms,
+this is what keeps bulk recommendation lists competitive: a warm six-vacancy
+batch costs under 1 ms instead of one round trip per read.
+
+The database itself is not the slow part: the cache read executes in about
+0.3 ms server-side even with six matching rows. One batched read costs one
+round trip, and that round trip is the whole difference between a warm cache
+read and in-process scoring.
 
 For a fine-tuned model whose weights change without changing the configured
 model path, set `BGE_MODEL_VERSION` to a new identifier when deploying that
