@@ -11,6 +11,10 @@ on:
       - "Code/README.md"
       - "training/train_bge_skill_transfer.py"
       - "training/test_train_bge_skill_transfer.py"
+      - "training/select_bge_review_pairs.py"
+      - "training/test_select_bge_review_pairs.py"
+      - "training/annotate_bge_skill_pairs.py"
+      - "training/test_annotate_bge_skill_pairs.py"
       - ".github/workflows/bge-context-wrapper-tests.yml"
 
 jobs:
@@ -29,3 +33,6 @@ jobs:
       - name: Test BGE training wrapper alignment
         working-directory: training
         run: python -m unittest -v test_train_bge_skill_transfer
+      - name: Test hard-pair review selector and annotation pipeline
+        working-directory: training
+        run: python -m unittest -v test_select_bge_review_pairs test_annotate_bge_skill_pairs
