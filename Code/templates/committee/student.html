@@ -25,6 +25,21 @@
   <div class="stat"><b>{{ placements|length }}</b><span>Placements</span></div>
 </div>
 
+{% if s.tuah_score is not none %}
+<p class="tuah-note">
+  TUAH: {{ '%.2f'|format(s.tuah_score) }} reported points
+  &middot; {{ s.tuah_score|tuah_stars }} of 5 stars
+  &middot; matching contribution {{ (s.tuah_score|tuah_stars) * 20 }} of 100.
+  Reported by the student, not calculated or verified by LI-Match.
+</p>
+{% else %}
+<p class="tuah-note">
+  This student has not reported a TUAH Index. The TUAH factor is left out of
+  their matches and its weight is shared among the other factors.
+</p>
+{% endif %}
+{% include "_tuah_explanation.html" %}
+
 {% if s.profile_status != 'confirmed' %}
 <p class="notice">
   This student's profile is marked “{{ profile_statuses.get(s.profile_status, s.profile_status|replace('_', ' ')|title) }}”.

@@ -130,27 +130,7 @@
   <button class="btn" type="submit">Save details</button>
 </form>
 
-<details class="tuah-help">
-  <summary>What is the TUAH Index, and how is it used?</summary>
-  <p>
-    The TUAH Index is calculated by the university, outside LI-Match. LI-Match
-    does not calculate it, check it or change it: the number you enter here is
-    stored as <b>self-reported</b> and shown to employers with that label.
-  </p>
-  <p>
-    For matching, your reported total is mapped to the official star bands:
-    81&ndash;100 = 1 star, 101&ndash;200 = 2 stars, 201&ndash;300 = 3 stars,
-    301&ndash;400 = 4 stars, above 400 = 5 stars. A total below 81 has no star.
-    Those stars become a 0&ndash;100 contribution (0, 20, 40, 60, 80 or 100).
-  </p>
-  <p>
-    TUAH is one of four matching factors, alongside skills, CGPA and programme.
-    Each vacancy has its own weights, chosen by the employer, so the same value
-    can count for more or less from one vacancy to another. If you leave the
-    field empty, the TUAH part is left out and its weight is shared among the
-    factors that can be checked &mdash; it is not treated as zero.
-  </p>
-</details>
+{% include "_tuah_explanation.html" %}
 
 <section id="skills">
   <div class="row">

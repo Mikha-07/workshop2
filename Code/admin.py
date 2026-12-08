@@ -13,6 +13,7 @@ Nothing here scores or matches students - that stays in the matching engine.
 
 import csv
 import io
+import math
 import os
 import re
 import secrets
@@ -1353,10 +1354,12 @@ def student_facts(student_id):
     status = form.get("profile_status")
     committee_id = form.get("committee_id", type=int)
     cgpa_raw = (form.get("cgpa") or "").strip()
+    tuah_raw = (form.get("tuah_score") or "").strip()
     back = redirect(url_for("admin.student_detail", student_id=student_id))
 
     error = None
     cgpa = None
+    tuah_score = None
 
     if not full_name or len(full_name) > 100:
         error = "Enter the student's full name (100 characters maximum)."
@@ -1375,6 +1378,17 @@ def student_facts(student_id):
         else:
             if not 0 <= cgpa <= 4:
                 error = "CGPA must be between 0.00 and 4.00."
+
+    if not error and tuah_raw:
+        # The TUAH Index is the student's reported university total: LI-Match
+        # stores it unchanged and only checks that it is a usable number.
+        try:
+            tuah_score = float(tuah_raw)
+        except ValueError:
+            error = "The TUAH Index must be a non-negative number, or left empty."
+        else:
+            if not math.isfinite(tuah_score) or tuah_score < 0:
+                error = "The TUAH Index must be a non-negative number, or left empty."
 
     if not error and committee_id is not None:
         if not query("SELECT 1 FROM committee WHERE committee_id=%s", (committee_id,), one=True):
@@ -1406,11 +1420,11 @@ def student_facts(student_id):
             """
             UPDATE student
             SET full_name=%s, matric_no=%s, programme=%s, cgpa=%s,
-                profile_status=%s, committee_id=%s,
+                tuah_score=%s, profile_status=%s, committee_id=%s,
                 committee_assignment_source=%s
             WHERE student_id=%s
             """,
-            (full_name, matric, programme, cgpa, status,
+            (full_name, matric, programme, cgpa, tuah_score, status,
              final_committee_id, assignment_source, student_id),
         )
 
@@ -1550,7 +1564,11 @@ def add_student_skill(student_id):
 @bp.route("/students/<int:student_id>/experience", methods=["POST"])
 @admin_only
 def student_experience(student_id):
-    """Correct the experience dates or confirmation the experience part uses."""
+    """Correct experience dates and confirmation.
+
+    Experience is profile information since the TUAH Index replaced it as a
+    matching factor, so saving here does not change any score.
+    """
     student = query("SELECT * FROM student WHERE student_id=%s", (student_id,), one=True)
     if not student:
         abort(404)

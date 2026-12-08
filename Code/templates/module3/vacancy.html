@@ -66,11 +66,11 @@
       {% endfor %}
     </table></div>
     <p class="tuah-note">
-      The TUAH Index is reported by you and mapped to the official 0&ndash;5 star
-      bands (0, 20, 40, 60, 80 or 100 points). It is one of four factors; the
-      weights are set by the employer for this vacancy. LI-Match does not
-      calculate or verify it.
+      The TUAH Index row is your self-reported total, mapped to the official
+      star bands. The weights are set by the employer for this vacancy; LI-Match
+      does not calculate or verify TUAH.
     </p>
+    {% include "_tuah_explanation.html" %}
     {% if row.match.matched_skills %}
     <p class="ok">Matched: {{ row.match.matched_skills|join(', ') }}</p>
     {% endif %}

@@ -46,8 +46,11 @@
   {{ total_applicants }} applicant{{ '' if total_applicants == 1 else 's' }} in total.
   A match below 100% means part of the vacancy's requirements could not be
   confirmed from the student's profile and CV. TUAH Index values are reported
-  by the student, not calculated by LI-Match.
+  by the student, not calculated by LI-Match; the TUAH column shows the
+  reported total and the star band that becomes its matching contribution.
 </p>
+
+{% include "_tuah_explanation.html" %}
 
 {% if not applicants %}
 <p class="muted">
@@ -74,7 +77,7 @@
     <td>
       {% if a.tuah_raw is not none %}
       <b>{{ '%.0f'|format(a.tuah_raw) }}</b>
-      <br><span class="muted">{{ a.tuah_band }}&nbsp;star{{ '' if a.tuah_band == 1 else 's' }}</span>
+      <br><span class="muted">{{ a.tuah_band }}&nbsp;star{{ '' if a.tuah_band == 1 else 's' }}<br>= {{ a.tuah_band * 20 }}/100</span>
       {% else %}
       <span class="muted">Not reported</span>
       {% endif %}

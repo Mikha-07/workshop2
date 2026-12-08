@@ -88,6 +88,11 @@ import login, MODULE1, MODULE2, MODULE3, admin, committee, profiles, analytics
 import schema_check
 import tuah
 
+# The TUAH explanation every page shows is built from tuah.py itself, so the
+# table a reader sees cannot disagree with the band the engine applies.
+app.jinja_env.globals["tuah_bands"] = lambda: tuah.BANDS
+app.jinja_env.globals["tuah_examples"] = tuah.worked_examples
+
 app.register_blueprint(login.bp)
 app.register_blueprint(MODULE1.bp)
 app.register_blueprint(MODULE2.bp)
@@ -465,6 +470,10 @@ if __name__ == "__main__":
             target=keep_database_awake, name="db-keep-alive", daemon=True
         ).start()
 
+    # Cloud Run (and most container platforms) pass the port to listen on as
+    # PORT; locally the app keeps the familiar 5000.
+    port = int(os.environ.get("PORT") or 5000)
+
     # Debug mode must never be on in production: it exposes the interactive
     # debugger and lets anyone evaluate arbitrary Python on the server.
-    app.run(debug=DEBUG)
+    app.run(debug=DEBUG, port=port)

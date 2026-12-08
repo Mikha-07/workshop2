@@ -12,8 +12,9 @@ python app.py
 ```
 
 `Code/.env` must hold `DATABASE_URL` and `SECRET_KEY`. The app runs on
-<http://127.0.0.1:5000>. `.env` is git-ignored and `python package.py` leaves
-it out of the ZIP; `.env.example` holds placeholders only.
+<http://127.0.0.1:5000>, or on `$PORT` when that variable is set (Cloud Run
+provides one). `.env` is git-ignored and `python package.py` leaves it out of
+the ZIP; `.env.example` holds placeholders only.
 
 ### Cookies and local HTTP
 
@@ -29,6 +30,60 @@ export SESSION_COOKIE_SECURE=0     # same effect, without the debugger
 `SESSION_COOKIE_SECURE=1` always wins when it is set, so production can — and
 should — state it explicitly. The cookie stays `HttpOnly` and `SameSite=Lax`
 in both cases.
+
+## Running on Cloud Run
+
+Cloud Run serves an HTTP port given in `$PORT`, over HTTPS, from a container
+that can be restarted at any moment. The app itself needs nothing special:
+`app.py` reads `$PORT` when it is set, and under Cloud Run it is started by a
+WSGI server rather than by `python app.py`:
+
+```bash
+gunicorn --bind :$PORT --workers 1 --threads 8 --timeout 120 app:app
+```
+
+What to set in the service configuration:
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| `DATABASE_URL` | the PostgreSQL connection string | Read by `db.py`; a missing value fails on the first query, not at startup. |
+| `SECRET_KEY` | one long random value | Sessions and CSRF tokens are signed with it, so it must stay the same across instances and restarts. The app refuses to start without it. |
+| `SESSION_COOKIE_SECURE` | leave unset (Secure is the default) | Cloud Run is HTTPS; a non-Secure cookie is only for local HTTP. |
+| Memory | at least 1 GiB | BGE-small and PyTorch are loaded into the process on first use. |
+| Request timeout | 120 s or more | The first request of a cold instance pays the BGE model load; measured 46–138 s on the development machine, and slower on a cold CPU. |
+| Startup CPU boost / min instances | recommended while demonstrating | Avoids a cold start in front of an audience. |
+
+Things to know before relying on it:
+
+- **Uploads are not durable.** CVs, SSM certificates and logos are written to
+  `Code/private_uploads/` on the container's own filesystem. A restart, a new
+  revision or a second instance loses them, and two instances do not share
+  them. The database row survives and points at a file that is gone. For a
+  demonstration, run one instance and do not redeploy mid-session; for real
+  use, the files need durable storage (a mounted bucket or a database column),
+  which is a deliberate change and not made yet.
+- **The BGE model is not in the image unless the image puts it there.** It is
+  downloaded from the Hugging Face Hub on first use into
+  `~/.cache/huggingface`. Either allow that download at runtime (slow first
+  request) or bake it in at build time. `SKILLMATCH_BACKEND=tfidf` skips BGE.
+- **The database keep-alive thread does not run.** `keep_database_awake()` is
+  started only by `python app.py`. Under gunicorn the first request after an
+  idle period pays the database wake-up instead (measured 16 s on a suspended
+  Neon compute).
+- **Vacancy housekeeping runs inside a request.** Once per process per hour the
+  first request expires finished vacancies and purges ones deleted more than
+  30 days ago. It is wrapped so a failure can never break the page, but that
+  request is slower. With several instances, each instance runs it once.
+- **Connections are per process.** `db.py` opens 8 read and up to 5 write
+  connections per worker; two instances with one worker each therefore hold
+  about 16 reads and 10 writes. Keep that inside the database's connection
+  limit.
+- **Sessions are cookie-based**, so no shared session store is required, but
+  every instance must see the same `SECRET_KEY` or a person is signed out when
+  their next request lands on another instance.
+
+The local development database is remote (Neon), so the latency seen locally
+is close to what Cloud Run adds on top of its own cold start.
 
 ## Matching engine (BGE)
 
@@ -324,12 +379,53 @@ The migrations add nullable columns and constraints; they do not drop existing p
 The reported score is retained unchanged. For matching only, LI-Match maps the official TUAH star band to a discrete 0–100 contribution: below 81 points = 0; 81–100 = 20; 101–200 = 40; 201–300 = 60; 301–400 = 80; above 400 = 100. For example, the supplied TUAH screenshot shows 185 total points and two stars, so it contributes 40 matching points. A missing score is unavailable and its factor weight is redistributed by the existing weighted-average logic. LI-Match does not calculate the Index or independently verify the reported score.
 
 The reported score and its star band are shown wherever a match is
-explained: the student's own profile and profile review (with the contribution
-the band adds to the score), the employer's applicant list, applicant detail
-page and application detail page, and the committee's student page. Each of
-those pages labels the value **self-reported** and offers a short explanation
-of the band-to-contribution rule, so nobody has to guess where the number came
-from.
+explained: the student's own profile, profile review, vacancy page and
+application page; the employer's applicant list, applicant detail page and
+all-applicants page; the committee's student page; and the admin student page.
+Each of them labels the value **self-reported** and includes the same
+expandable explanation, `templates/_tuah_explanation.html`, so nobody has to
+leave the page to find out what the number means.
+
+### What the explanation says
+
+One reusable panel (a `<details>` block, closed by default so it does not
+shout) covers, in this order: what the Index is; what it measures and why it
+matters; where a student's number comes from; the four numbers that are easy
+to confuse (reported total, star band, 0–100 matching contribution, overall
+match score); the published bands; three worked examples; how the contribution
+reaches the total; what TUAH does not measure; and why LI-Match does not
+calculate or verify it.
+
+The bands and the worked examples are not typed into the template. They come
+from `tuah.BANDS` and `tuah.worked_examples()`, rendered through the
+`tuah_bands()`/`tuah_examples()` Jinja globals, so the table a reader sees is
+produced by the same functions the engine calls. `test_tuah.py` checks that
+every band endpoint agrees with `star_rating`, that every whole point from 0 to
+1000 falls in exactly one band, and that the two example weights still match
+the `options.PRIORITIES` presets (Balanced 25%, TUAH Index 45%).
+
+### Sources, and what is not claimed
+
+The bands come from UTeM HEPA's 2023 handbook *Menjuarai Khidmat Insani,
+Mengundang Kesejahteraan*, section “Indeks TUAH”, pages 14–15
+(<https://hep.utem.edu.my/wp-content/uploads/Tuah-2023_SF-2.pdf>). The
+handbook describes six indicators (E1–E6) that build the total, the eight TUAH
+dimensions, competency levels for the total (Novice, Intermediate, Advanced,
+Distinguished above 80) and the star tiers inside the top band.
+
+Only the star tiers are used, and the panel says so. It does **not** attach a
+meaning to an individual star beyond “more TUAH points, inside the top
+competency band”, because the handbook gives no per-star description; it does
+not reproduce the E1–E6 points tables, because LI-Match receives only the
+finished total; and it does not assign competency levels. Open questions in the
+published rubric (event stacking, yearly CGPA award, duplicate/cap rules, the
+blank international E6 value, scores below 20) are recorded in
+`docs/TUAH_FAIX_COMMITTEE_REASONING_AUDIT_2026-12-08.md` and are exactly why
+LI-Match does not recalculate the Index.
+
+Administrators can correct a mistyped TUAH total on the student page (Admin →
+Students → student → “Academic facts”); saving recalculates that student's
+stored application scores and notifies them, like the other academic facts.
 
 The fourth matching weight continues to use the legacy database column name `match_config.experience_weight` so existing installations and stored vacancy configurations remain compatible. In the application UI and matching explanations, that factor is labelled **TUAH Index**; work-experience records remain in the student's profile but no longer contribute to the match score.
 

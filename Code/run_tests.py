@@ -22,7 +22,8 @@ PYTHON = sys.executable
 SUITES = [
     ("schema", [PYTHON, "-u", "schema_check.py"]),
     ("schema-check", [PYTHON, "-u", "_schema_check_test.py"]),
-    ("tuah", [PYTHON, "-u", "test_tuah_import.py"]),
+    ("tuah", [PYTHON, "-u", "-m", "unittest", "test_tuah"]),
+    ("tuah-import", [PYTHON, "-u", "test_tuah_import.py"]),
     ("skillmatch", [PYTHON, "-u", "test_skillmatch_context.py"]),
     ("programme", [PYTHON, "-u", "test_programmematch.py"]),
     ("programme-intelligence", [PYTHON, "-u", "test_programme_intelligence.py"]),

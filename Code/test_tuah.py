@@ -1,6 +1,8 @@
 import unittest
 
-from tuah import matching_score, star_rating
+from options import PRIORITIES
+from tuah import (BALANCED_WEIGHT, BANDS, TUAH_FIRST_WEIGHT, band_for,
+                  matching_score, star_rating, worked_examples)
 
 
 class TuahMatchingScoreTests(unittest.TestCase):
@@ -32,6 +34,46 @@ class TuahMatchingScoreTests(unittest.TestCase):
             with self.subTest(score=score):
                 with self.assertRaises(ValueError):
                     matching_score(score)
+
+
+class TuahExplanationTests(unittest.TestCase):
+    """The table the pages render must be the mapping the engine applies."""
+
+    def test_band_table_endpoints_match_star_rating(self):
+        for band in BANDS:
+            stars = band["stars"]
+            self.assertEqual(band["contribution"], stars * 20)
+            endpoints = [v for v in (band["min"], band["max"]) if v is not None]
+            for score in endpoints:
+                with self.subTest(stars=stars, score=score):
+                    self.assertEqual(star_rating(score), stars)
+
+    def test_every_whole_point_from_0_to_1000_lands_in_one_band(self):
+        for score in range(0, 1001):
+            matching = [b for b in BANDS if star_rating(score) == b["stars"]]
+            self.assertEqual(len(matching), 1, score)
+            self.assertEqual(band_for(score), matching[0])
+
+    def test_band_for_missing_score(self):
+        self.assertIsNone(band_for(None))
+
+    def test_example_weights_match_the_employer_presets(self):
+        self.assertEqual(PRIORITIES["balanced"]["weights"][3], BALANCED_WEIGHT)
+        self.assertEqual(PRIORITIES["tuah"]["weights"][3], TUAH_FIRST_WEIGHT)
+
+    def test_worked_examples_use_the_real_functions(self):
+        examples = worked_examples()
+        self.assertEqual(len(examples), 3)
+        by_total = {e["reported"]: e for e in examples}
+        middle = by_total[185]
+        self.assertEqual(middle["stars"], 2)
+        self.assertEqual(middle["contribution"], 40.0)
+        self.assertEqual(middle["balanced_points"], 10.0)
+        self.assertEqual(middle["tuah_first_points"], 18.0)
+        self.assertEqual(by_total[60]["stars"], 0)
+        self.assertEqual(by_total[60]["contribution"], 0.0)
+        self.assertEqual(by_total[350]["stars"], 4)
+        self.assertEqual(by_total[350]["contribution"], 80.0)
 
 
 if __name__ == "__main__":

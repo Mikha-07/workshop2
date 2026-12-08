@@ -73,6 +73,7 @@
     <tr><td>Minimum allowance</td><td>{{ ('RM %.0f'|format(s.preference.min_allowance)) if s.preference.min_allowance is not none else 'No minimum' }}</td><td>Entered by hand</td></tr>
     {% endif %}
   </table></div>
+  {% include "_tuah_explanation.html" %}
 </section>
 
 <section class="section" id="skills">

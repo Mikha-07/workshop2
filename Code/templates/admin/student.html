@@ -18,6 +18,8 @@
         {{ s.matric_no or 'No matric number' }}
         &middot; {{ s.programme or 'Programme not set' }}
         &middot; CGPA {{ '%.2f'|format(s.cgpa) if s.cgpa is not none else '-' }}
+        &middot; TUAH {{ '%.2f'|format(s.tuah_score) if s.tuah_score is not none else 'not reported' }}
+        {% if s.tuah_score is not none %}({{ s.tuah_score|tuah_stars }} of 5 stars){% endif %}
         {% if s.email %} &middot; {{ s.email }}{% endif %}
       </p>
       <p class="muted">
@@ -39,7 +41,7 @@
 <section class="section">
   <h2>Academic facts</h2>
   <p class="muted">
-    These four facts feed the CGPA and programme parts of every score. Correct
+    These facts feed the CGPA, programme and TUAH parts of every score. Correct
     them here when a student reports a mistake; saving recalculates their scores.
   </p>
 
@@ -63,6 +65,19 @@
       <label>CGPA
         <input type="number" name="cgpa" step="0.01" min="0" max="4"
                value="{{ '%.2f'|format(s.cgpa) if s.cgpa is not none else '' }}">
+      </label>
+      <label>TUAH Index points (self-reported)
+        <input type="number" name="tuah_score" step="0.01" min="0"
+               value="{{ '%.2f'|format(s.tuah_score) if s.tuah_score is not none else '' }}">
+        <span class="hint">
+          {% if s.tuah_score is not none %}
+          {{ s.tuah_score|tuah_stars }} of 5 stars &middot; matching contribution
+          {{ (s.tuah_score|tuah_stars) * 20 }} of 100. Leave empty if the student
+          has not reported one.
+          {% else %}
+          Not reported: the TUAH factor is left out of their matches.
+          {% endif %}
+        </span>
       </label>
       <label>Profile status
         <select name="profile_status">
@@ -92,6 +107,8 @@
     weight the employer chose for that vacancy, then added up.
   </p>
 
+  {% include "_tuah_explanation.html" %}
+
   {% if not calculations %}
   <p class="muted">This student has not applied to anything yet.</p>
   {% endif %}
@@ -113,7 +130,7 @@
       CGPA {{ '%.0f'|format(item.vacancy.weights[0] * 100) }}%,
       skills {{ '%.0f'|format(item.vacancy.weights[1] * 100) }}%,
       programme {{ '%.0f'|format(item.vacancy.weights[2] * 100) }}%,
-      experience {{ '%.0f'|format(item.vacancy.weights[3] * 100) }}%
+      TUAH {{ '%.0f'|format(item.vacancy.weights[3] * 100) }}%
       {% endif %}
     </p>
 
@@ -192,8 +209,9 @@
 <section class="section">
   <h2>Experience ({{ experience|length }})</h2>
   <p class="muted">
-    Six months of confirmed experience fills this part; only confirmed entries
-    are counted, up to today.
+    Experience is profile information only. Since the TUAH Index replaced the
+    experience factor, these entries are shown to employers but no longer add or
+    remove match points.
   </p>
 
   {% if experience %}
