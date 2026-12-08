@@ -186,6 +186,23 @@ the backend, not only by hiding the button. Pending offers do not close the
 list: a student may hold several offers, accept only one, and keep applying
 until one is accepted. Accepting a second offer is still refused.
 
+## Tests
+
+Every suite creates its own throwaway accounts and removes them again, so a
+stale test account is not left behind. Run them all, or filter by name:
+
+```powershell
+python run_tests.py            # every suite
+python run_tests.py cv schema  # suites whose name contains cv or schema
+```
+
+They run one after another on purpose: the database is remote and its
+connection budget is small. The suites cover schema drift, TUAH and
+programme scoring, BGE/TF-IDF skill matching, the match cache, CV
+intelligence, the student and employer journeys, offers, password policy
+and the training data pipeline.
+
+
 ## Database migrations
 
 Migrations are applied by hand. They are additive and idempotent: none of them
