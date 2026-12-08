@@ -838,25 +838,30 @@ def profile(student):
                         committee_id = committee_assignment.find_committee_id(
                             cur, values["programme"]
                         )
-                        if committee_id is not None:
+                        if committee_id != row.get("committee_id"):
                             cur.execute(
                                 """
                                 UPDATE student
-                                SET committee_id=%s, committee_assignment_source='automatic'
-                                WHERE student_id=%s AND (committee_id IS NULL OR committee_assignment_source='automatic')
+                                SET committee_id=%s, committee_assignment_source=%s
+                                WHERE student_id=%s
+                                  AND (committee_id IS NULL OR committee_assignment_source='automatic')
                                 RETURNING user_id
                                 """,
-                                (committee_id, row["student_id"]),
+                                (committee_id,
+                                 "automatic" if committee_id is not None else None,
+                                 row["student_id"]),
                             )
                             assigned = cur.fetchone()
                             if assigned:
+                                message = (
+                                    "You were automatically assigned to your programme's committee group."
+                                    if committee_id is not None else
+                                    "Your previous automatic committee assignment was cleared because your programme has no unique mapped committee account."
+                                )
                                 cur.execute(
-                                    """
-                                    INSERT INTO notification (user_id, application_id, message)
-                                    VALUES (%s, NULL, %s)
-                                    """,
-                                    (assigned["user_id"],
-                                     "You were automatically assigned to your programme's committee group."),
+                                    "INSERT INTO notification (user_id, application_id, message) "
+                                    "VALUES (%s, NULL, %s)",
+                                    (assigned["user_id"], message),
                                 )
 
                     cur.execute(
@@ -1677,24 +1682,30 @@ def save_review(student, cv, data, cgpa, sections=None):
                 committee_id = committee_assignment.find_committee_id(
                     cur, data["programme"]
                 )
-                if committee_id is not None:
+                if committee_id != current_committee["committee_id"]:
                     cur.execute(
                         """
-                        UPDATE student SET committee_id=%s, committee_assignment_source='automatic'
-                        WHERE student_id=%s AND (committee_id IS NULL OR committee_assignment_source='automatic')
+                        UPDATE student
+                        SET committee_id=%s, committee_assignment_source=%s
+                        WHERE student_id=%s
+                          AND (committee_id IS NULL OR committee_assignment_source='automatic')
                         RETURNING user_id
                         """,
-                        (committee_id, student_id),
+                        (committee_id,
+                         "automatic" if committee_id is not None else None,
+                         student_id),
                     )
                     assigned = cur.fetchone()
                     if assigned:
+                        message = (
+                            "You were automatically assigned to your programme's committee group."
+                            if committee_id is not None else
+                            "Your previous automatic committee assignment was cleared because your programme has no unique mapped committee account."
+                        )
                         cur.execute(
-                            """
-                            INSERT INTO notification (user_id, application_id, message)
-                            VALUES (%s, NULL, %s)
-                            """,
-                            (assigned["user_id"],
-                             "You were automatically assigned to your programme's committee group."),
+                            "INSERT INTO notification (user_id, application_id, message) "
+                            "VALUES (%s, NULL, %s)",
+                            (assigned["user_id"], message),
                         )
             cur.execute(
                 """
