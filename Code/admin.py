@@ -1060,20 +1060,10 @@ def assign_committee():
     if not row:
         abort(404)
 
-    # A placement is supervised by the student's committee member, so a
-    # reassignment must move the placements with the student.
-    query(
-        """
-        UPDATE placement p
-        SET committee_id=%s
-        FROM offer o
-        JOIN application a ON a.application_id = o.application_id
-        WHERE p.offer_id = o.offer_id
-          AND a.student_id=%s
-          AND p.committee_id IS DISTINCT FROM %s
-        """,
-        (committee_id, student_id, committee_id),
-    )
+    # Existing placements follow the student's current committee supervisor.
+    def sync_placements(cur):
+        committee_assignment.sync_student_placements(cur, student_id, committee_id)
+    transaction(sync_placements)
 
     if committee_id is None:
         message = "You no longer have a committee member assigned. Contact the administrator."
@@ -1343,6 +1333,9 @@ def student_facts(student_id):
         )
 
         if final_committee_id != current["committee_id"]:
+            committee_assignment.sync_student_placements(
+                cur, student_id, final_committee_id
+            )
             if final_committee_id is not None and assignment_source == "automatic":
                 message = "You were automatically assigned to your programme's committee group."
             elif final_committee_id is None and current["committee_id"] is not None:
