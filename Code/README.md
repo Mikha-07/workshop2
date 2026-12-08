@@ -208,9 +208,14 @@ result. The cache stores no CV text or source documents.
 
 For a fine-tuned model whose weights change without changing the configured
 model path, set `BGE_MODEL_VERSION` to a new identifier when deploying that
-model. The default model source and matcher code are fingerprinted
-automatically. The additive migration has not been applied to any live
-database as part of this change.
+model. The default model source, backend configuration, threshold configuration and
+matcher code are fingerprinted automatically. Cache validation does not load
+SentenceTransformer just to discover whether a saved result can be reused; a
+cache hit can therefore avoid a cold BGE model load as well as the similarity
+calculation. If model availability or weights change while the configured
+backend remains `auto`, set `BGE_MODEL_VERSION` to a new identifier so old
+results are invalidated. The additive migration has not been applied to any
+live database as part of this change.
 
 ## Automatic committee assignment
 
