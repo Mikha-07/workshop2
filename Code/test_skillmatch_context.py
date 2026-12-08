@@ -56,5 +56,31 @@ class SkillMatchContextWrapperTests(unittest.TestCase):
         )
 
 
+
+    def test_catalogue_entries_are_accepted_by_the_embedding_path(self):
+        """catalogue() stores "name"; the BGE path must not demand skill_name.
+
+        Regression: sentence() read row["skill_name"] only, so every BGE match
+        raised KeyError while the TF-IDF fallback worked.
+        """
+        encoder = Mock()
+        encoder.encode.side_effect = [
+            [[1.0, 0.0]],
+            [[1.0, 0.0]],
+        ]
+        with patch.object(skillmatch, "model", return_value=encoder):
+            score = skillmatch.contextual_similarity(
+                {"name": "Python", "category": "Programming", "vector": [1.0, 0.0]},
+                {"name": "Java", "category": "Programming", "vector": [1.0, 0.0]},
+            )
+
+        self.assertAlmostEqual(score, 1.0)
+        self.assertEqual(
+            encoder.encode.call_args_list[0],
+            call(["Vacancy requires: Python. py python3 pandas numpy scripting"],
+                 normalize_embeddings=True, show_progress_bar=False),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -273,8 +273,11 @@ def sentence(row):
     It uses only the catalogue name and maintained aliases; it never invents
     student evidence or proficiency.
     """
-    alias = ALIASES.get(row["skill_name"], "")
-    return (row["skill_name"] + ". " + alias).strip()
+    # Both shapes arrive here: raw database rows (skill_name) and entries
+    # from catalogue() (name), which the embedding path passes through.
+    name = row.get("skill_name") or row.get("name") or ""
+    alias = ALIASES.get(name, "")
+    return (name + ". " + alias).strip()
 
 
 def context_wrapper(role, row):
