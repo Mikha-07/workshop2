@@ -143,6 +143,7 @@ class MatchCacheFingerprintTests(unittest.TestCase):
             self.student, self.vacancy, model=version, formula=formula
         )
         cached = {
+            "student_id": 7,
             "vacancy_id": 22,
             "input_hash": fingerprint,
             "model_version": version,
@@ -185,6 +186,7 @@ class MatchCacheFingerprintTests(unittest.TestCase):
 
     def test_stale_fingerprint_recomputes(self):
         modules, fake_db, extras = self._fake_database([{
+            "student_id": 7,
             "vacancy_id": 22,
             "input_hash": "old-hash",
             "model_version": "model-v1|catalogue=catalogue-v1",
@@ -202,6 +204,44 @@ class MatchCacheFingerprintTests(unittest.TestCase):
         extras.execute_values.assert_called_once()
         self.assertFalse(result["cache_hit"])
         self.assertEqual(result["total_score"], 75.0)
+
+
+    def test_many_students_share_one_cache_read_and_batch_write(self):
+        students = [
+            self.student,
+            {**self.student, "student_id": 8, "cgpa": 3.8},
+            {**self.student, "student_id": 9, "cgpa": 3.2},
+        ]
+        modules, fake_db, extras = self._fake_database([])
+        compute = Mock(side_effect=self._computed_match)
+        with patch.dict(sys.modules, modules), \
+             patch.object(match_cache, "model_version", return_value="model-v1"), \
+             patch.object(match_cache, "formula_version", return_value="formula-v1"):
+            results = match_cache.get_many_students(students, self.vacancy, compute)
+
+        self.assertEqual(fake_db.query.call_count, 1)
+        self.assertEqual(compute.call_count, 3)
+        extras.execute_values.assert_called_once()
+        self.assertEqual(len(extras.execute_values.call_args.args[2]), 3)
+        self.assertEqual(set(results), {7, 8, 9})
+
+    def test_arbitrary_pair_batch_deduplicates_repeated_applications(self):
+        modules, fake_db, extras = self._fake_database([])
+        compute = Mock(side_effect=self._computed_match)
+        pairs = [
+            (self.student, self.vacancy),
+            (self.student, self.vacancy),
+            ({**self.student, "student_id": 8}, self.vacancy),
+        ]
+        with patch.dict(sys.modules, modules), \
+             patch.object(match_cache, "model_version", return_value="model-v1"), \
+             patch.object(match_cache, "formula_version", return_value="formula-v1"):
+            results = match_cache.get_pairs(pairs, compute)
+
+        self.assertEqual(fake_db.query.call_count, 1)
+        self.assertEqual(compute.call_count, 2)
+        self.assertEqual(len(results), 2)
+        self.assertEqual(len(extras.execute_values.call_args.args[2]), 2)
 
     def test_empty_batch_does_not_touch_database(self):
         modules, fake_db, extras = self._fake_database([])
