@@ -137,7 +137,8 @@ def load_student(user_id):
         "phone": s["phone"],
         # num() turns a missing CGPA into 0.0 for the score; the dashboard
         # shows the real value (or nothing) from this one.
-        "cgpa_value": s["cgpa"],
+        "cgpa_value": s["cgpa"],
+        "tuah_score": s.get("tuah_score"),
         "profile_status": s.get("profile_status"),
         "skills": {r["skill_id"]: r["proficiency"] or "basic" for r in skills},
         "experience": experience,
@@ -295,7 +296,7 @@ def compute_match(student, vac):
     checked (see combine) does not count. ``weights_used`` reports the weight
     each part actually had in the total.
     """
-    w_cgpa, w_skill, w_prog, w_exp = vac["weights"]
+    w_cgpa, w_skill, w_prog, w_tuah = vac["weights"]
 
     # skills: each vacancy skill counts by its weight, and the student's skill counts by proficiency
     total_w = got = 0.0
@@ -329,14 +330,16 @@ def compute_match(student, vac):
     cgpa = cgpa_score(student["cgpa"], vac["min_cgpa"])
     prog = programme_score(student["programme"], vac["programme"])
 
-    # experience: 6 months or more = 100
-    exp = min(100.0, experience_months(student["experience"]) / 6 * 100)
+    # TUAH is calculated outside LI-Match and reported by the student.
+    # Convert its official star band to a discrete 0-100 matching contribution.
+    # The original total remains stored on the student profile.
+    tuah_score = tuah.matching_score(student.get("tuah_score"))
 
     total, used = combine([
         ("cgpa", w_cgpa, cgpa),
         ("skills", w_skill, skill),
         ("programme", w_prog, prog),
-        ("experience", w_exp, exp),
+        ("tuah", w_tuah, tuah_score),
     ])
 
     return {
@@ -344,7 +347,8 @@ def compute_match(student, vac):
         "skill_score": round(skill, 1) if skill is not None else None,
         "cgpa_score": round(cgpa, 1),
         "programme_score": round(prog, 1) if prog is not None else None,
-        "experience_score": round(exp, 1),
+        "tuah_score": round(tuah_score, 1) if tuah_score is not None else None,
+        "experience_score": round(tuah_score, 1) if tuah_score is not None else None,
         "matched_skills": matched, "similar_skills": similar,
         "missing_skills": missing, "missing_required": missing_required,
         "weights_used": used, "computed_at": datetime.now(),
@@ -361,7 +365,8 @@ def match_from_row(m, vacancy=None):
     required = {s["name"] for s in vacancy["skills"] if s["required"]} if vacancy else set()
     return {"total_score": num(m["total_score"]), "skill_score": maybe_num(m["skill_score"]),
             "cgpa_score": maybe_num(m["cgpa_score"]), "programme_score": maybe_num(m["programme_score"]),
-            "experience_score": maybe_num(m["experience_score"]), "matched_skills": as_list(m["matched_skills"]),
+            "tuah_score": maybe_num(m.get("tuah_score", m.get("experience_score"))),
+            "experience_score": maybe_num(m.get("tuah_score", m.get("experience_score"))), "matched_skills": as_list(m["matched_skills"]),
             "similar_skills": [], "missing_skills": missing,
             "missing_required": [n for n in missing if n in required],
             "computed_at": m["computed_at"]}

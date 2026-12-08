@@ -19,6 +19,7 @@ be found stays empty for the student to complete.
 
 import json
 import logging
+import math
 import os
 import re
 from datetime import date, datetime
@@ -31,6 +32,7 @@ from psycopg2.extras import Json
 
 import cvtext
 import cv_evidence
+import committee_assignment
 import options
 import qualification
 from db import connection, lock_active_cv, query
@@ -335,6 +337,17 @@ def as_cgpa(value):
     return round(number, 2) if 0 <= number <= 4 else None
 
 
+def as_tuah_score(value):
+    """A non-negative student-reported TUAH score, or None when empty/invalid."""
+    if value is None or not str(value).strip():
+        return None
+    try:
+        number = float(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    return round(number, 2) if math.isfinite(number) and 0 <= number <= 100000 else None
+
+
 def as_money(value):
     try:
         number = float((value or "").strip())
@@ -361,6 +374,7 @@ def profile_values(student, preference):
         "matric_no": row["matric_no"] or "",
         "programme": row["programme"] or "",
         "cgpa": number(row["cgpa"]),
+        "tuah_score": number(row.get("tuah_score")),
         "phone": row["phone"] or "",
         "pref_location": pref.get("pref_location") or "",
         "pref_industry": pref.get("pref_industry") or "",
@@ -774,6 +788,7 @@ def profile(student):
             "matric_no": clip("matric_no", form.get("matric_no")),
             "programme": clip("programme", form.get("programme")),
             "cgpa": text(form.get("cgpa"), 10),
+            "tuah_score": text(form.get("tuah_score"), 16),
             "phone": clip("phone", form.get("phone")),
             "pref_location": clip("location", form.get("pref_location")),
             "pref_industry": text(form.get("pref_industry"), 80),
@@ -781,6 +796,7 @@ def profile(student):
             "min_allowance": text(form.get("min_allowance"), 12),
         }
         cgpa = as_cgpa(values["cgpa"])
+        tuah_score = as_tuah_score(values["tuah_score"])
         allowance = as_money(values["min_allowance"])
         duration = values["pref_duration_months"]
         duration = int(duration) if duration.isdigit() and int(duration) in options.DURATIONS else None
@@ -793,6 +809,8 @@ def profile(student):
             error = "Choose one of the listed programmes."
         elif values["cgpa"] and cgpa is None:
             error = "The CGPA must be a number between 0.00 and 4.00."
+        elif values["tuah_score"] and tuah_score is None:
+            error = "Enter a valid non-negative TUAH Index score, or leave it empty."
         elif values["min_allowance"] and allowance is None:
             error = "The minimum allowance must be a number, or left empty."
         elif values["pref_location"] and values["pref_location"] not in options.LOCATIONS:
@@ -806,16 +824,49 @@ def profile(student):
                         """
                         UPDATE student
                         SET full_name=%s, matric_no=%s, programme=%s,
-                            cgpa=%s, phone=%s, portfolio_url=%s
+                            cgpa=%s, tuah_score=%s, phone=%s, portfolio_url=%s
                         WHERE student_id=%s
                         """,
                         (values["full_name"], values["matric_no"],
-                         values["programme"] or None, cgpa,
+                         values["programme"] or None, cgpa, tuah_score,
                          values["phone"] or None,
                          url_for("module1.portfolio_public",
                                  student_id=row["student_id"]),
                          row["student_id"]),
                     )
+                    if row.get("committee_id") is None or row.get("committee_assignment_source") == "automatic":
+                        committee_id = committee_assignment.find_committee_id(
+                            cur, values["programme"]
+                        )
+                        if committee_id != row.get("committee_id"):
+                            cur.execute(
+                                """
+                                UPDATE student
+                                SET committee_id=%s, committee_assignment_source=%s
+                                WHERE student_id=%s
+                                  AND (committee_id IS NULL OR committee_assignment_source='automatic')
+                                RETURNING user_id
+                                """,
+                                (committee_id,
+                                 "automatic" if committee_id is not None else None,
+                                 row["student_id"]),
+                            )
+                            assigned = cur.fetchone()
+                            if assigned:
+                                committee_assignment.sync_student_placements(
+                                    cur, row["student_id"], committee_id
+                                )
+                                message = (
+                                    "You were automatically assigned to your programme's committee group."
+                                    if committee_id is not None else
+                                    "Your previous automatic committee assignment was cleared because your programme has no unique mapped committee account."
+                                )
+                                cur.execute(
+                                    "INSERT INTO notification (user_id, application_id, message) "
+                                    "VALUES (%s, NULL, %s)",
+                                    (assigned["user_id"], message),
+                                )
+
                     cur.execute(
                         """
                         INSERT INTO li_preference
@@ -1625,6 +1676,43 @@ def save_review(student, cv, data, cgpa, sections=None):
                  url_for("module1.portfolio_public", student_id=student_id),
                  student_id),
             )
+            cur.execute(
+                "SELECT committee_id, committee_assignment_source FROM student WHERE student_id=%s",
+                (student_id,),
+            )
+            current_committee = cur.fetchone()
+            if current_committee and (current_committee["committee_id"] is None or current_committee["committee_assignment_source"] == "automatic"):
+                committee_id = committee_assignment.find_committee_id(
+                    cur, data["programme"]
+                )
+                if committee_id != current_committee["committee_id"]:
+                    cur.execute(
+                        """
+                        UPDATE student
+                        SET committee_id=%s, committee_assignment_source=%s
+                        WHERE student_id=%s
+                          AND (committee_id IS NULL OR committee_assignment_source='automatic')
+                        RETURNING user_id
+                        """,
+                        (committee_id,
+                         "automatic" if committee_id is not None else None,
+                         student_id),
+                    )
+                    assigned = cur.fetchone()
+                    if assigned:
+                        committee_assignment.sync_student_placements(
+                            cur, student_id, committee_id
+                        )
+                        message = (
+                            "You were automatically assigned to your programme's committee group."
+                            if committee_id is not None else
+                            "Your previous automatic committee assignment was cleared because your programme has no unique mapped committee account."
+                        )
+                        cur.execute(
+                            "INSERT INTO notification (user_id, application_id, message) "
+                            "VALUES (%s, NULL, %s)",
+                            (assigned["user_id"], message),
+                        )
             cur.execute(
                 """
                 INSERT INTO user_profile (user_id, location, phone)

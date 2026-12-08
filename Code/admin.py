@@ -25,6 +25,7 @@ from psycopg2 import IntegrityError
 from werkzeug.security import generate_password_hash
 
 import matching
+import committee_assignment
 import options
 from db import connection, query
 from login import password_problem
@@ -661,14 +662,21 @@ def new_account():
                 user_id = cur.fetchone()["user_id"]
 
                 if role == "student":
+                    committee_id, assignment_source = (
+                        committee_assignment.resolve_admin_assignment(
+                            cur, details["programme"], details["committee_id"]
+                        )
+                    )
                     cur.execute(
                         """
-                        INSERT INTO student (user_id, committee_id, full_name, matric_no,
-                                             programme, cgpa, phone)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s)
+                        INSERT INTO student (user_id, committee_id,
+                                             committee_assignment_source,
+                                             full_name, matric_no, programme, cgpa, phone)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                         """,
-                        (user_id, details["committee_id"], full_name, details["matric_no"],
-                         details["programme"], details["cgpa"], phone),
+                        (user_id, committee_id, assignment_source, full_name,
+                         details["matric_no"], details["programme"],
+                         details["cgpa"], phone),
                     )
                 elif role == "employer":
                     cur.execute(
@@ -911,14 +919,21 @@ def import_rows(role, rows):
             user_id = cur.fetchone()["user_id"]
 
             if role == "student":
+                committee_id, assignment_source = (
+                    committee_assignment.resolve_admin_assignment(
+                        cur, details["programme"], details["committee_id"]
+                    )
+                )
                 cur.execute(
                     """
-                    INSERT INTO student (user_id, committee_id, full_name, matric_no,
-                                         programme, cgpa, phone)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    INSERT INTO student (user_id, committee_id,
+                                         committee_assignment_source,
+                                         full_name, matric_no, programme, cgpa, phone)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                     """,
-                    (user_id, details["committee_id"], full_name, details["matric_no"],
-                     details["programme"], details["cgpa"], phone),
+                    (user_id, committee_id, assignment_source, full_name,
+                     details["matric_no"], details["programme"],
+                     details["cgpa"], phone),
                 )
             else:
                 cur.execute(
@@ -1035,29 +1050,20 @@ def assign_committee():
             abort(400)
 
     row = query(
-        """UPDATE student SET committee_id=%s WHERE student_id=%s
-           RETURNING user_id, full_name""",
-        (committee_id, student_id),
+        """UPDATE student SET committee_id=%s,
+           committee_assignment_source=CASE WHEN %s IS NULL THEN NULL ELSE 'manual' END
+           WHERE student_id=%s RETURNING user_id, full_name""",
+        (committee_id, committee_id, student_id),
         one=True,
     )
 
     if not row:
         abort(404)
 
-    # A placement is supervised by the student's committee member, so a
-    # reassignment must move the placements with the student.
-    query(
-        """
-        UPDATE placement p
-        SET committee_id=%s
-        FROM offer o
-        JOIN application a ON a.application_id = o.application_id
-        WHERE p.offer_id = o.offer_id
-          AND a.student_id=%s
-          AND p.committee_id IS DISTINCT FROM %s
-        """,
-        (committee_id, student_id, committee_id),
-    )
+    # Existing placements follow the student's current committee supervisor.
+    def sync_placements(cur):
+        committee_assignment.sync_student_placements(cur, student_id, committee_id)
+    transaction(sync_placements)
 
     if committee_id is None:
         message = "You no longer have a committee member assigned. Contact the administrator."
@@ -1296,15 +1302,57 @@ def student_facts(student_id):
         flash(error, "error")
         return back
 
-    query(
-        """
-        UPDATE student
-        SET full_name=%s, matric_no=%s, programme=%s, cgpa=%s,
-            profile_status=%s, committee_id=%s
-        WHERE student_id=%s
-        """,
-        (full_name, matric, programme, cgpa, status, committee_id, student_id),
-    )
+    def save_student_facts(cur):
+        # Lock the row so a concurrent login/profile save cannot race this
+        # administrator correction or overwrite assignment provenance.
+        cur.execute(
+            "SELECT committee_id, committee_assignment_source, user_id "
+            "FROM student WHERE student_id=%s FOR UPDATE",
+            (student_id,),
+        )
+        current = cur.fetchone()
+        if not current:
+            raise LookupError
+
+        # Explicit choices are manual; a blank choice refreshes the
+        # programme mapping and clears stale/unresolvable automatic assignments.
+        final_committee_id, assignment_source = (
+            committee_assignment.resolve_admin_assignment(cur, programme, committee_id)
+        )
+
+        cur.execute(
+            """
+            UPDATE student
+            SET full_name=%s, matric_no=%s, programme=%s, cgpa=%s,
+                profile_status=%s, committee_id=%s,
+                committee_assignment_source=%s
+            WHERE student_id=%s
+            """,
+            (full_name, matric, programme, cgpa, status,
+             final_committee_id, assignment_source, student_id),
+        )
+
+        if final_committee_id != current["committee_id"]:
+            committee_assignment.sync_student_placements(
+                cur, student_id, final_committee_id
+            )
+            if final_committee_id is not None and assignment_source == "automatic":
+                message = "You were automatically assigned to your programme's committee group."
+            elif final_committee_id is None and current["committee_id"] is not None:
+                message = "Your previous automatic committee assignment was cleared because your programme no longer has a unique mapped committee account."
+            else:
+                message = None
+            if message:
+                cur.execute(
+                    "INSERT INTO notification (user_id, application_id, message) "
+                    "VALUES (%s, NULL, %s)",
+                    (current["user_id"], message),
+                )
+
+    try:
+        transaction(save_student_facts)
+    except LookupError:
+        abort(404)
 
     # The profile cache in profiles.py may still hold the old name for a few seconds.
     try:

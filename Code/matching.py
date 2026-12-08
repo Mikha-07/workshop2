@@ -10,7 +10,7 @@ exactly one implementation of the formula:
     CGPA        70-100 when it meets the vacancy minimum, below 50 when it does
                 not
     programme   same programme 100, related programme 50, other 0
-    experience  100 once the student has six months or more
+    TUAH        student-reported total mapped to official star band (0-100 in 20-point steps)
 
 Those four 0-100 parts are combined with the weights the employer saved for
 that vacancy in match_config, so one student can rank differently for two
@@ -107,7 +107,7 @@ PARTS = (
     ("skill_score", "Skills", "skill_weight"),
     ("cgpa_score", "CGPA", "cgpa_weight"),
     ("programme_score", "Programme", "programme_weight"),
-    ("experience_score", "Experience", "experience_weight"),
+    ("experience_score", "TUAH Index", "experience_weight"),
 )
 
 
@@ -116,7 +116,7 @@ PARTS = (
 # ===================================================================
 STUDENT_SQL = """
     SELECT s.student_id, s.user_id, s.full_name, s.matric_no, s.programme,
-           s.cgpa, s.profile_status, s.committee_id
+           s.cgpa, s.tuah_score, s.profile_status, s.committee_id
     FROM student s
 """
 
@@ -186,6 +186,7 @@ def load_students(student_ids=None):
         "matric_no": r["matric_no"],
         "programme": r["programme"],
         "cgpa": MODULE3.num(r["cgpa"]),
+        "tuah_score": MODULE3.maybe_num(r["tuah_score"]),
         "profile_status": r["profile_status"],
         "committee_id": r["committee_id"],
         "skills": skills[r["student_id"]],
@@ -234,7 +235,7 @@ PART_WEIGHT_KEYS = {
     "skill_weight": "skills",
     "cgpa_weight": "cgpa",
     "programme_weight": "programme",
-    "experience_weight": "experience",
+    "experience_weight": "tuah",
 }
 
 
@@ -244,7 +245,7 @@ PART_NOTES = {
                     "a skill credited through a close one earns its share of it"),
     "cgpa_score": "70 at the vacancy minimum, rising to 100 at 4.00; below it, under 50",
     "programme_score": "same programme 100 \u00b7 related 50 \u00b7 other 0",
-    "experience_score": "months of confirmed experience \u00f7 6 \u00d7 100, never more than 100",
+    "experience_score": "student-reported TUAH total mapped by official star band: 0, 20, 40, 60, 80 or 100; missing scores are excluded",
 }
 
 
@@ -481,18 +482,17 @@ def explain(parts, total, match, vacancy, student):
                      % (programme or "any programme", student.get("programme") or "none",
                         fit, prog_part["score"], prog_part["points"] or 0))
 
-    months = MODULE3.experience_months(student.get("experience") or [])
-    exp_part = by_key["experience_score"]
-    if months >= 6:
-        lines.append("Experience: %d months confirmed, and 6 months is full marks, so "
-                     "100 of 100 and %.1f points."
-                     % (months, exp_part["points"] or 0))
-    elif months:
-        lines.append("Experience: %d months confirmed; 6 months is full marks, so %.1f "
-                     "of 100 and %.1f points."
-                     % (months, exp_part["score"], exp_part["points"] or 0))
+    raw_tuah = student.get("tuah_score")
+    tuah_part = by_key["experience_score"]
+    if raw_tuah is None:
+        lines.append("TUAH Index: the student has not reported a score, so this part is "
+                     "left out and its weight is shared among the other available parts.")
     else:
-        lines.append("Experience: nothing confirmed yet, so 0 of 100 and no points here.")
+        lines.append("TUAH Index: the student reported %.2f points. LI-Match maps "
+                     "the official TUAH star band to a matching contribution of 0, 20, "
+                     "40, 60, 80 or 100. This adds %.1f points to this match. The reported "
+                     "score is not independently verified."
+                     % (raw_tuah, tuah_part["points"] or 0))
 
     # --- the single part that costs the most ---------------------------------
     scored = [p for p in parts if p["score"] is not None and p["weight"] is not None]
@@ -611,7 +611,7 @@ def refresh_stored_matches(vacancy_id=None, student_id=None):
             continue
         m = MODULE3.compute_match(student, vacancy)
         updates.append((r["match_id"], m["total_score"], m["skill_score"], m["cgpa_score"],
-                        m["programme_score"], m["experience_score"],
+                        m["programme_score"], m["tuah_score"] if m.get("tuah_score") is not None else m["experience_score"],
                         Json(m["matched_skills"]), Json(m["missing_skills"])))
 
     if not updates:
@@ -657,7 +657,7 @@ def print_vacancy_ranking(vacancy, ranked, limit):
         return
 
     print("  %-3s %-28s %-6s %7s %7s %6s %6s %7s  %s" %
-          ("#", "Student", "CGPA", "Skills", "CGPA%", "Prog", "Exp", "Total", "Missing required"))
+          ("#", "Student", "CGPA", "Skills", "CGPA%", "Prog", "TUAH", "Total", "Missing required"))
     for position, row in enumerate(ranked[:limit], start=1):
         s, m = row["student"], row["match"]
         print("  %-3d %-28s %-6.2f %s %s %s %s %7.1f  %s" % (
@@ -691,7 +691,7 @@ def write_csv(path, rows):
         writer = csv.writer(fh)
         writer.writerow(["vacancy_id", "vacancy", "company", "student_id", "student",
                          "programme", "cgpa", "skill_score", "cgpa_score", "programme_score",
-                         "experience_score", "total_score", "missing_required"])
+                         "tuah_score", "total_score", "missing_required"])
         for v, ranked in rows:
             for row in ranked:
                 s, m = row["student"], row["match"]

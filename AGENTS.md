@@ -60,7 +60,7 @@ Maintain and improve LI-Match AI, a Flask/PostgreSQL industrial-training and int
 
 - LI-Match does **not** calculate the UTeM TUAH Index. Students report a TUAH score calculated outside LI-Match. The system should label it as self-reported and must not imply independent verification.
 - The agreed direction is to replace the work-experience matching factor with TUAH, while retaining work-experience records as profile information. Do not implement a TUAH calculator.
-- The proposed handling of a reported TUAH score above 100 (cap its matching contribution while retaining the original reported value for display) has not yet been confirmed. Do not silently make that product decision; keep the conversion isolated and clearly documented until confirmed.
+- TUAH matching uses the official discrete star bands as a 0–100 contribution: below 81 = 0; 81–100 = 20; 101–200 = 40; 201–300 = 60; 301–400 = 80; above 400 = 100. Preserve the original reported total for display. Example: 185 points (2 stars) contributes 40. LI-Match does not calculate TUAH.
 - A missing TUAH score should be treated as unavailable, not as zero; use the matching engine's existing missing-factor/weight-renormalisation behaviour where applicable.
 - The two intended committee groups are **Artificial Intelligence** and **Cyber Security**. The confirmed undergraduate programme mapping is BAXI (Computer Science — Artificial Intelligence) to AI and BAXZ (Computer Science — Computer Security) to Cyber Security.
 - Do not auto-assign students to fabricated committee staff accounts. Actual committee login accounts require real staff details. Any automatic assignment must preserve an existing administrator assignment and leave unknown/unmapped programmes unassigned for admin review.

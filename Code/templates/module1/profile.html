@@ -22,6 +22,7 @@
           {{ s.row.programme or 'Programme not set' }}
           &middot; {{ s.row.matric_no or 'No matric number' }}
           {% if s.row.cgpa is not none %}&middot; CGPA {{ '%.2f'|format(s.row.cgpa) }}{% endif %}
+          &middot; TUAH {{ '%.2f'|format(s.row.tuah_score) if s.row.tuah_score is not none else 'Not reported' }} (self-reported)
           &middot;
           <span class="tag {{ status_cls.get(s.row.profile_status, 'draft') }}">{{ status_labels.get(s.row.profile_status, s.row.profile_status) }}</span>
           {% if s.row.profile_confirmed_at %}
@@ -71,6 +72,11 @@
 
     <label>CGPA
       <input type="text" name="cgpa" value="{{ v.cgpa }}" inputmode="decimal" placeholder="0.00 to 4.00">
+    </label>
+
+    <label>TUAH Index score (self-reported)
+      <input type="number" name="tuah_score" value="{{ v.tuah_score }}" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="Enter your calculated TUAH score">
+      <span class="hint">Enter the score calculated outside LI-Match. It is self-reported and is not independently verified.</span>
     </label>
 
     <label>Phone number
