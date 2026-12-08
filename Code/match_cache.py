@@ -44,6 +44,8 @@ def formula_version():
     """Hash the scoring functions so code changes automatically invalidate rows."""
     import inspect
     import MODULE3
+    import programmematch
+    import programme_intelligence
     import tuah
 
     functions = (
@@ -51,7 +53,8 @@ def formula_version():
         MODULE3.combine,
         MODULE3.cgpa_score,
         MODULE3.programme_score,
-        MODULE3.programme_key,
+        programmematch.score,
+        programme_intelligence.analyse,
         MODULE3.num,
         tuah.matching_score,
         input_fingerprint,
@@ -64,7 +67,10 @@ def formula_version():
     source += "|cache-schema=%s" % CACHE_SCHEMA_VERSION
     source += json.dumps(_stable_value({
         "proficiency_credit": MODULE3.PROF_CREDIT,
-        "related_programmes": MODULE3.RELATED_KEYS,
+        # Sorted because the tables are sets: str(set) is not stable.
+        "programme_aliases": sorted(programmematch._FAMILY_ALIASES),
+        "programme_related": [sorted(group)
+                              for group in programmematch._RELATED_GROUPS],
     }), sort_keys=True)
     digest = hashlib.sha256(source.encode("utf-8")).hexdigest()[:16]
     return "%s|%s" % (FORMULA_VERSION, digest)
