@@ -101,3 +101,16 @@ def find_committee_id(cursor, programme):
     )
     rows = cursor.fetchall()
     return rows[0]["committee_id"] if len(rows) == 1 else None
+
+
+
+def resolve_admin_assignment(cursor, programme, selected_committee_id):
+    """Return (committee_id, provenance) for an administrator profile edit.
+
+    An explicit selection is manual. A blank selection requests the unique
+    programme mapping; unknown, missing, or ambiguous mappings clear it.
+    """
+    if selected_committee_id is not None:
+        return selected_committee_id, "manual"
+    mapped_id = find_committee_id(cursor, programme)
+    return mapped_id, "automatic" if mapped_id is not None else None
