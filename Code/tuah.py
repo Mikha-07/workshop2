@@ -1,28 +1,38 @@
-"""Utilities for using a student-reported TUAH Index in matching.
+"""Convert the externally calculated TUAH Index star band to match points.
 
-LI-Match does not calculate the UTeM TUAH Index. Students enter the score
-calculated by the university's process. This module only converts that
-reported value to the match engine's 0-100 scale.
+LI-Match never calculates TUAH. Students report the total calculated by the
+university's TUAH system. The official star bands are used as a discrete
+matching contribution: 0 stars=0, 1=20, 2=40, 3=60, 4=80, 5=100.
 """
 
 import math
 
-MATCHING_REFERENCE_SCORE = 400.0
 
+def star_rating(reported_score):
+    """Return the official 0-5 star band for a non-negative TUAH total.
 
-def matching_score(reported_score, reference_score=MATCHING_REFERENCE_SCORE):
-    """Return a 0-100 matching contribution, or None when no score was reported.
-
-    The five-star TUAH band begins above 400 points. 400 is therefore used as
-    the reference ceiling; higher reported scores retain their original value
-    on the profile but cannot contribute more than 100 to matching.
+    Published bands: 81-100 (1), 101-200 (2), 201-300 (3),
+    301-400 (4), and above 400 (5). Scores below 81 have no star.
     """
     if reported_score is None:
         return None
     value = float(reported_score)
-    ceiling = float(reference_score)
     if not math.isfinite(value) or value < 0:
         raise ValueError("TUAH score must be a finite non-negative number")
-    if ceiling <= 0:
-        raise ValueError("reference score must be positive")
-    return min(100.0, value / ceiling * 100.0)
+    if value < 81:
+        return 0
+    if value <= 100:
+        return 1
+    if value <= 200:
+        return 2
+    if value <= 300:
+        return 3
+    if value <= 400:
+        return 4
+    return 5
+
+
+def matching_score(reported_score):
+    """Return the star-based 0-100 matching contribution, or None if missing."""
+    stars = star_rating(reported_score)
+    return None if stars is None else float(stars * 20)
