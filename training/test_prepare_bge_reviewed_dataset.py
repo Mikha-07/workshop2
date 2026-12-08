@@ -58,7 +58,7 @@ class PrepareBgeReviewedDatasetTests(unittest.TestCase):
     def test_rejects_incomplete_nonreverse_group(self):
         rows = make_rows()
         rows[1]["student_skill_id"] = 999
-        with self.assertRaisesRegex(ValueError, "duplicate/non-reverse"):
+        with self.assertRaisesRegex(ValueError, "does not match skill IDs"):
             split_reviewed_rows(rows)
 
     def test_deterministic_split(self):
