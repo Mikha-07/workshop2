@@ -158,6 +158,8 @@ def main(argv=None) -> int:
     parser.add_argument("--epochs", type=int, default=3)
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--seed", type=int, default=20261208)
+    parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto",
+                        help="training device; auto uses CUDA when available")
     args = parser.parse_args(argv)
     if args.epochs < 1 or args.batch_size < 1:
         parser.error("--epochs and --batch-size must be positive")
@@ -173,13 +175,18 @@ def main(argv=None) -> int:
         raise SystemExit("Each train, validation and test split must contain both labels (0 and 1).")
 
     try:
+        import torch
         from sentence_transformers import SentenceTransformer, InputExample, losses
         from torch.utils.data import DataLoader
     except ImportError as exc:
         raise SystemExit("Install sentence-transformers and torch before fine-tuning.") from exc
 
+    if args.device == "cuda" and not torch.cuda.is_available():
+        raise SystemExit("--device cuda was requested, but CUDA is not available.")
+    device = ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
+
     args.out.mkdir(parents=True, exist_ok=True)
-    model = SentenceTransformer(args.model, device="cpu")
+    model = SentenceTransformer(args.model, device=device)
     val = splits["validation"]
     test = splits["test"]
 
@@ -203,7 +210,7 @@ def main(argv=None) -> int:
         show_progress_bar=True,
     )
 
-    tuned = SentenceTransformer(str(args.out / "fine_tuned_model"), device="cpu")
+    tuned = SentenceTransformer(str(args.out / "fine_tuned_model"), device=device)
     tuned_val = cosine_scores(tuned, val, role_prefix=True)
     tuned_threshold = best_threshold(tuned_val, val_labels)["threshold"]
     tuned_test = cosine_scores(tuned, test, role_prefix=True)
@@ -215,6 +222,7 @@ def main(argv=None) -> int:
         "fine_tuned_model_path": str(args.out / "fine_tuned_model"),
         "epochs": args.epochs,
         "batch_size": args.batch_size,
+        "device": device,
         "seed": args.seed,
         "label_meaning": {"1": "student-held skill can satisfy vacancy-wanted skill",
                           "0": "student-held skill cannot satisfy vacancy-wanted skill"},
