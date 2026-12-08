@@ -162,11 +162,14 @@ until one is accepted. Accepting a second offer is still refused.
 
 LI-Match accepts a **student-reported TUAH Index score**; it does not calculate or verify the university's Index. The value is stored in `student.tuah_score` and is shown as self-reported.
 
-Apply the additive database migration before running the updated application:
+Apply both additive database migrations before running the updated application. Run them in this order from the `Code` directory:
 
 ```powershell
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/2026-12-08_tuah_score.sql
+psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/2026-12-08_committee_assignment_source.sql
 ```
+
+The migrations add nullable columns and constraints; they do not drop existing profile, matching, or committee data. Existing committee assignment provenance stays NULL because the original source cannot be reliably inferred. Until an assignment is explicitly recorded as automatic or manual, the application treats an existing non-null assignment as administrator-controlled.
 
 The reported score is retained unchanged. For matching only, LI-Match maps the official TUAH star band to a discrete 0–100 contribution: below 81 points = 0; 81–100 = 20; 101–200 = 40; 201–300 = 60; 301–400 = 80; above 400 = 100. For example, the supplied TUAH screenshot shows 185 total points and two stars, so it contributes 40 matching points. A missing score is unavailable and its factor weight is redistributed by the existing weighted-average logic. LI-Match does not calculate the Index or independently verify the reported score.
 
@@ -179,4 +182,4 @@ The current committee model stores individual staff accounts, not standalone gro
 - **AI:** BAXI, Artificial Intelligence, or the official Bachelor of Computer Science (Artificial Intelligence) with Honours title. Accepted committee department labels: `AI`, `Artificial Intelligence`, `Faculty of Artificial Intelligence`, or `Computer Science Artificial Intelligence`.
 - **Cyber Security:** BAXZ, Cyber Security, Computer Security, or the official Bachelor of Computer Science (Computer Security) with Honours title. Accepted department labels: `Cyber Security`, `Cybersecurity`, `Computer Security`, `Faculty of Cyber Security`, or `Computer Science Computer Security`.
 
-The check runs when an administrator creates/imports a student, when a student saves profile or CV-derived personal details, and at sign-in. Existing assignments are never overwritten. Missing, inactive, unknown, or ambiguous group accounts leave the student unassigned for admin review. No committee accounts are created automatically; administrators must create accounts using real staff details.
+The check runs when an administrator creates/imports a student, when a student saves profile or CV-derived personal details, when an administrator edits programme details, and at sign-in. Explicit administrator assignments are preserved during automatic checks. Automatically assigned students are refreshed when their programme changes; stale automatic assignments are cleared when the new programme has no unique active group account. Existing placements follow the student's changed committee supervisor. Missing, inactive, unknown, or ambiguous group accounts leave the student unassigned for admin review. No committee accounts are created automatically; administrators must create accounts using real staff details.
