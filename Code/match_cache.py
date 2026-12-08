@@ -56,7 +56,7 @@ def formula_version():
         tuah.matching_score,
         input_fingerprint,
         _stable_value,
-        _ensure_catalogue_current,
+        _ensure_matcher_cache_current,
         model_version,
     )
     source = "\n".join(inspect.getsource(function) for function in functions)
@@ -84,8 +84,8 @@ def _stable_value(value):
     return str(value)
 
 
-def _ensure_catalogue_current(version):
-    """Clear skillmatch's process-local vectors when the DB taxonomy changes."""
+def _ensure_matcher_cache_current(version):
+    """Clear process-local matcher vectors when taxonomy or config changes."""
     global _CATALOGUE_VERSION
     if _CATALOGUE_VERSION != version:
         import skillmatch
@@ -201,7 +201,7 @@ def get_pairs(pairs, compute_fn):
         one=True,
     )
     version = "%s|catalogue=%s" % (version, cache_state["catalogue_version"])
-    _ensure_catalogue_current(version)
+    _ensure_matcher_cache_current(version)
     fingerprints = {
         key: input_fingerprint(student, vacancy, model=version, formula=active_formula)
         for key, (student, vacancy) in unique_pairs.items()
