@@ -22,7 +22,7 @@ SKILLS = {
     "PROG": [
         "Assembly Language", "Bash Scripting", "C", "C++", "C#", "Dart",
         "Go Programming", "Java", "JavaScript", "Kotlin", "MATLAB",
-        " PHP", "Python", "R Programming", "Ruby", "Rust", "Scala",
+        "PHP", "Python", "R Programming", "Ruby", "Rust", "Scala",
         "SQL", "Swift", "TypeScript", "Visual Basic", "PowerShell",
     ],
     "WEB": [
