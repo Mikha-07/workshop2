@@ -1,5 +1,6 @@
 {% extends "employer/layout.html" %}
 {% block title %}Dashboard{% endblock %}
+{% from "_pagination.html" import pager %}
 {% block body %}
 <section class="hero">
   <div>
@@ -22,10 +23,10 @@
 
 <div class="stats">
   <a class="stat" href="#your-vacancies"><b>{{ stats.open_count }}</b><span>Open vacancies</span></a>
-  <a class="stat" href="{{ url_for('employer.applicants', vacancy_id=vacancies[0].vacancy_id, status='applied') if vacancies else url_for('employer.dashboard') }}"><b>{{ stats.new_applicants }}</b><span>New applicants</span></a>
-  <a class="stat" href="{{ url_for('employer.applicants', vacancy_id=vacancies[0].vacancy_id, status='shortlisted') if vacancies else url_for('employer.dashboard') }}"><b>{{ stats.shortlisted }}</b><span>Shortlisted</span></a>
-  <a class="stat" href="{{ url_for('employer.applicants', vacancy_id=vacancies[0].vacancy_id, status='interview') if vacancies else url_for('employer.dashboard') }}"><b>{{ stats.interviews }}</b><span>In interview</span></a>
-  <a class="stat" href="{{ url_for('employer.applicants', vacancy_id=vacancies[0].vacancy_id, status='offered') if vacancies else url_for('employer.dashboard') }}"><b>{{ stats.offers }}</b><span>Offers sent</span></a>
+  <a class="stat" href="{{ url_for('employer.all_applicants', status='applied') }}"><b>{{ stats.new_applicants }}</b><span>New applicants</span></a>
+  <a class="stat" href="{{ url_for('employer.all_applicants', status='shortlisted') }}"><b>{{ stats.shortlisted }}</b><span>Shortlisted</span></a>
+  <a class="stat" href="{{ url_for('employer.all_applicants', status='interview') }}"><b>{{ stats.interviews }}</b><span>In interview</span></a>
+  <a class="stat" href="{{ url_for('employer.all_applicants', status='offered') }}"><b>{{ stats.offers }}</b><span>Offers sent</span></a>
 </div>
 
 <div class="panels">
@@ -68,6 +69,11 @@
       <option value="published" {% if status_filter == 'published' %}selected{% endif %}>Published</option>
       <option value="closed" {% if status_filter == 'closed' %}selected{% endif %}>Closed</option>
       <option value="deleted" {% if status_filter == 'deleted' %}selected{% endif %}>Deleted</option>
+    </select></label>
+    <label>Sort by <select name="sort">
+      <option value="newest"{% if sort == 'newest' %} selected{% endif %}>Newest first</option>
+      <option value="title"{% if sort == 'title' %} selected{% endif %}>Title (A-Z)</option>
+      <option value="applicants"{% if sort == 'applicants' %} selected{% endif %}>Most applicants</option>
     </select></label>
     <div class="actions" style="align-items:end"><button class="btn small">Filter</button>
       <a class="link" href="{{ url_for('employer.dashboard') }}">Clear</a></div>
@@ -122,5 +128,6 @@
   </tr>
   {% endfor %}
 </table></div>
+{{ pager(pg, 'employer.dashboard', {'q': q, 'status': status_filter, 'sort': sort}) }}
 {% endif %}
 {% endblock %}

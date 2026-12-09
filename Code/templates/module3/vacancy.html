@@ -50,7 +50,7 @@
       ('Skills', row.match.skill_score, row.match.weights_used.get('skills')),
       ('CGPA', row.match.cgpa_score, row.match.weights_used.get('cgpa')),
       ('Programme', row.match.programme_score, row.match.weights_used.get('programme')),
-      ('Experience', row.match.experience_score, row.match.weights_used.get('experience'))
+      ('TUAH Index', row.match.tuah_score, row.match.weights_used.get('tuah'))
     ] %}
     <div class="wide"><table>
       <tr><th>Part</th><th>Score</th><th>Weight</th><th>Points</th></tr>
@@ -65,6 +65,12 @@
       {% endif %}
       {% endfor %}
     </table></div>
+    <p class="tuah-note">
+      The TUAH Index row is your self-reported total, mapped to the official
+      star bands. The weights are set by the employer for this vacancy; LI-Match
+      does not calculate or verify TUAH.
+    </p>
+    {% include "_tuah_explanation.html" %}
     {% if row.match.matched_skills %}
     <p class="ok">Matched: {{ row.match.matched_skills|join(', ') }}</p>
     {% endif %}

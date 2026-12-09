@@ -1,0 +1,61 @@
+name: Committee assignment unit tests
+
+on:
+  pull_request:
+    paths:
+      - "Code/committee_assignment.py"
+      - "Code/login.py"
+      - "Code/admin.py"
+      - "Code/MODULE1.py"
+      - "Code/MODULE3.py"
+      - "Code/matching.py"
+      - "Code/migrations/2026-12-08_tuah_score.sql"
+      - "Code/migrations/2026-12-08_committee_assignment_source.sql"
+      - "Code/templates/module1/profile.html"
+      - "Code/templates/module1/profile_review.html"
+      - "Code/templates/module3/application.html"
+      - "Code/templates/module3/vacancy.html"
+      - "Code/templates/admin/committee.html"
+      - "Code/README.md"
+      - "Code/options.py"
+      - "Code/test_committee_assignment.py"
+      - "Code/tuah.py"
+      - "Code/test_tuah.py"
+      - ".github/workflows/committee-assignment-tests.yml"
+  push:
+    paths:
+      - "Code/committee_assignment.py"
+      - "Code/login.py"
+      - "Code/admin.py"
+      - "Code/MODULE1.py"
+      - "Code/MODULE3.py"
+      - "Code/matching.py"
+      - "Code/migrations/2026-12-08_tuah_score.sql"
+      - "Code/migrations/2026-12-08_committee_assignment_source.sql"
+      - "Code/templates/module1/profile.html"
+      - "Code/templates/module1/profile_review.html"
+      - "Code/templates/module3/application.html"
+      - "Code/templates/module3/vacancy.html"
+      - "Code/templates/admin/committee.html"
+      - "Code/README.md"
+      - "Code/options.py"
+      - "Code/test_committee_assignment.py"
+      - "Code/tuah.py"
+      - "Code/test_tuah.py"
+      - ".github/workflows/committee-assignment-tests.yml"
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Code
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile changed application modules
+        run: python -m py_compile committee_assignment.py login.py admin.py MODULE1.py MODULE3.py matching.py options.py tuah.py
+      - name: Run pure unit tests
+        run: python -m unittest test_committee_assignment test_tuah -v

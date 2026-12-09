@@ -87,6 +87,15 @@ WRITE_MINCONN = _env_number("DB_WRITE_MINCONN", 2, int)
 # retry loop, because the pool size is the bound, not the client.
 MAX_ATTEMPTS = 2
 
+# A pooled connection that has sat idle this long is pinged before it is used.
+# Neon closes idle connections, and psycopg2 only notices when a statement
+# fails: on a transactional connection that failure lands in the middle of a
+# multi-statement write, which cannot be retried safely (the test suite saw the
+# CV review save die with "server closed the connection unexpectedly"). One
+# cheap SELECT 1 on a possibly-stale handle is much less work than a failed
+# save, and fresh or recently-used handles are not pinged at all.
+STALE_AFTER = _env_number("DB_STALE_AFTER", 20.0)
+
 
 class DatabaseUnavailable(RuntimeError):
     """The pool stayed saturated for longer than ``ACQUIRE_TIMEOUT``.
@@ -161,6 +170,7 @@ class _BoundedPool:
         self._slots = threading.Semaphore(maxconn)
         self._state_lock = threading.Lock()
         self._borrowed = set()  # id(conn) currently holding a permit
+        self._last_used = {}    # id(conn) -> time it was last given back
         self._stats = {
             "acquired": 0, "timed_out": 0, "errors": 0,
             "waited_total": 0.0, "max_wait": 0.0, "peak_in_use": 0,
@@ -168,15 +178,33 @@ class _BoundedPool:
 
     # -- creation ---------------------------------------------------------
     def _ensure(self):
-        """Create the underlying pool once per process."""
+        """Create the underlying pool once per process.
+
+        One retry covers a dial that the server drops during the handshake
+        (seen with Neon: "server closed the connection unexpectedly" from
+        ``psycopg2.connect`` itself). Nothing has run on a connection that
+        never opened, so retrying is safe, and only one retry is made.
+        """
         if self._inner is not None:
             return self._inner
         with self._init_lock:
             if self._inner is None:
-                self._inner = pool.ThreadedConnectionPool(
-                    self.minconn, self.maxconn, os.environ["DATABASE_URL"],
-                    cursor_factory=RealDictCursor, **CONNECT_ARGS,
-                )
+                for attempt in (1, 2):
+                    try:
+                        self._inner = pool.ThreadedConnectionPool(
+                            self.minconn, self.maxconn,
+                            os.environ["DATABASE_URL"],
+                            cursor_factory=RealDictCursor, **CONNECT_ARGS,
+                        )
+                        break
+                    except OperationalError as exc:
+                        if attempt == 2:
+                            raise
+                        _TIMER_LOG.warning(
+                            "pool '%s' could not dial (%s); retrying once",
+                            self.name, exc,
+                        )
+                        time.sleep(1.0)
         return self._inner
 
     # -- borrow / return ---------------------------------------------------
@@ -205,6 +233,7 @@ class _BoundedPool:
 
         try:
             conn = inner.getconn()
+            conn = self._fresh(conn)
         except Exception as exc:  # PoolError, connection failure, ...
             self._slots.release()
             self._record_wait(waited, error=True)
@@ -239,6 +268,12 @@ class _BoundedPool:
         except Exception:
             dead = True
 
+        with self._state_lock:
+            if dead:
+                self._last_used.pop(id(conn), None)
+            else:
+                self._last_used[id(conn)] = time.time()
+
         try:
             if self._inner is not None:
                 # close=True drops a dead handle instead of pooling it, so the
@@ -256,6 +291,50 @@ class _BoundedPool:
                 pass
         finally:
             self._slots.release()
+
+    # -- stale-handle handling ---------------------------------------------
+    def _fresh(self, conn):
+        """Replace a pooled handle the server may have closed while it sat idle.
+
+        A handle used within ``STALE_AFTER`` seconds is returned untouched, so
+        steady traffic pays nothing. Only a long-idle handle is pinged, and if
+        the server has already dropped it, a new connection takes its place on
+        the same permit.
+        """
+        with self._state_lock:
+            last = self._last_used.get(id(conn))
+        if last is None or (time.time() - last) < STALE_AFTER:
+            return conn
+        if self._ping(conn):
+            return conn
+
+        _TIMER_LOG.warning("discarding a stale pooled connection (%s)", self.name)
+        try:
+            conn.close()
+        except Exception:
+            pass
+        self._inner.putconn(conn, close=True)
+        with self._state_lock:
+            self._last_used.pop(id(conn), None)
+        return self._inner.getconn()
+
+    @staticmethod
+    def _ping(conn):
+        """True when the server still answers on this connection."""
+        try:
+            if conn.closed:
+                return False
+            previous = conn.autocommit
+            conn.autocommit = True  # ping outside any transaction
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT 1")
+                    cur.fetchone()
+            finally:
+                conn.autocommit = previous
+            return True
+        except Exception:
+            return False
 
     # -- compatibility with the plain pool interface ------------------------
     def getconn(self):

@@ -1,5 +1,6 @@
 {% extends "employer/layout.html" %}
 {% block title %}Applicants{% endblock %}
+{% from "_pagination.html" import pager %}
 
 {% block head_extra %}
 {{ super() }}
@@ -14,30 +15,50 @@
   <span class="muted">{{ total_applicants }} application{{ '' if total_applicants == 1 else 's' }} across your vacancies</span>
 </div>
 
-<p class="actions">
-  {% for key, label in filters %}
-  <a class="btn small {{ '' if wanted == key else 'gray' }}"
-     href="{{ url_for('employer.applicants', vacancy_id=a.vacancy_id, status=key) if a.vacancy_id else url_for('employer.dashboard') }}">
-    {{ label }} ({{ counts.get(key, 0) }})
-  </a>
-  {% endfor %}
-</p>
+<form class="table-tools" method="get">
+  <label class="grow">Search
+    <input type="search" name="q" value="{{ q }}" placeholder="Student, matric number or vacancy">
+  </label>
+  <label>Status
+    <select name="status">
+      {% for key, label in filters %}
+      <option value="{{ key }}"{% if wanted == key %} selected{% endif %}>{{ label }} ({{ counts.get(key, 0) }})</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Sort by
+    <select name="sort">
+      <option value="recent"{% if sort == 'recent' %} selected{% endif %}>Most recent application</option>
+      <option value="score"{% if sort == 'score' %} selected{% endif %}>Best match first</option>
+      <option value="name"{% if sort == 'name' %} selected{% endif %}>Student name</option>
+    </select>
+  </label>
+  <div class="actions">
+    <button class="btn small">Apply</button>
+    <a class="link" href="{{ url_for('employer.all_applicants') }}">Clear</a>
+  </div>
+</form>
 
 <p class="muted">
-  Showing {{ applicants|length }} of {{ total_applicants }}.
+  Showing the applications that match these filters. TUAH Index values are
+  reported by the student and are not calculated by LI-Match; the TUAH column
+  shows the reported total and the star band that becomes its matching
+  contribution.
 </p>
+
+{% include "_tuah_explanation.html" %}
 
 {% if not applicants %}
 <p class="muted">
   {% if total_applicants %}
-  No applicant has this status right now.
+  No applicant matches these filters.
   {% else %}
   No applications yet. Publish a vacancy to start receiving them.
   {% endif %}
 </p>
 {% else %}
 <div class="wide"><table>
-  <tr><th>Student</th><th>Vacancy</th><th>Programme</th><th>Level</th><th>Match</th><th>Status</th><th>Applied</th><th></th></tr>
+  <tr><th>Student</th><th>Vacancy</th><th>Programme</th><th>Level</th><th>Match</th><th>TUAH</th><th>Status</th><th>Applied</th><th>Offer</th><th></th></tr>
   {% for a in applicants %}
   <tr>
     <td>{{ a.full_name }}<br><span class="muted">{{ a.matric_no or '-' }}</span></td>
@@ -48,14 +69,25 @@
       {% if a.total_score is not none %}<b>{{ '%.1f'|format(a.total_score) }}%</b>{% else %}<span class="muted">Pending</span>{% endif %}
       {% if a.category %}<br><span class="match-pill {{ a.category.css }}">{{ a.category.label }}</span>{% endif %}
     </td>
+    <td>
+      {% if a.tuah_score is not none %}
+      <b>{{ '%.0f'|format(a.tuah_score) }}</b>
+      <br><span class="muted">{{ a.tuah_band }}&nbsp;star{{ '' if a.tuah_band == 1 else 's' }}<br>= {{ a.tuah_band * 20 }}/100</span>
+      {% else %}
+      <span class="muted">Not reported</span>
+      {% endif %}
+    </td>
     <td><span class="tag {{ a.status }}">{{ a.status }}</span></td>
     <td class="muted">{{ a.applied_at.strftime('%d %b %Y') if a.applied_at else '-' }}</td>
+    <td>
+      {% if a.offer %}
+      <span class="muted"><span class="tag {{ a.offer.offer_status }}">{{ a.offer.offer_status.replace('_', ' ') | title }}</span></span>
+      {% else %}<span class="muted">&ndash;</span>{% endif %}
+    </td>
     <td><a class="btn small gray" href="{{ url_for('employer.application_detail', application_id=a.application_id) }}">Details</a></td>
-    {% if a.offer %}
-    <td><span class="muted">Offer: <span class="tag {{ a.offer.offer_status }}">{{ a.offer.offer_status.replace('_', ' ') | title }}</span></span></td>
-    {% endif %}
   </tr>
   {% endfor %}
 </table></div>
+{{ pager(pg, 'employer.all_applicants', {'q': q, 'status': wanted, 'sort': sort}) }}
 {% endif %}
 {% endblock %}

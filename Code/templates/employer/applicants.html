@@ -1,5 +1,6 @@
 {% extends "employer/layout.html" %}
 {% block title %}Applicants{% endblock %}
+{% from "_pagination.html" import pager %}
 
 {% block head_extra %}
 {{ super() }}
@@ -17,30 +18,51 @@
 <p><a href="{{ url_for('employer.dashboard') }}">Back to dashboard</a></p>
 <h1>{{ vacancy.title }}</h1>
 
-<p class="actions">
-  {% for key, label in filters %}
-  <a class="btn small {{ '' if wanted == key else 'gray' }}"
-     href="{{ url_for('employer.applicants', vacancy_id=vacancy.vacancy_id, status=key) }}">
-    {{ label }} ({{ counts.get(key, 0) }})
-  </a>
-  {% endfor %}
-</p>
+<form class="table-tools" method="get">
+  <label>Search
+    <input type="search" name="q" value="{{ q }}" placeholder="Student name or matric number">
+  </label>
+  <label>Status
+    <select name="status">
+      {% for key, label in filters %}
+      <option value="{{ key }}"{% if wanted == key %} selected{% endif %}>{{ label }} ({{ counts.get(key, 0) }})</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Sort by
+    <select name="sort">
+      <option value="score"{% if sort == 'score' %} selected{% endif %}>Best match first</option>
+      <option value="name"{% if sort == 'name' %} selected{% endif %}>Student name</option>
+      <option value="applied"{% if sort == 'applied' %} selected{% endif %}>Most recent application</option>
+    </select>
+  </label>
+  <div class="actions">
+    <button class="btn small">Apply</button>
+    <a class="link" href="{{ url_for('employer.applicants', vacancy_id=vacancy.vacancy_id) }}">Clear</a>
+  </div>
+</form>
 
 <p class="muted">
-  Showing {{ applicants|length }} of {{ total_applicants }} applicant{{ '' if total_applicants == 1 else 's' }}.
+  {{ total_applicants }} applicant{{ '' if total_applicants == 1 else 's' }} in total.
+  A match below 100% means part of the vacancy's requirements could not be
+  confirmed from the student's profile and CV. TUAH Index values are reported
+  by the student, not calculated by LI-Match; the TUAH column shows the
+  reported total and the star band that becomes its matching contribution.
 </p>
+
+{% include "_tuah_explanation.html" %}
 
 {% if not applicants %}
 <p class="muted">
   {% if total_applicants %}
-  No applicant has this status yet.
+  No applicant matches these filters.
   {% else %}
   No applicants yet.
   {% endif %}
 </p>
 {% else %}
 <div class="wide"><table>
-  <tr><th>Rank</th><th>Student</th><th>Programme</th><th>Level</th><th>CGPA</th><th>Match</th><th>Skills</th><th>Status</th><th>Action</th></tr>
+  <tr><th>Rank</th><th>Student</th><th>Programme</th><th>Level</th><th>CGPA</th><th>Match</th><th>TUAH</th><th>Skills</th><th>Status</th><th>Action</th></tr>
   {% for a in applicants %}
   <tr>
     <td>{% if a.rank %}{{ a.rank }}{% else %}&ndash;{% endif %}</td>
@@ -51,6 +73,14 @@
     <td>
       <b>{% if a.total_score is not none %}{{ '%.1f'|format(a.total_score) }}%{% else %}Pending{% endif %}</b>
       {% if a.category %}<br><span class="match-pill {{ a.category.css }}">{{ a.category.label }}</span>{% endif %}
+    </td>
+    <td>
+      {% if a.tuah_raw is not none %}
+      <b>{{ '%.0f'|format(a.tuah_raw) }}</b>
+      <br><span class="muted">{{ a.tuah_band }}&nbsp;star{{ '' if a.tuah_band == 1 else 's' }}<br>= {{ a.tuah_band * 20 }}/100</span>
+      {% else %}
+      <span class="muted">Not reported</span>
+      {% endif %}
     </td>
     <td>
       <span class="ok">Matched: {{ (a.matched_skills or [])|join(', ') or 'none' }}</span><br>
@@ -70,18 +100,19 @@
         <a class="btn small" href="{{ url_for('employer.schedule_interview', application_id=a.application_id) }}">Schedule interview</a>
         {{ reject_form(a) }}
       {% elif a.status == 'interview' %}
-  <a class="btn small" href="{{ url_for('employer.make_offer', application_id=a.application_id) }}">Make offer</a>
-  <a class="btn small gray" href="{{ url_for('employer.schedule_interview', application_id=a.application_id) }}">Add interview</a>
-  {{ reject_form(a) }}
-  {% elif a.status == 'offered' and a.offer %}
-  <a class="btn small" href="{{ url_for('employer.application_detail', application_id=a.application_id) }}">Make another offer</a>
-  <span class="muted">Offer: <span class="tag {{ a.offer.offer_status }}">{{ a.offer.offer_status.replace('_', ' ') | title }}</span></span>
-  {% elif a.status == 'offered' %}
-  <span class="muted">Offer sent &middot; pending response</span>
-  {% endif %}
+        <a class="btn small" href="{{ url_for('employer.make_offer', application_id=a.application_id) }}">Make offer</a>
+        <a class="btn small gray" href="{{ url_for('employer.schedule_interview', application_id=a.application_id) }}">Add interview</a>
+        {{ reject_form(a) }}
+      {% elif a.status == 'offered' and a.offer %}
+        <a class="btn small" href="{{ url_for('employer.application_detail', application_id=a.application_id) }}">Make another offer</a>
+        <span class="muted">Offer: <span class="tag {{ a.offer.offer_status }}">{{ a.offer.offer_status.replace('_', ' ') | title }}</span></span>
+      {% elif a.status == 'offered' %}
+        <span class="muted">Offer sent &middot; pending response</span>
+      {% endif %}
     </div></td>
   </tr>
   {% endfor %}
 </table></div>
+{{ pager(pg, 'employer.applicants', {'vacancy_id': vacancy.vacancy_id, 'q': q, 'status': wanted, 'sort': sort}) }}
 {% endif %}
 {% endblock %}

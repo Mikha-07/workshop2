@@ -3,7 +3,9 @@ Keep PROGRAMMES identical to the programme names students use, so matching works
 
 PROGRAMMES = [
     "Software Engineering", "Artificial Intelligence", "Data Science", "Computer Science",
-    "Computer Networking", "Cyber Security", "Database Management",
+    "Computer Networking", "Cyber Security", "Computer Security", "BAXI", "BAXZ", "Database Management",
+    "Bachelor of Computer Science (Artificial Intelligence) with Honours",
+    "Bachelor of Computer Science (Computer Security) with Honours",
     "Multimedia / Interactive Media", "Information Systems",
 ]
 
@@ -40,12 +42,12 @@ SKILL_CATEGORIES = {
     "OTHER": "Other skills",
 }
 
-# "What matters most?"  weights = (cgpa, skills, programme, experience), each set adds up to 1.00
+# "What matters most?"  weights = (cgpa, skills, programme, tuah), each set adds up to 1.00
 PRIORITIES = {
     "skills":     {"label": "Technical skills",  "desc": "Students who have the skills I list.",       "weights": (0.20, 0.50, 0.10, 0.20)},
     "cgpa":       {"label": "Academic results",  "desc": "Students with the strongest CGPA.",          "weights": (0.50, 0.25, 0.10, 0.15)},
     "programme":  {"label": "Programme fit",     "desc": "Students from the right course of study.",   "weights": (0.20, 0.30, 0.40, 0.10)},
-    "experience": {"label": "Work experience",   "desc": "Students with projects or past internships.", "weights": (0.15, 0.30, 0.10, 0.45)},
+    "tuah": {"label": "TUAH Index",   "desc": "Students with a higher self-reported TUAH Index score.", "weights": (0.15, 0.30, 0.10, 0.45)},
     "balanced":   {"label": "Balanced",          "desc": "Treat everything equally.",                  "weights": (0.25, 0.25, 0.25, 0.25)},
 }
 DEFAULT_PRIORITY = "skills"
@@ -57,7 +59,7 @@ FACTORS = [
     ("skills", "Technical skills", "The skills you selected for this vacancy."),
     ("cgpa", "Academic results", "Students with the strongest CGPA."),
     ("programme", "Programme fit", "Students from the course you prefer."),
-    ("experience", "Work experience", "Projects or past internships."),
+    ("tuah", "TUAH Index", "The student-reported TUAH Index score."),
 ]
 
 # Base weight of each position in the ranking, best first.
@@ -65,13 +67,13 @@ FACTORS = [
 RANK_WEIGHTS = {1: 0.40, 2: 0.30, 3: 0.20, 4: 0.10}
 
 # Order of the weight columns in match_config
-WEIGHT_ORDER = ("cgpa", "skills", "programme", "experience")
+WEIGHT_ORDER = ("cgpa", "skills", "programme", "tuah")
 
 FACTOR_KEYS = tuple(key for key, _, _ in FACTORS)
 
 
 def parse_ranking(raw):
-    """Read the ranking posted by the form, e.g. "skills|cgpa,experience".
+    """Read the ranking posted by the form, e.g. "skills|cgpa,tuah".
 
     "|" separates positions and "," separates factors that share a position.
     Returns a list of groups, or None when a factor is unknown or repeated.
@@ -96,7 +98,7 @@ def parse_ranking(raw):
 
 
 def ranking_string(groups):
-    """Turn [["skills"], ["cgpa", "experience"]] into "skills|cgpa,experience"."""
+    """Turn [["skills"], ["cgpa", "tuah"]] into "skills|cgpa,tuah"."""
     return "|".join(",".join(group) for group in groups)
 
 
@@ -165,11 +167,11 @@ def groups_from_weights(weights):
 
 # One-click starting orders for the drag-to-rank list.
 QUICK_STARTS = [
-    ("Skills first", "skills|cgpa,experience|programme"),
-    ("CGPA first", "cgpa|skills|experience|programme"),
-    ("Programme fit first", "programme|skills|cgpa|experience"),
-    ("Experience first", "experience|skills|cgpa|programme"),
-    ("Everything equal", "cgpa,skills,programme,experience"),
+    ("Skills first", "skills|cgpa,tuah|programme"),
+    ("CGPA first", "cgpa|skills|tuah|programme"),
+    ("Programme fit first", "programme|skills|cgpa|tuah"),
+    ("TUAH first", "tuah|skills|cgpa|programme"),
+    ("Everything equal", "cgpa,skills,programme,tuah"),
 ]
 
 

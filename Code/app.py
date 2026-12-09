@@ -29,6 +29,21 @@ def generate_csrf_token():
 app.jinja_env.globals["csrf_token"] = generate_csrf_token
 
 
+@app.template_filter("tuah_stars")
+def tuah_stars(value):
+    """The official 0-5 star band for a student-reported TUAH total.
+
+    Templates use it to label the stored total, so the number a student
+    entered is shown next to the band the matching engine actually uses.
+    """
+    if value is None:
+        return None
+    try:
+        return tuah.star_rating(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def env_flag(name, default=False):
     """A true/false environment variable, read the way people write them."""
     raw = os.environ.get(name)
@@ -67,7 +82,16 @@ if not app.secret_key:
     )
 app.config["MAX_CONTENT_LENGTH"] = 3 * 1024 * 1024  # uploads up to 3 MB
 
+import psycopg2
+
 import login, MODULE1, MODULE2, MODULE3, admin, committee, profiles, analytics
+import schema_check
+import tuah
+
+# The TUAH explanation every page shows is built from tuah.py itself, so the
+# table a reader sees cannot disagree with the band the engine applies.
+app.jinja_env.globals["tuah_bands"] = lambda: tuah.BANDS
+app.jinja_env.globals["tuah_examples"] = tuah.worked_examples
 
 app.register_blueprint(login.bp)
 app.register_blueprint(MODULE1.bp)
@@ -168,10 +192,35 @@ def database_unavailable(e):
     return error_page(503)
 
 
+@app.errorhandler(psycopg2.errors.UndefinedColumn)
+@app.errorhandler(psycopg2.errors.UndefinedTable)
+def missing_schema_object(e):
+    """The code asked for a column or table this database does not have.
+
+    That is always an unapplied migration, never a mistake by the person
+    using the page, so it is logged with the exact object and the command
+    that fixes it while the person still gets the ordinary 500 page. Issue
+    #11 lost an hour to this: the traceback named the column but nothing
+    said which migration was missing.
+    """
+    app.logger.error(
+        "database schema is behind the code: %s\n%s", e, schema_check.REMEDY
+    )
+    pending = schema_check.pending_migrations()
+    if pending is None:
+        app.logger.error("schema check could not run; verify DATABASE_URL")
+    elif pending:
+        app.logger.error("pending migrations: %s", ", ".join(pending))
+    else:
+        app.logger.error("pending migrations: none -- re-read the error above")
+    return error_page(500)
+
+
 # ---- Role enforcement -------------------------------------------------
 
 # Pages that must work before anybody has signed in.
 OPEN_ENDPOINTS = {
+    "home",
     "login.login",
     "login.register",
     "login.register_employer",
@@ -213,6 +262,33 @@ def load_session_user():
         (session["user_id"],),
         one=True,
     )
+
+
+# Set once per process so the catalogue is read a single time.
+_SCHEMA_CHECKED = {"done": False}
+
+
+@app.before_request
+def warn_about_schema_drift():
+    """Log once, on the first request, when migrations are unapplied.
+
+    Startup is the right place to notice, but the application also runs
+    under WSGI where module import says nothing about the database. One
+    bounded catalogue read per process is cheap next to a 500 that nobody
+    can explain; a failure here is logged and never raised. The read runs
+    in a daemon thread because a cold database can take seconds to answer
+    and no page should wait for a diagnostic.
+    """
+    if _SCHEMA_CHECKED["done"]:
+        return None
+    _SCHEMA_CHECKED["done"] = True
+    threading.Thread(
+        target=schema_check.log_warning,
+        args=(app.logger,),
+        name="schema-check",
+        daemon=True,
+    ).start()
+    return None
 
 
 @app.before_request
@@ -394,6 +470,10 @@ if __name__ == "__main__":
             target=keep_database_awake, name="db-keep-alive", daemon=True
         ).start()
 
+    # Cloud Run (and most container platforms) pass the port to listen on as
+    # PORT; locally the app keeps the familiar 5000.
+    port = int(os.environ.get("PORT") or 5000)
+
     # Debug mode must never be on in production: it exposes the interactive
     # debugger and lets anyone evaluate arbitrary Python on the server.
-    app.run(debug=DEBUG)
+    app.run(debug=DEBUG, port=port)

@@ -1,5 +1,6 @@
 {% extends "module3/layout.html" %}
 {% block title %}Vacancies{% endblock %}
+{% from "_pagination.html" import pager %}
 
 {% block body %}
 {% include "module3/_flash.html" %}
@@ -82,5 +83,6 @@
   </tr>
   {% endfor %}
 </table></div>
+{{ pager(pg, 'module3.vacancies', {'q': q, 'location': loc, 'sort': sort}) }}
 {% endif %}
 {% endblock %}

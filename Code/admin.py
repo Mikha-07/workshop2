@@ -13,6 +13,7 @@ Nothing here scores or matches students - that stays in the matching engine.
 
 import csv
 import io
+import math
 import os
 import re
 import secrets
@@ -25,7 +26,9 @@ from psycopg2 import IntegrityError
 from werkzeug.security import generate_password_hash
 
 import matching
+import committee_assignment
 import options
+import paging
 from db import connection, query
 from login import password_problem
 from uploads import (cv_full_path, discard_ssm_document, ssm_full_path,
@@ -401,9 +404,26 @@ def companies():
         sql += " AND (c.company_name ILIKE %s OR c.contact_person ILIKE %s OR u.email ILIKE %s)"
         params.extend(["%" + term + "%"] * 3)
 
-    rows = query(sql + " ORDER BY c.company_name", params)
+    sort = request.args.get("sort") or "name"
+    order = {
+        "name": "c.company_name",
+        "vacancies": "vacancies DESC, c.company_name",
+        "verification": "c.verification_status, c.company_name",
+    }
+    if sort not in order:
+        sort = "name"
 
-    return page("companies.html", rows=rows, status=status, term=term)
+    size = paging.per_page(request.args.get("per_page"))
+    total = query(
+        "SELECT COUNT(*) AS n FROM (" + sql + ") AS filtered", params, one=True
+    )["n"]
+    pg = paging.page_info(total, request.args.get("page"), size)
+    rows = query(
+        sql + " ORDER BY " + order[sort] + " LIMIT %s OFFSET %s",
+        params + [size, (pg["page"] - 1) * size],
+    )
+
+    return page("companies.html", rows=rows, pg=pg, sort=sort, status=status, term=term)
 
 
 @bp.route("/companies/<int:company_id>/verify", methods=["POST"])
@@ -488,9 +508,28 @@ def accounts():
                         OR m.full_name ILIKE %s OR a.full_name ILIKE %s)"""
         params.extend(["%" + term + "%"] * 5)
 
-    rows = query(sql + " ORDER BY u.role, u.email", params)
+    sort = request.args.get("sort") or "role"
+    order = {
+        "role": "u.role, u.email",
+        "name": "display_name NULLS LAST, u.email",
+        "status": "u.account_status, u.email",
+        "signin": "u.last_login DESC NULLS LAST, u.email",
+    }
+    if sort not in order:
+        sort = "role"
 
-    return page("accounts.html", rows=rows, role=role, status=status, term=term)
+    size = paging.per_page(request.args.get("per_page"))
+    total = query(
+        "SELECT COUNT(*) AS n FROM (" + sql + ") AS filtered", params, one=True
+    )["n"]
+    pg = paging.page_info(total, request.args.get("page"), size)
+    rows = query(
+        sql + " ORDER BY " + order[sort] + " LIMIT %s OFFSET %s",
+        params + [size, (pg["page"] - 1) * size],
+    )
+
+    return page("accounts.html", rows=rows, pg=pg, sort=sort,
+                role=role, status=status, term=term)
 
 
 @bp.route("/accounts/<int:user_id>/status", methods=["POST"])
@@ -661,14 +700,21 @@ def new_account():
                 user_id = cur.fetchone()["user_id"]
 
                 if role == "student":
+                    committee_id, assignment_source = (
+                        committee_assignment.resolve_admin_assignment(
+                            cur, details["programme"], details["committee_id"]
+                        )
+                    )
                     cur.execute(
                         """
-                        INSERT INTO student (user_id, committee_id, full_name, matric_no,
-                                             programme, cgpa, phone)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s)
+                        INSERT INTO student (user_id, committee_id,
+                                             committee_assignment_source,
+                                             full_name, matric_no, programme, cgpa, phone)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                         """,
-                        (user_id, details["committee_id"], full_name, details["matric_no"],
-                         details["programme"], details["cgpa"], phone),
+                        (user_id, committee_id, assignment_source, full_name,
+                         details["matric_no"], details["programme"],
+                         details["cgpa"], phone),
                     )
                 elif role == "employer":
                     cur.execute(
@@ -911,14 +957,21 @@ def import_rows(role, rows):
             user_id = cur.fetchone()["user_id"]
 
             if role == "student":
+                committee_id, assignment_source = (
+                    committee_assignment.resolve_admin_assignment(
+                        cur, details["programme"], details["committee_id"]
+                    )
+                )
                 cur.execute(
                     """
-                    INSERT INTO student (user_id, committee_id, full_name, matric_no,
-                                         programme, cgpa, phone)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    INSERT INTO student (user_id, committee_id,
+                                         committee_assignment_source,
+                                         full_name, matric_no, programme, cgpa, phone)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                     """,
-                    (user_id, details["committee_id"], full_name, details["matric_no"],
-                     details["programme"], details["cgpa"], phone),
+                    (user_id, committee_id, assignment_source, full_name,
+                     details["matric_no"], details["programme"],
+                     details["cgpa"], phone),
                 )
             else:
                 cur.execute(
@@ -1000,6 +1053,9 @@ def committee():
         """
     )
 
+    term = request.args.get("q", "").strip()
+    sort = request.args.get("sort") or "name"
+
     students = query(
         """
         SELECT s.student_id, s.full_name, s.matric_no, s.programme, s.cgpa,
@@ -1011,7 +1067,29 @@ def committee():
         """
     )
 
-    return page("committee.html", members=members, students=students)
+    if term:
+        needle = term.lower()
+        students = [
+            s for s in students
+            if needle in (s["full_name"] or "").lower()
+            or needle in (s["matric_no"] or "").lower()
+            or needle in (s["programme"] or "").lower()
+        ]
+
+    if sort == "cgpa":
+        students.sort(key=lambda s: (s["cgpa"] is None, -(s["cgpa"] or 0)))
+    elif sort == "applications":
+        students.sort(key=lambda s: -s["applications"])
+    else:
+        sort = "name"
+
+    pg = paging.paginate(
+        students, request.args.get("page"),
+        paging.per_page(request.args.get("per_page")),
+    )
+
+    return page("committee.html", members=members, students=pg["items"],
+                pg=pg, q=term, sort=sort)
 
 
 @bp.route("/committee/assign", methods=["POST"])
@@ -1035,29 +1113,20 @@ def assign_committee():
             abort(400)
 
     row = query(
-        """UPDATE student SET committee_id=%s WHERE student_id=%s
-           RETURNING user_id, full_name""",
-        (committee_id, student_id),
+        """UPDATE student SET committee_id=%s,
+           committee_assignment_source=CASE WHEN %s IS NULL THEN NULL ELSE 'manual' END
+           WHERE student_id=%s RETURNING user_id, full_name""",
+        (committee_id, committee_id, student_id),
         one=True,
     )
 
     if not row:
         abort(404)
 
-    # A placement is supervised by the student's committee member, so a
-    # reassignment must move the placements with the student.
-    query(
-        """
-        UPDATE placement p
-        SET committee_id=%s
-        FROM offer o
-        JOIN application a ON a.application_id = o.application_id
-        WHERE p.offer_id = o.offer_id
-          AND a.student_id=%s
-          AND p.committee_id IS DISTINCT FROM %s
-        """,
-        (committee_id, student_id, committee_id),
-    )
+    # Existing placements follow the student's current committee supervisor.
+    def sync_placements(cur):
+        committee_assignment.sync_student_placements(cur, student_id, committee_id)
+    transaction(sync_placements)
 
     if committee_id is None:
         message = "You no longer have a committee member assigned. Contact the administrator."
@@ -1109,13 +1178,33 @@ def students():
         sql += " AND s.committee_id=%s"
         params.append(int(assigned))
 
-    rows = query(sql + " ORDER BY s.full_name", params)
+    sort = request.args.get("sort") or "name"
+    order = {
+        "name": "s.full_name",
+        "cgpa": "s.cgpa DESC NULLS LAST, s.full_name",
+        "applications": "applications DESC, s.full_name",
+        "score": "average_score DESC NULLS LAST, s.full_name",
+    }
+    if sort not in order:
+        sort = "name"
+
+    size = paging.per_page(request.args.get("per_page"))
+    total = query(
+        "SELECT COUNT(*) AS n FROM (" + sql + ") AS filtered", params, one=True
+    )["n"]
+    pg = paging.page_info(total, request.args.get("page"), size)
+    rows = query(
+        sql + " ORDER BY " + order[sort] + " LIMIT %s OFFSET %s",
+        params + [size, (pg["page"] - 1) * size],
+    )
 
     members = query("SELECT committee_id, full_name FROM committee ORDER BY full_name")
 
     return page(
         "students.html",
         rows=rows,
+        pg=pg,
+        sort=sort,
         term=term,
         programme=programme,
         assigned=assigned,
@@ -1265,17 +1354,22 @@ def student_facts(student_id):
     status = form.get("profile_status")
     committee_id = form.get("committee_id", type=int)
     cgpa_raw = (form.get("cgpa") or "").strip()
+    tuah_raw = (form.get("tuah_score") or "").strip()
     back = redirect(url_for("admin.student_detail", student_id=student_id))
 
     error = None
     cgpa = None
+    tuah_score = None
 
     if not full_name or len(full_name) > 100:
         error = "Enter the student's full name (100 characters maximum)."
     elif not matric:
         error = "The matric number cannot be empty."
-    elif query("SELECT 1 FROM student WHERE matric_no=%s AND student_id<>%s",
+    elif query("SELECT 1 FROM student WHERE lower(matric_no)=lower(%s) AND student_id<>%s",
                (matric, student_id), one=True):
+        # The comparison is case-insensitive on purpose: the column is unique
+        # but it compares case-sensitively, so "AB12" and "ab12" would otherwise
+        # pass here and then both exist in the table.
         error = "Another student already has that matric number."
     elif status not in PROFILE_STATUSES:
         error = "Choose a valid profile status."
@@ -1288,6 +1382,20 @@ def student_facts(student_id):
             if not 0 <= cgpa <= 4:
                 error = "CGPA must be between 0.00 and 4.00."
 
+    if not error and tuah_raw:
+        # The TUAH Index is the student's reported university total: LI-Match
+        # stores it unchanged. The range and the finite check live here, not
+        # left to the database, so an out-of-range value gets a sentence
+        # instead of a 500 and a failed check constraint.
+        try:
+            tuah_score = float(tuah_raw)
+        except ValueError:
+            error = "The TUAH Index must be a non-negative number, or left empty."
+        else:
+            if (not math.isfinite(tuah_score) or tuah_score < 0
+                    or tuah_score > 100000):
+                error = "The TUAH Index must be a number from 0 to 100000, or left empty."
+
     if not error and committee_id is not None:
         if not query("SELECT 1 FROM committee WHERE committee_id=%s", (committee_id,), one=True):
             committee_id = None
@@ -1296,15 +1404,57 @@ def student_facts(student_id):
         flash(error, "error")
         return back
 
-    query(
-        """
-        UPDATE student
-        SET full_name=%s, matric_no=%s, programme=%s, cgpa=%s,
-            profile_status=%s, committee_id=%s
-        WHERE student_id=%s
-        """,
-        (full_name, matric, programme, cgpa, status, committee_id, student_id),
-    )
+    def save_student_facts(cur):
+        # Lock the row so a concurrent login/profile save cannot race this
+        # administrator correction or overwrite assignment provenance.
+        cur.execute(
+            "SELECT committee_id, committee_assignment_source, user_id "
+            "FROM student WHERE student_id=%s FOR UPDATE",
+            (student_id,),
+        )
+        current = cur.fetchone()
+        if not current:
+            raise LookupError
+
+        # Explicit choices are manual; a blank choice refreshes the
+        # programme mapping and clears stale/unresolvable automatic assignments.
+        final_committee_id, assignment_source = (
+            committee_assignment.resolve_admin_assignment(cur, programme, committee_id)
+        )
+
+        cur.execute(
+            """
+            UPDATE student
+            SET full_name=%s, matric_no=%s, programme=%s, cgpa=%s,
+                tuah_score=%s, profile_status=%s, committee_id=%s,
+                committee_assignment_source=%s
+            WHERE student_id=%s
+            """,
+            (full_name, matric, programme, cgpa, tuah_score, status,
+             final_committee_id, assignment_source, student_id),
+        )
+
+        if final_committee_id != current["committee_id"]:
+            committee_assignment.sync_student_placements(
+                cur, student_id, final_committee_id
+            )
+            if final_committee_id is not None and assignment_source == "automatic":
+                message = "You were automatically assigned to your programme's committee group."
+            elif final_committee_id is None and current["committee_id"] is not None:
+                message = "Your previous automatic committee assignment was cleared because your programme no longer has a unique mapped committee account."
+            else:
+                message = None
+            if message:
+                cur.execute(
+                    "INSERT INTO notification (user_id, application_id, message) "
+                    "VALUES (%s, NULL, %s)",
+                    (current["user_id"], message),
+                )
+
+    try:
+        transaction(save_student_facts)
+    except LookupError:
+        abort(404)
 
     # The profile cache in profiles.py may still hold the old name for a few seconds.
     try:
@@ -1420,7 +1570,11 @@ def add_student_skill(student_id):
 @bp.route("/students/<int:student_id>/experience", methods=["POST"])
 @admin_only
 def student_experience(student_id):
-    """Correct the experience dates or confirmation the experience part uses."""
+    """Correct experience dates and confirmation.
+
+    Experience is profile information since the TUAH Index replaced it as a
+    matching factor, so saving here does not change any score.
+    """
     student = query("SELECT * FROM student WHERE student_id=%s", (student_id,), one=True)
     if not student:
         abort(404)

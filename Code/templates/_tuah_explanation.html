@@ -1,0 +1,145 @@
+{% set bands = tuah_bands() %}
+{% set examples = tuah_examples() %}
+<details class="tuah-help" id="tuah-help">
+  <summary>The TUAH Index, explained</summary>
+
+  <p>
+    <b>In one line.</b> The TUAH Index is a points total the university awards a
+    student for activities and achievements outside the classroom. The student
+    reports the total here; LI-Match keeps the number, turns its official star
+    band into one of four matching factors, and never changes or verifies it.
+  </p>
+
+  <h3>What it measures</h3>
+  <p>
+    UTeM's published rubric adds points, cumulatively by year, for participation
+    and leadership in programmes, the level at which a programme ran (faculty up
+    to international), competition placings, expertise roles such as judge or
+    mentor, membership of recognised organisations, and academic achievement.
+    Those points build one total that is reported on the student's official
+    record. The full rubric is in UTeM HEPA's 2023 handbook, <i>Menjuarai Khidmat
+    Insani, Mengundang Kesejahteraan</i>, section “Indeks TUAH” (pages 14&ndash;15).
+  </p>
+  <p>
+    It matters for matching because it is the only factor in LI-Match that
+    records what a student has done beyond grades, skills and programme. An
+    employer who values that record can give it more weight; an employer who does
+    not can give it less.
+  </p>
+
+  <h3>Where a student's number comes from</h3>
+  <p>
+    The student enters it on their own profile, copied from the university's TUAH
+    system. It is marked <b>self-reported</b> everywhere it appears. LI-Match does
+    not calculate it, does not look it up, and does not check it against the
+    university.
+  </p>
+
+  <h3>Four different numbers</h3>
+  <p>These are related but not the same thing, so they are never added together:</p>
+  <div class="wide"><table class="tuah-table">
+    <tr><th>Number</th><th>Range</th><th>Where it comes from</th></tr>
+    <tr>
+      <td><b>TUAH total</b></td>
+      <td>any non-negative points total</td>
+      <td>The university's own calculation, typed in by the student. Shown as reported.</td>
+    </tr>
+    <tr>
+      <td><b>Star band</b></td>
+      <td>0 to 5 stars</td>
+      <td>The published band that total falls in (table below).</td>
+    </tr>
+    <tr>
+      <td><b>Matching contribution</b></td>
+      <td>0 to 100</td>
+      <td>LI-Match's mapping of the star band: 0, 20, 40, 60, 80 or 100. This is the only TUAH figure the score uses.</td>
+    </tr>
+    <tr>
+      <td><b>Overall match score</b></td>
+      <td>0 to 100</td>
+      <td>Skills, CGPA, programme and the TUAH contribution, added with the weights the employer saved on that vacancy.</td>
+    </tr>
+  </table></div>
+
+  <h3>The official star bands</h3>
+  <div class="wide"><table class="tuah-table">
+    <tr><th>Reported TUAH total</th><th>Star band</th><th>Matching contribution</th></tr>
+    {% for band in bands %}
+    <tr>
+      <td>{{ band.range }}</td>
+      <td>{% if band.stars %}{{ band.stars }} star{{ '' if band.stars == 1 else 's' }}{% else %}No star{% endif %}</td>
+      <td>{{ band.contribution }} of 100</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  <p class="tuah-fineprint">
+    The stars are tiers inside the handbook's top competency band (above 80
+    points, “Distinguished / Ikon”). The handbook sets the competency levels for
+    the total separately &mdash; Novice, Intermediate, Advanced and Distinguished
+    &mdash; and does not give each star its own description. LI-Match therefore
+    does not attach a meaning to a star beyond “more TUAH points, inside the top
+    band”, and does not use the competency levels at all.
+  </p>
+
+  <h3>Worked examples</h3>
+  <p>
+    Three reported totals run through the same functions the engine uses. The
+    points column is simply contribution &times; weight, so it shows exactly how
+    much of an overall score the TUAH factor can move.
+  </p>
+  <div class="wide"><table class="tuah-table">
+    <tr>
+      <th>Reported total</th><th>Star band</th><th>Contribution</th>
+      <th>At 25% weight</th><th>At 45% weight</th>
+    </tr>
+    {% for e in examples %}
+    <tr>
+      <td><b>{{ e.reported }}</b> points</td>
+      <td>{{ e.stars }} star{{ '' if e.stars == 1 else 's' }} ({{ e.band.range }})</td>
+      <td>{{ e.contribution|round|int }} of 100</td>
+      <td>+{{ e.balanced_points }} points to the overall score</td>
+      <td>+{{ e.tuah_first_points }} points to the overall score</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  <p class="tuah-fineprint">
+    25% is the “Balanced” employer preset and 45% is the “TUAH Index” preset.
+    Every vacancy can use different weights, so the same TUAH contribution can
+    be worth more or less from one vacancy to the next.
+  </p>
+
+  <h3>How it reaches the overall score</h3>
+  <p>
+    Each factor is scored 0&ndash;100 and multiplied by the weight the employer
+    chose for that vacancy; the results are added together. TUAH enters only
+    through its contribution, so a 185-point total (2 stars, contribution 40) is
+    40 out of 100 on that factor &mdash; not 185, and not “185 out of 400”.
+  </p>
+  <p>
+    If a student has not reported a score, the TUAH factor is <b>left out</b> and
+    its weight is shared among the factors that can be checked. A missing score
+    is never treated as zero, so leaving the field empty neither helps nor
+    unfairly penalises a student.
+  </p>
+
+  <h3>What TUAH does not measure</h3>
+  <ul>
+    <li>It is not a measure of technical skill, and it does not replace the skills factor.</li>
+    <li>It is not a prediction of job performance, and it is not a probability of being hired.</li>
+    <li>It says nothing about attendance, discipline or the quality of an interview.</li>
+    <li>It does not compare students across universities, because it is one university's own index.</li>
+    <li>A higher TUAH total does not mean the student is stronger in every other factor.</li>
+  </ul>
+
+  <h3>Why LI-Match does not calculate or verify it</h3>
+  <p>
+    The official Index is built from verified activity records held by the
+    university, and its rules have details the published handbook does not settle
+    (for example how points stack for a single event, or whether CGPA points are
+    re-awarded each year). Recalculating it here would produce a number that
+    disagrees with the student's official record while looking authoritative.
+    LI-Match therefore uses the reported total exactly as given, labels it as
+    self-reported, and leaves verification to the university and to the employer's
+    own checks.
+  </p>
+</details>

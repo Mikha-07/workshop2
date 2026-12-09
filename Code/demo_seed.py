@@ -29,6 +29,13 @@ VACANCY_TAG = "[demo-seed]"
 RNG = random.Random(20261126)
 DEMO_PASSWORD = "Demo@1234"
 
+# Reported TUAH totals for the demo profiles, in the same order as STUDENTS.
+# The Index is calculated by the university in real use; these are seed values
+# spread across the published bands so the TUAH panel, the star band and the
+# contribution have something real to show. LI-Match never derives them.
+DEMO_TUAH_TOTALS = [185, 250, 120, 95, 340, 60, 275, 150,
+                    310, 40, 365, 285, 210, 330]
+
 # name, matric, programme, cgpa, committee_id, profile_status
 STUDENTS = [
     ("Aisyah Rahman", "D2024101", "Software Engineering", 3.82, 11, "confirmed"),
@@ -567,6 +574,13 @@ def seed():
         )
         student_id = {r["matric_no"]: r["student_id"] for r in students}
         committee_of = {m: c for (_, m, _, _, c, _) in STUDENTS}
+
+        # ---- reported TUAH totals (self-reported, never calculated here) ----
+        cur.executemany(
+            "UPDATE student SET tuah_score=%s WHERE matric_no=%s",
+            [(DEMO_TUAH_TOTALS[i % len(DEMO_TUAH_TOTALS)], student[1])
+             for i, student in enumerate(STUDENTS)],
+        )
 
         # ---- one CV per student ----
         rows = [

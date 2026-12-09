@@ -9,8 +9,8 @@ exactly one implementation of the formula:
                 student is at it (basic 0.60, intermediate 0.85, advanced 1.00)
     CGPA        70-100 when it meets the vacancy minimum, below 50 when it does
                 not
-    programme   same programme 100, related programme 50, other 0
-    experience  100 once the student has six months or more
+    programme   same recognised programme family 100, reviewed related family 50, other 0
+    TUAH        student-reported total mapped to official star band (0-100 in 20-point steps)
 
 Those four 0-100 parts are combined with the weights the employer saved for
 that vacancy in match_config, so one student can rank differently for two
@@ -107,7 +107,7 @@ PARTS = (
     ("skill_score", "Skills", "skill_weight"),
     ("cgpa_score", "CGPA", "cgpa_weight"),
     ("programme_score", "Programme", "programme_weight"),
-    ("experience_score", "Experience", "experience_weight"),
+    ("experience_score", "TUAH Index", "experience_weight"),
 )
 
 
@@ -116,7 +116,7 @@ PARTS = (
 # ===================================================================
 STUDENT_SQL = """
     SELECT s.student_id, s.user_id, s.full_name, s.matric_no, s.programme,
-           s.cgpa, s.profile_status, s.committee_id
+           s.cgpa, s.tuah_score, s.profile_status, s.committee_id
     FROM student s
 """
 
@@ -133,6 +133,13 @@ EXPERIENCE_SQL = """
     ORDER BY start_date DESC NULLS LAST
 """
 
+EDUCATION_SQL = """
+    SELECT student_id, qualification, field_of_study, description
+    FROM student_education
+    WHERE student_id = ANY(%s)
+    ORDER BY (start_date IS NULL), start_date DESC NULLS LAST
+"""
+
 PREFERENCE_SQL = """
     SELECT student_id, pref_location, pref_industry, pref_duration_months, min_allowance
     FROM li_preference
@@ -141,7 +148,7 @@ PREFERENCE_SQL = """
 
 
 def load_students(student_ids=None):
-    """Every student with the parts the calculation needs, in four queries.
+    """Every student with the parts the calculation needs, including education curriculum evidence.
 
     The same shape MODULE3.load_student builds for one person, so the engine
     can score a whole cohort without a query per student.
@@ -169,6 +176,10 @@ def load_students(student_ids=None):
     for r in query(EXPERIENCE_SQL, (ids,)):
         experience[r["student_id"]].append(r)
 
+    education = defaultdict(list)
+    for r in query(EDUCATION_SQL, (ids,)):
+        education[r["student_id"]].append(r)
+
     preferences = {
         r["student_id"]: {
             "pref_location": r["pref_location"],
@@ -186,10 +197,12 @@ def load_students(student_ids=None):
         "matric_no": r["matric_no"],
         "programme": r["programme"],
         "cgpa": MODULE3.num(r["cgpa"]),
+        "tuah_score": MODULE3.maybe_num(r["tuah_score"]),
         "profile_status": r["profile_status"],
         "committee_id": r["committee_id"],
         "skills": skills[r["student_id"]],
         "experience": experience[r["student_id"]],
+        "education": education[r["student_id"]],
         "preference": preferences.get(r["student_id"]),
         "cvs": [],
     } for r in rows]
@@ -211,7 +224,7 @@ def load_vacancies(vacancy_ids=None, published_only=True, include_deleted=False)
 # ===================================================================
 def score(student, vacancy):
     """The match for one student and one vacancy, with the preference fit."""
-    match = MODULE3.compute_match(student, vacancy)
+    match = MODULE3.cached_compute_match(student, vacancy)
     match["fit"] = MODULE3.pref_fit(vacancy, student.get("preference"))
     return match
 
@@ -234,7 +247,7 @@ PART_WEIGHT_KEYS = {
     "skill_weight": "skills",
     "cgpa_weight": "cgpa",
     "programme_weight": "programme",
-    "experience_weight": "experience",
+    "experience_weight": "tuah",
 }
 
 
@@ -244,7 +257,7 @@ PART_NOTES = {
                     "a skill credited through a close one earns its share of it"),
     "cgpa_score": "70 at the vacancy minimum, rising to 100 at 4.00; below it, under 50",
     "programme_score": "same programme 100 \u00b7 related 50 \u00b7 other 0",
-    "experience_score": "months of confirmed experience \u00f7 6 \u00d7 100, never more than 100",
+    "experience_score": "student-reported TUAH total mapped by official star band: 0, 20, 40, 60, 80 or 100; missing scores are excluded",
 }
 
 
@@ -257,7 +270,7 @@ def breakdown(student, vacancy, stored=None):
     (parts, total), where each part is {label, score, weight, points, note}.
     """
     if student and vacancy:
-        match = MODULE3.compute_match(student, vacancy)
+        match = MODULE3.cached_compute_match(student, vacancy)
         used = match["weights_used"]
         total = match["total_score"]
     else:
@@ -278,6 +291,21 @@ def breakdown(student, vacancy, stored=None):
             weight = None
 
         note = PART_NOTES[key]
+
+        if match and key == "programme_score":
+            analysis = match.get("programme_analysis") or {}
+            suggestions = analysis.get("suggestions") or []
+            if suggestions:
+                top = suggestions[0]
+                engine = (analysis.get("engine") or "unknown").upper()
+                note += (" · curriculum analysis (%s, diagnostic only; not included "
+                         "in score) suggests %s (%.3f). Review the programme "
+                         "curriculum before treating this as a classification."
+                         % (engine, top["family"], top["similarity"]))
+            elif analysis.get("status") == "insufficient_curriculum":
+                note += (" · no curriculum description is available yet; add "
+                         "course/module details to the student's Education description "
+                         "to receive an AI suggestion.")
 
         # Say which skills were credited only because they are close to one the
         # vacancy asks for, so the score can still be defended line by line.
@@ -473,26 +501,34 @@ def explain(parts, total, match, vacancy, student):
         lines.append("Programme: this vacancy names no preferred programme, so this "
                      "part is left out.")
     else:
-        fit = {100.0: "the same programme, which is full marks",
-               50.0: "a related programme, which counts half",
-               0.0: "not the programme asked for"}.get(prog_part["score"], "partly matching")
-        lines.append("Programme: the vacancy prefers %s and the student is on %s - %s, "
-                     "so %.1f of 100 and %.1f points."
+        programme_fit = MODULE3.programmematch.compare(
+            student.get("programme"), programme
+        )
+        if programme_fit["status"] == "unclassified":
+            fit = ("the programme title could not be mapped confidently to the "
+                   "recognised taxonomy; it receives no programme-fit points")
+        elif prog_part["score"] == 100:
+            fit = "the same recognised programme family, which earns full marks"
+        elif prog_part["score"] == 50:
+            fit = "a reviewed related programme family, which earns half marks"
+        else:
+            fit = "not recognised as the same or a reviewed related programme family"
+        lines.append("Programme: the vacancy prefers %s and the student is on %s - %s. "
+                     "This part scores %.1f of 100 and adds %.1f points."
                      % (programme or "any programme", student.get("programme") or "none",
                         fit, prog_part["score"], prog_part["points"] or 0))
 
-    months = MODULE3.experience_months(student.get("experience") or [])
-    exp_part = by_key["experience_score"]
-    if months >= 6:
-        lines.append("Experience: %d months confirmed, and 6 months is full marks, so "
-                     "100 of 100 and %.1f points."
-                     % (months, exp_part["points"] or 0))
-    elif months:
-        lines.append("Experience: %d months confirmed; 6 months is full marks, so %.1f "
-                     "of 100 and %.1f points."
-                     % (months, exp_part["score"], exp_part["points"] or 0))
+    raw_tuah = student.get("tuah_score")
+    tuah_part = by_key["experience_score"]
+    if raw_tuah is None:
+        lines.append("TUAH Index: the student has not reported a score, so this part is "
+                     "left out and its weight is shared among the other available parts.")
     else:
-        lines.append("Experience: nothing confirmed yet, so 0 of 100 and no points here.")
+        lines.append("TUAH Index: the student reported %.2f points. LI-Match maps "
+                     "the official TUAH star band to a matching contribution of 0, 20, "
+                     "40, 60, 80 or 100. This adds %.1f points to this match. The reported "
+                     "score is not independently verified."
+                     % (raw_tuah, tuah_part["points"] or 0))
 
     # --- the single part that costs the most ---------------------------------
     scored = [p for p in parts if p["score"] is not None and p["weight"] is not None]
@@ -527,15 +563,24 @@ def rank_students(vacancy, students=None):
     if students is None:
         students = load_students()
 
-    ranked = [{"student": s, "match": score(s, vacancy)} for s in students]
+    matches = MODULE3.cached_compute_matches_for_students(students, vacancy)
+    ranked = [{"student": s, "match": matches[s["student_id"]]} for s in students]
+    for row in ranked:
+        row["match"]["fit"] = MODULE3.pref_fit(vacancy, row["student"].get("preference"))
     ranked.sort(key=lambda r: (-r["match"]["total_score"], r["student"]["full_name"]))
     return ranked
 
 
 def rank_vacancies(student, published_only=True, vacancy_ids=None):
     """Every vacancy scored for one student, best first."""
-    rows = [{"vacancy": v, "match": score(student, v)}
-            for v in load_vacancies(vacancy_ids, published_only=published_only)]
+    vacancies = load_vacancies(vacancy_ids, published_only=published_only)
+    matches = MODULE3.cached_compute_matches(student, vacancies)
+    rows = [{"vacancy": v, "match": matches[v["vacancy_id"]]}
+            for v in vacancies]
+    for row in rows:
+        row["match"]["fit"] = MODULE3.pref_fit(
+            row["vacancy"], student.get("preference")
+        )
     rows.sort(key=lambda r: (-r["match"]["total_score"], r["vacancy"]["title"]))
     return rows
 
@@ -604,14 +649,20 @@ def refresh_stored_matches(vacancy_id=None, student_id=None):
     vacancies = {v["vacancy_id"]: v
                  for v in load_vacancies({r["vacancy_id"] for r in stored}, published_only=False)}
 
+    valid_pairs = [
+        (students[r["student_id"]], vacancies[r["vacancy_id"]])
+        for r in stored
+        if students.get(r["student_id"]) and vacancies.get(r["vacancy_id"])
+    ]
+    current_matches = MODULE3.cached_compute_pairs(valid_pairs)
+
     updates = []
     for r in stored:
-        student, vacancy = students.get(r["student_id"]), vacancies.get(r["vacancy_id"])
-        if not student or not vacancy:
+        if not students.get(r["student_id"]) or not vacancies.get(r["vacancy_id"]):
             continue
-        m = MODULE3.compute_match(student, vacancy)
+        m = current_matches[(r["student_id"], r["vacancy_id"])]
         updates.append((r["match_id"], m["total_score"], m["skill_score"], m["cgpa_score"],
-                        m["programme_score"], m["experience_score"],
+                        m["programme_score"], m["tuah_score"] if m.get("tuah_score") is not None else m["experience_score"],
                         Json(m["matched_skills"]), Json(m["missing_skills"])))
 
     if not updates:
@@ -657,7 +708,7 @@ def print_vacancy_ranking(vacancy, ranked, limit):
         return
 
     print("  %-3s %-28s %-6s %7s %7s %6s %6s %7s  %s" %
-          ("#", "Student", "CGPA", "Skills", "CGPA%", "Prog", "Exp", "Total", "Missing required"))
+          ("#", "Student", "CGPA", "Skills", "CGPA%", "Prog", "TUAH", "Total", "Missing required"))
     for position, row in enumerate(ranked[:limit], start=1):
         s, m = row["student"], row["match"]
         print("  %-3d %-28s %-6.2f %s %s %s %s %7.1f  %s" % (
@@ -691,7 +742,7 @@ def write_csv(path, rows):
         writer = csv.writer(fh)
         writer.writerow(["vacancy_id", "vacancy", "company", "student_id", "student",
                          "programme", "cgpa", "skill_score", "cgpa_score", "programme_score",
-                         "experience_score", "total_score", "missing_required"])
+                         "tuah_score", "total_score", "missing_required"])
         for v, ranked in rows:
             for row in ranked:
                 s, m = row["student"], row["match"]

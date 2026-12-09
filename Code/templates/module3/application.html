@@ -62,7 +62,7 @@
       ('Skills', a.match.skill_score, a.match.weights_used.get('skills')),
       ('CGPA', a.match.cgpa_score, a.match.weights_used.get('cgpa')),
       ('Programme', a.match.programme_score, a.match.weights_used.get('programme')),
-      ('Experience', a.match.experience_score, a.match.weights_used.get('experience'))
+      ('TUAH Index', a.match.tuah_score, a.match.weights_used.get('tuah'))
     ] %}
     <div class="wide"><table>
       <tr><th>Part</th><th>Score</th><th>Weight</th><th>Points</th></tr>
@@ -78,6 +78,12 @@
       {% endfor %}
       <tr><td><b>Total</b></td><td></td><td></td><td><b>{{ '%.1f'|format(a.match.total_score) }}</b></td></tr>
     </table></div>
+    <p class="tuah-note">
+      The TUAH Index row is your self-reported total, mapped to the official
+      star bands. The weights are set by the employer for this vacancy; LI-Match
+      does not calculate or verify TUAH.
+    </p>
+    {% include "_tuah_explanation.html" %}
     {% if a.match.matched_skills %}<p class="ok">Matched skills: {{ a.match.matched_skills|join(', ') }}</p>{% endif %}
     {% if a.match.similar_skills %}<p class="muted">Counted as close: {% for n in a.match.similar_skills %}{{ n.wanted }} &asymp; {{ n.have }} ({{ '%.2f'|format(n.similarity) }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
     {% if a.match.missing_skills %}<p class="miss">Missing skills: {{ a.match.missing_skills|join(', ') }}</p>{% endif %}

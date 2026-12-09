@@ -533,14 +533,21 @@ try:
                  "/student/profile/review", "/student/cv"):
         response = client.get(path)
         check("%s renders" % path, response.status_code == 200, response.status_code)
+    print("=== 12. summary ===")
 
 finally:
-    remove_students()
+    try:
+        remove_students()
+    except Exception as exc:  # a cleanup failure must not hide the test result
+        print("cleanup error:", exc)
     left = query("SELECT count(*) AS n FROM users WHERE email LIKE %s",
                  ("cvint.%%" + stamp + "%@li-match.test",), one=True)["n"]
-    print("\ncleanup: %d test students removed, %d left" % (len(created), left))
 
-print("\n%d passed, %d failed" % (len(PASSED), len(FAILED)))
-for name in FAILED:
-    print("  failed:", name)
-sys.exit(1 if FAILED else 0)
+if len(FAILED) or len(PASSED) < 58:
+    print(chr(10) + '%d passed, %d failed' % (len(PASSED), len(FAILED)))
+    for name in FAILED:
+        print('  failed:', name)
+    if len(PASSED) < 58:
+        print('INCOMPLETE: %d checks ran' % len(PASSED))
+    sys.exit(2 if len(PASSED) < 60 else 1)
+print(chr(10) + '%d passed, %d failed' % (len(PASSED), len(FAILED)))

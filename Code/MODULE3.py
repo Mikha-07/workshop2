@@ -11,7 +11,11 @@ from psycopg2.extras import Json
 
 import options
 import qualification
+import programmematch
+import programme_intelligence
 import skillmatch
+import tuahimport paging
+
 import cvtext
 # The dashboard shows the same profile completion percentage as the Module 1
 # overview page, from the same code, so the two never disagree.
@@ -53,14 +57,6 @@ bp = Blueprint("module3", __name__, url_prefix="/module3")
 
 PROF_CREDIT = {"basic": 0.60, "inter": 0.85, "adv": 1.00}      # how much a skill counts
 PROF_LABEL = {"basic": "Basic", "inter": "Intermediate", "adv": "Advanced"}
-
-# programmes that count as "related" (half marks) for the programme score
-RELATED_GROUPS = [
-    {"Software Engineering", "Computer Science", "Information Systems", "Database Management"},
-    {"Artificial Intelligence", "Data Science", "Computer Science"},
-    {"Computer Networking", "Cyber Security", "Computer Science"},
-    {"Multimedia / Interactive Media", "Software Engineering"},
-]
 
 EVENT_TITLE = {"applied": "Application submitted", "shortlisted": "Shortlisted by the employer",
                "interview": "Moved to the interview stage", "offered": "Offer issued",
@@ -128,6 +124,9 @@ def load_student(user_id):
     skills = query("SELECT skill_id, proficiency FROM student_skill WHERE student_id=%s AND is_confirmed", (sid,))
     experience = query("""SELECT title, organisation, start_date, end_date, description FROM student_experience
                           WHERE student_id=%s AND is_confirmed ORDER BY start_date DESC NULLS LAST""", (sid,))
+    education = query("""SELECT qualification, field_of_study, description
+                          FROM student_education WHERE student_id=%s
+                          ORDER BY (start_date IS NULL), start_date DESC NULLS LAST""", (sid,))
     pref = query("SELECT * FROM li_preference WHERE student_id=%s", (sid,), one=True)
     cvs = query("""SELECT cv_id, file_path, file_type, is_active, uploaded_at FROM student_cv
                            WHERE student_id=%s ORDER BY is_active DESC, uploaded_at DESC""", (sid,))
@@ -137,10 +136,12 @@ def load_student(user_id):
         "phone": s["phone"],
         # num() turns a missing CGPA into 0.0 for the score; the dashboard
         # shows the real value (or nothing) from this one.
-        "cgpa_value": s["cgpa"],
+        "cgpa_value": s["cgpa"],
+        "tuah_score": s.get("tuah_score"),
         "profile_status": s.get("profile_status"),
         "skills": {r["skill_id"]: r["proficiency"] or "basic" for r in skills},
         "experience": experience,
+        "education": education,
         "preference": ({"pref_location": pref["pref_location"], "pref_industry": pref["pref_industry"],
                         "pref_duration_months": pref["pref_duration_months"],
                         "min_allowance": num(pref["min_allowance"])} if pref else None),
@@ -214,27 +215,11 @@ def load_vacancies(vacancy_ids=None, published_only=False, include_deleted=False
 # ===================================================================
 #  MATCHING ENGINE
 # ===================================================================
-def programme_key(programme):
-    """Programme names compare ignoring case and stray spaces (CSV imports)."""
-    return (programme or "").strip().casefold()
-
-
-RELATED_KEYS = [{programme_key(p) for p in group} for group in RELATED_GROUPS]
-
-
-def programme_score(student_programme, vacancy_programme):
-    """Same programme 100, related 50, other 0. None when the vacancy asks for none."""
-    wanted = programme_key(vacancy_programme)
-    if not wanted:
-        return None
-    mine = programme_key(student_programme)
-    if mine == wanted:
-        return 100.0
-    if any(mine in group and wanted in group for group in RELATED_KEYS):
-        return 50.0
-    return 0.0
-
-
+def programme_score(student_programme, vacancy_programme):
+    """Canonical programme family: same 100, reviewed related 50, other 0."""
+    return programmematch.score(student_programme, vacancy_programme)
+
+
 def cgpa_score(cgpa, minimum):
     """0-100: 70 at the vacancy minimum, rising to 100 at 4.00; below it, under 50.
 
@@ -295,7 +280,7 @@ def compute_match(student, vac):
     checked (see combine) does not count. ``weights_used`` reports the weight
     each part actually had in the total.
     """
-    w_cgpa, w_skill, w_prog, w_exp = vac["weights"]
+    w_cgpa, w_skill, w_prog, w_tuah = vac["weights"]
 
     # skills: each vacancy skill counts by its weight, and the student's skill counts by proficiency
     total_w = got = 0.0
@@ -327,30 +312,63 @@ def compute_match(student, vac):
     skill = min(100.0, got / total_w * 100) if total_w else None
 
     cgpa = cgpa_score(student["cgpa"], vac["min_cgpa"])
-    prog = programme_score(student["programme"], vac["programme"])
+    prog = programme_score(student["programme"], vac["programme"])
+    programme_analysis = (programme_intelligence.analyse(
+        student.get("programme"), student.get("education") or []
+    ) if vac.get("programme") else {
+        "status": "not_required", "engine": None, "suggestions": [],
+        "used_for_score": False,
+    })
 
-    # experience: 6 months or more = 100
-    exp = min(100.0, experience_months(student["experience"]) / 6 * 100)
+    # TUAH is calculated outside LI-Match and reported by the student.
+    # Convert its official star band to a discrete 0-100 matching contribution.
+    # The original total remains stored on the student profile.
+    tuah_score = tuah.matching_score(student.get("tuah_score"))
 
     total, used = combine([
         ("cgpa", w_cgpa, cgpa),
         ("skills", w_skill, skill),
         ("programme", w_prog, prog),
-        ("experience", w_exp, exp),
+        ("tuah", w_tuah, tuah_score),
     ])
 
     return {
         "total_score": round(total, 1),
         "skill_score": round(skill, 1) if skill is not None else None,
         "cgpa_score": round(cgpa, 1),
-        "programme_score": round(prog, 1) if prog is not None else None,
-        "experience_score": round(exp, 1),
+        "programme_score": round(prog, 1) if prog is not None else None,
+        "programme_analysis": programme_analysis,
+        "tuah_score": round(tuah_score, 1) if tuah_score is not None else None,
+        "experience_score": round(tuah_score, 1) if tuah_score is not None else None,
         "matched_skills": matched, "similar_skills": similar,
         "missing_skills": missing, "missing_required": missing_required,
         "weights_used": used, "computed_at": datetime.now(),
     }
 
 
+def cached_compute_matches(student, vacancies):
+    """Return current matches for many vacancies with one cache read/write batch."""
+    from match_cache import get_many
+    return get_many(student, vacancies, compute_match)
+
+
+def cached_compute_matches_for_students(students, vacancy):
+    """Return current matches for many students against one vacancy in a batch."""
+    from match_cache import get_many_students
+    return get_many_students(students, vacancy, compute_match)
+
+
+def cached_compute_pairs(pairs):
+    """Return current matches for an arbitrary batch of student-vacancy pairs."""
+    from match_cache import get_pairs
+    return get_pairs(pairs, compute_match)
+
+
+def cached_compute_match(student, vacancy):
+    """Single-pair convenience wrapper around the batch cache."""
+    return cached_compute_matches(student, [vacancy])[vacancy["vacancy_id"]]
+
+
 def match_from_row(m, vacancy=None):
     """A stored match in the same shape compute_match returns.
 
@@ -361,7 +379,8 @@ def match_from_row(m, vacancy=None):
     required = {s["name"] for s in vacancy["skills"] if s["required"]} if vacancy else set()
     return {"total_score": num(m["total_score"]), "skill_score": maybe_num(m["skill_score"]),
             "cgpa_score": maybe_num(m["cgpa_score"]), "programme_score": maybe_num(m["programme_score"]),
-            "experience_score": maybe_num(m["experience_score"]), "matched_skills": as_list(m["matched_skills"]),
+            "tuah_score": maybe_num(m.get("tuah_score", m.get("experience_score"))),
+            "experience_score": maybe_num(m.get("tuah_score", m.get("experience_score"))), "matched_skills": as_list(m["matched_skills"]),
             "similar_skills": [], "missing_skills": missing,
             "missing_required": [n for n in missing if n in required],
             "computed_at": m["computed_at"]}
@@ -408,12 +427,12 @@ def accepted_offer(student_id):
     )
 
 
-def view_app(a, v, m, interviews, offer, student):
+def view_app(a, v, m, interviews, offer, student, current_match=None):
     """An application plus what the pages need: vacancy, match, tag text and colour, next interview."""
     # Scored from the profile as it is now, so a skill or CV confirmed after
     # applying shows up. The stored row only says when it was last saved.
-    match = compute_match(student, v)
-    match["computed_at"] = m["computed_at"] if m else None
+    match = current_match or cached_compute_match(student, v)
+    match["application_score_saved_at"] = m["computed_at"] if m else None
     label = cls = a["status"]
     if a["status"] == "closed":
         label, cls = "vacancy closed", "closed"
@@ -448,8 +467,10 @@ def load_applications(student, application_id=None):
     for i in query("SELECT * FROM interview WHERE application_id = ANY(%s) ORDER BY scheduled_at", (ids,)):
         interviews[i["application_id"]].append(i)
     offers = {o["application_id"]: o for o in query("SELECT * FROM offer WHERE application_id = ANY(%s)", (ids,))}
+    current_matches = cached_compute_matches(student, list(vacs.values()))
     return [view_app(dict(r), vacs[r["vacancy_id"]], matches.get(r["application_id"]),
-                     interviews.get(r["application_id"], []), offers.get(r["application_id"]), student)
+                     interviews.get(r["application_id"], []), offers.get(r["application_id"]), student,
+                     current_matches.get(r["vacancy_id"]))
             for r in rows]
 
 
@@ -486,8 +507,9 @@ def timeline(a):
     return events
 
 
-def vacancy_row(v, applications):
-    return {"v": v, "match": compute_match(g.student, v), "fit": pref_fit(v, g.student["preference"]),
+def vacancy_row(v, applications, current_match=None):
+    return {"v": v, "match": current_match or cached_compute_match(g.student, v),
+            "fit": pref_fit(v, g.student["preference"]),
             "application": applications.get(v["vacancy_id"])}
 
 
@@ -534,8 +556,7 @@ def expire_offers():
         return
     _OFFER_EXPIRY_AT["at"] = now
     query("""UPDATE offer SET offer_status='expired'
-             WHERE offer_status='pending' AND expiry_date < current_date""")
-
+             WHERE offer_status='pending' AND expiry_date < current_date""")
 
 def student_only(f):
     """Signed in (through login.py) and has a student profile."""
@@ -634,11 +655,17 @@ def dashboard():
     applied = {a["vacancy_id"]: a for a in views}
     qual = qualification.of_student(g.student["student_id"], g.student["programme"])
     # Only vacancies this student may apply to reach the recommendations.
-    recs = sorted((vacancy_row(v, applied)
-                   for v in load_vacancies(published_only=True,
-                                           qualification_level=qual["level"])
-                   if v["vacancy_id"] not in applied),
-                  key=lambda r: r["match"]["total_score"], reverse=True)[:3]
+    recommendation_vacancies = [
+        v for v in load_vacancies(published_only=True,
+                                  qualification_level=qual["level"])
+        if v["vacancy_id"] not in applied
+    ]
+    recommendation_matches = cached_compute_matches(g.student, recommendation_vacancies)
+    recs = sorted(
+        (vacancy_row(v, applied, recommendation_matches.get(v["vacancy_id"]))
+         for v in recommendation_vacancies),
+        key=lambda r: r["match"]["total_score"], reverse=True
+    )[:3]
     interviews = sorted(({"a": a, "i": a["next_interview"]} for a in views if a["next_interview"]),
                         key=lambda x: x["i"]["scheduled_at"])
     pending_offers = [a for a in views if a["offer"] and a["offer"]["offer_status"] == "pending"]
@@ -668,9 +695,11 @@ def vacancies():
     qual = qualification.of_student(g.student["student_id"], g.student["programme"])
     # The filter is in the query, not hidden with JavaScript, so a vacancy a
     # student cannot apply to is never sent to the page at all.
-    all_rows = [vacancy_row(v, applied)
-                for v in load_vacancies(published_only=True,
-                                        qualification_level=qual["level"])]
+    eligible_vacancies = load_vacancies(published_only=True,
+                                         qualification_level=qual["level"])
+    vacancy_matches = cached_compute_matches(g.student, eligible_vacancies)
+    all_rows = [vacancy_row(v, applied, vacancy_matches.get(v["vacancy_id"]))
+                for v in eligible_vacancies]
     rows = all_rows
     if q:
         rows = [r for r in rows if q in r["v"]["title"].lower() or q in r["v"]["company_name"].lower()]
@@ -680,9 +709,15 @@ def vacancies():
             "newest": lambda r: -(r["v"]["published_at"].timestamp() if r["v"]["published_at"] else 0)}
     rows = sorted(rows, key=keys.get(sort, keys["match"]))
     locations = sorted({r["v"]["location"] for r in all_rows})
-    return render_template("module3/vacancies.html", rows=rows, q=request.args.get("q", ""),
+    pg = paging.paginate(
+        rows, request.args.get("page"),
+        paging.per_page(request.args.get("per_page")),
+    )
+    return render_template("module3/vacancies.html", rows=pg["items"], pg=pg,
+                           q=request.args.get("q", ""),
                            loc=loc, sort=sort, locations=locations, qual=qual,
-                           placed=accepted_offer(g.student["student_id"]))
+                           placed=accepted_offer(g.student["student_id"]))
+
 
 
 @bp.route("/vacancies/<int:vacancy_id>")
@@ -801,7 +836,7 @@ def apply(vacancy_id):
               "Upload a CV to your profile before applying.", "error")
         return back
 
-    match = compute_match(g.student, v)
+    match = cached_compute_match(g.student, v)
 
     def save(cur):
         cur.execute("""INSERT INTO application (student_id, vacancy_id, cv_id, status, applied_at, updated_at)
@@ -840,7 +875,31 @@ def applications():
         counts[k] = sum(1 for a in views if group_of(a) == k)
     if group in counts and group != "all":
         views = [a for a in views if group_of(a) == group]
-    return render_template("module3/applications.html", views=views, group=group, counts=counts)
+    q = (request.args.get("q") or "").strip().lower()
+    if q:
+        views = [
+            a for a in views
+            if q in (a["vacancy"]["title"] or "").lower()
+            or q in (a["vacancy"]["company_name"] or "").lower()
+        ]
+
+    sort = request.args.get("sort") or "recent"
+    if sort == "score":
+        views = sorted(views, key=lambda a: -(a["match"]["total_score"] or 0))
+    elif sort == "oldest":
+        views = sorted(views, key=lambda a: (a["applied_at"] is None, a["applied_at"]))
+    else:
+        sort = "recent"
+        # load_applications already returns the newest application first.
+
+    pg = paging.paginate(
+        views, request.args.get("page"),
+        paging.per_page(request.args.get("per_page")),
+    )
+    return render_template("module3/applications.html", views=pg["items"], pg=pg,
+                           q=request.args.get("q", ""), sort=sort,
+                           group=group, counts=counts)
+
 
 
 def own_application(application_id):
@@ -938,9 +997,24 @@ def respond_offer(application_id):
 @bp.route("/notifications")
 @student_only
 def notifications():
-    notes = query("""SELECT notification_id, application_id, message, is_read, sent_at FROM notification
-                     WHERE user_id=%s ORDER BY sent_at DESC LIMIT 100""", (session["user_id"],))
-    return render_template("module3/notifications.html", notes=notes)
+
+    notes = query(
+        """SELECT notification_id, application_id, message, is_read, sent_at
+           FROM notification WHERE user_id=%s
+           ORDER BY sent_at DESC LIMIT 500""",
+        (session["user_id"],),
+    )
+    unread_count = sum(1 for n in notes if not n["is_read"])
+    unread = request.args.get("unread") == "1"
+    if unread:
+        notes = [n for n in notes if not n["is_read"]]
+    pg = paging.paginate(
+        notes, request.args.get("page"),
+        paging.per_page(request.args.get("per_page")),
+    )
+    return render_template("module3/notifications.html", notes=pg["items"], pg=pg,
+                           unread=unread, unread_count=unread_count)
+
 
 
 @bp.route("/notifications/read", methods=["POST"])

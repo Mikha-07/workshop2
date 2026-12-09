@@ -12,7 +12,9 @@ from flask import (
 import matching
 import explain
 import options
+import paging
 import qualification
+import tuah
 from db import query, connection
 from uploads import (cv_full_path, discard_logo, logo_full_path, store_logo)
 
@@ -230,6 +232,21 @@ def dashboard():
         if status_filter != "all":
             vacancies = [v for v in vacancies if v["status"] == status_filter]
 
+    sort = request.args.get("sort") or "newest"
+    if sort == "title":
+        vacancies.sort(key=lambda v: (v["title"] or "").lower())
+    elif sort == "applicants":
+        vacancies.sort(key=lambda v: (-v["applicants"], (v["title"] or "").lower()))
+    else:
+        sort = "newest"
+        vacancies.sort(key=lambda v: -v["vacancy_id"])
+
+    pg = paging.paginate(
+        vacancies,
+        request.args.get("page"),
+        paging.per_page(request.args.get("per_page")),
+    )
+
     interviews = query(
         """
         SELECT
@@ -279,7 +296,9 @@ def dashboard():
     return page(
         "dashboard.html",
         stats=stats,
-        vacancies=vacancies,
+        vacancies=pg["items"],
+        pg=pg,
+        sort=sort,
         interviews=interviews,
         recent=recent,
         q=request.args.get("q", ""),
@@ -1183,6 +1202,9 @@ APPLICANT_FILTERS = (
     ("interview", "Interview"),
     ("offered", "Offers sent"),
 )
+
+@bp.route("/applicants")
+@employer_only
 def all_applicants():
     """Every applicant across this company's vacancies, by status.
 
@@ -1205,6 +1227,7 @@ def all_applicants():
             s.programme,
             v.vacancy_id,
             v.title,
+            s.tuah_score,
             m.total_score,
             m.matched_skills,
             m.missing_skills
@@ -1224,6 +1247,10 @@ def all_applicants():
     for row in rows:
         row["category"] = explain.category(row["total_score"])
         row["qualification"] = qualification.LEVELS[levels[row["student_id"]]]
+        row["tuah_band"] = (
+            tuah.star_rating(row["tuah_score"])
+            if row["tuah_score"] is not None else None
+        )
 
     counts = {"all": len(rows)}
     for row in rows:
@@ -1231,9 +1258,36 @@ def all_applicants():
 
     shown = rows if wanted == "all" else [r for r in rows if r["status"] == wanted]
 
+    q = (request.args.get("q") or "").strip().lower()
+    if q:
+        shown = [
+            r for r in shown
+            if q in (r["full_name"] or "").lower()
+            or q in (r["matric_no"] or "").lower()
+            or q in (r["title"] or "").lower()
+        ]
+
+    sort = request.args.get("sort") or "recent"
+    if sort == "name":
+        shown = sorted(shown, key=lambda r: (r["full_name"] or "").lower())
+    elif sort == "score":
+        shown = sorted(shown, key=lambda r: (r["total_score"] is None, -(r["total_score"] or 0)))
+    else:
+        sort = "recent"
+        # The SQL already returns newest first, and filtering keeps that order.
+
+    pg = paging.paginate(
+        shown,
+        request.args.get("page"),
+        paging.per_page(request.args.get("per_page")),
+    )
+
     return page(
         "applicant_list.html",
-        applicants=shown,
+        applicants=pg["items"],
+        pg=pg,
+        q=request.args.get("q", ""),
+        sort=sort,
         counts=counts,
         wanted=wanted,
         filters=APPLICANT_FILTERS,
@@ -1297,6 +1351,11 @@ def applicants(vacancy_id):
         row["matched_skills"] = match.get("matched_skills", [])
         row["missing_skills"] = match.get("missing_skills", [])
         row["category"] = explain.category(row["total_score"])
+        row["tuah_raw"] = student.get("tuah_score") if student else None
+        row["tuah_band"] = (
+            tuah.star_rating(row["tuah_raw"])
+            if row["tuah_raw"] is not None else None
+        )
 
     rows.sort(key=lambda r: (
         r["total_score"] is None,
@@ -1332,10 +1391,39 @@ def applicants(vacancy_id):
 
     shown = rows if wanted == "all" else [r for r in rows if r["status"] == wanted]
 
+    q = (request.args.get("q") or "").strip().lower()
+    if q:
+        shown = [
+            r for r in shown
+            if q in (r["full_name"] or "").lower()
+            or q in (r["matric_no"] or "").lower()
+        ]
+
+    sort = request.args.get("sort") or "score"
+    if sort == "name":
+        shown = sorted(shown, key=lambda r: (r["full_name"] or "").lower())
+    elif sort == "applied":
+        shown = sorted(
+            shown,
+            key=lambda r: -(r["applied_at"].timestamp() if r["applied_at"] else 0),
+        )
+    else:
+        sort = "score"
+        # The ranked order built above is already best score first.
+
+    pg = paging.paginate(
+        shown,
+        request.args.get("page"),
+        paging.per_page(request.args.get("per_page")),
+    )
+
     return page(
         "applicants.html",
         vacancy=vacancy,
-        applicants=shown,
+        applicants=pg["items"],
+        pg=pg,
+        q=request.args.get("q", ""),
+        sort=sort,
         total_applicants=len(rows),
         counts=counts,
         wanted=wanted,
@@ -1461,6 +1549,11 @@ def application_detail(application_id):
         log=log,
         interviews=interviews,
         required=required,
+        tuah_raw=student.get("tuah_score") if student else None,
+        tuah_band=(
+            tuah.star_rating(student.get("tuah_score"))
+            if student and student.get("tuah_score") is not None else None
+        ),
         proficiency={"basic": "Basic", "inter": "Intermediate", "adv": "Advanced"},
     )
 

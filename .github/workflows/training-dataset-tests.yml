@@ -1,0 +1,37 @@
+name: Training dataset preparation tests
+
+on:
+  push:
+    paths:
+      - "training/**"
+      - "Code/cv_evidence.py"
+      - "Code/test_cv_evidence.py"
+      - "Code/MODULE1.py"
+      - "Code/templates/module1/cv_review.html"
+      - "Code/.env.example"
+      - ".github/workflows/training-dataset-tests.yml"
+  pull_request:
+    paths:
+      - "training/**"
+      - "Code/cv_evidence.py"
+      - "Code/test_cv_evidence.py"
+      - "Code/MODULE1.py"
+      - "Code/templates/module1/cv_review.html"
+      - "Code/.env.example"
+      - ".github/workflows/training-dataset-tests.yml"
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run training standard-library tests
+        run: python -m unittest discover -s training -p "test_*.py" -v
+      - name: Compile CV evidence integration
+        run: python -m py_compile Code/cv_evidence.py Code/MODULE1.py Code/test_cv_evidence.py
+      - name: Run CV evidence inference tests
+        working-directory: Code
+        run: python -m unittest test_cv_evidence -v

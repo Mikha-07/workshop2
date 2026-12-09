@@ -1,5 +1,6 @@
 {% extends "module3/layout.html" %}
 {% block title %}Notifications{% endblock %}
+{% from "_pagination.html" import pager %}
 
 {% block body %}
 {% include "module3/_flash.html" %}
@@ -12,16 +13,29 @@
   </form>
 </div>
 
+<p class="actions">
+  <a class="btn small {{ 'gray' if unread else '' }}"
+     href="{{ url_for('module3.notifications') }}">All</a>
+  <a class="btn small {{ '' if unread else 'gray' }}"
+     href="{{ url_for('module3.notifications', unread=1) }}">Unread ({{ unread_count }})</a>
+</p>
+
 {% if not notes %}
-<p class="empty">No notifications yet.</p>
+<p class="empty">
+  {% if unread %}
+  You have no unread notifications.
+  {% else %}
+  No notifications yet.
+  {% endif %}
+</p>
 {% else %}
 <div class="wide"><table>
   <tr><th>Message</th><th>When</th><th></th></tr>
   {% for n in notes %}
   <tr>
-            <td>
-{{ n.message }}
-        </td>
+    <td>
+      {% if not n.is_read %}<span class="tag applied">New</span> {% endif %}{{ n.message }}
+    </td>
     <td>{{ n.sent_at|fdt }}</td>
     <td>
       {% if n.application_id %}
@@ -31,5 +45,6 @@
   </tr>
   {% endfor %}
 </table></div>
+{{ pager(pg, 'module3.notifications', {'unread': '1' if unread else ''}) }}
 {% endif %}
 {% endblock %}

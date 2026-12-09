@@ -1,0 +1,38 @@
+{# Page controls shared by the long tables.
+
+   pg        the dict paging.paginate() returns
+   endpoint  the view's endpoint, so the links keep the same page
+   query     the active filters, passed back as query-string values #}
+{% macro pager(pg, endpoint, query={}) %}
+{% if pg and pg.total %}
+<div class="pager">
+  <span class="muted">Showing {{ pg.start }}&ndash;{{ pg.end }} of {{ pg.total }}</span>
+  <div class="pager-nav">
+    {% if pg.page > 1 %}
+    <a class="btn small gray" href="{{ url_for(endpoint, page=pg.page - 1, per_page=pg.per_page, **query) }}">&larr; Previous</a>
+    {% else %}
+    <span class="btn small gray disabled">Previous</span>
+    {% endif %}
+    <span class="muted">Page {{ pg.page }} of {{ pg.pages }}</span>
+    {% if pg.page < pg.pages %}
+    <a class="btn small gray" href="{{ url_for(endpoint, page=pg.page + 1, per_page=pg.per_page, **query) }}">Next &rarr;</a>
+    {% else %}
+    <span class="btn small gray disabled">Next</span>
+    {% endif %}
+    <form method="get" class="pager-size">
+      {% for key, value in query.items() %}
+      {% if value not in (none, '') %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}
+      {% endfor %}
+      <label>Per page
+        <select name="per_page" onchange="this.form.submit()">
+          {% for n in [10, 25, 50, 100] %}
+          <option value="{{ n }}"{% if n == pg.per_page %} selected{% endif %}>{{ n }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <noscript><button class="btn small">Go</button></noscript>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endmacro %}

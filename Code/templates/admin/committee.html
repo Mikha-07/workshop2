@@ -1,5 +1,6 @@
 {% extends "admin/layout.html" %}
 {% block title %}Committee{% endblock %}
+{% from "_pagination.html" import pager %}
 
 {% block body %}
 <div class="row">
@@ -12,6 +13,15 @@
   </div>
 </div>
 <p class="muted">Each student is supervised by one committee member. Assignments are made here; the committee member then manages those students.</p>
+<div class="notice">
+  <b>Automatic programme assignment</b>
+  <p>When a student is created, saves their programme, or signs in, LI-Match assigns them only if they are currently unassigned and exactly one active committee account matches the programme group.</p>
+  <ul>
+    <li><b>AI:</b> BAXI / Artificial Intelligence. Set the committee member's Department to <code>Artificial Intelligence</code>, <code>AI</code>, or <code>Faculty of Artificial Intelligence</code>.</li>
+    <li><b>Cyber Security:</b> BAXZ / Computer Security. Set the Department to <code>Cyber Security</code>, <code>Cybersecurity</code>, <code>Computer Security</code>, or <code>Faculty of Cyber Security</code>.</li>
+  </ul>
+  <p>If a group has no active matching account or has multiple matching accounts, the student remains unassigned for an administrator to review. Existing manual assignments are never overwritten.</p>
+</div>
 
 <div class="row"><h2>Committee members</h2></div>
 {% if not members %}
@@ -34,6 +44,24 @@
 {% endif %}
 
 <div class="row"><h2>Students</h2></div>
+
+<form class="table-tools" method="get">
+  <label class="grow">Search
+    <input type="search" name="q" value="{{ q }}" placeholder="Name, matric number or programme">
+  </label>
+  <label>Sort by
+    <select name="sort">
+      <option value="name"{% if sort == 'name' %} selected{% endif %}>Name (A-Z)</option>
+      <option value="cgpa"{% if sort == 'cgpa' %} selected{% endif %}>Highest CGPA</option>
+      <option value="applications"{% if sort == 'applications' %} selected{% endif %}>Most applications</option>
+    </select>
+  </label>
+  <div class="actions">
+    <button class="btn small">Apply</button>
+    <a class="link" href="{{ url_for('admin.committee') }}">Clear</a>
+  </div>
+</form>
+
 {% if not students %}
 <p class="muted">No student profiles yet.</p>
 {% else %}
@@ -65,5 +93,6 @@
   </tr>
   {% endfor %}
 </table></div>
+{{ pager(pg, 'admin.committee', {'q': q, 'sort': sort}) }}
 {% endif %}
 {% endblock %}

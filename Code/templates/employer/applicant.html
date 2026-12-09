@@ -79,6 +79,16 @@
     <b>{{ 'Met' if why.education.meets_cgpa else 'Below minimum' }}</b>
     <small>{{ why.education.programme }}</small>
   </div>
+  <div class="why-stat">
+    <span>TUAH Index</span>
+    {% if tuah_raw is not none %}
+    <b>{{ '%.0f'|format(tuah_raw) }}</b>
+    <small>{{ tuah_band }} of 5 stars &middot; self-reported</small>
+    {% else %}
+    <b>&ndash;</b>
+    <small>Not reported by the student</small>
+    {% endif %}
+  </div>
 </div>
 {% endif %}
 
@@ -273,6 +283,23 @@
       <td class="muted">weighted average of the parts that could be checked</td>
     </tr>
   </table></div>
+
+  {% if tuah_raw is not none %}
+  <p class="tuah-note">
+    This applicant reported <b>{{ '%.0f'|format(tuah_raw) }}</b> TUAH points,
+    which is {{ tuah_band }} of 5 stars and therefore a matching contribution of
+    {{ (tuah_band * 20) }} out of 100. The table above shows the weight this
+    vacancy gives it and the points it added.
+  </p>
+  {% else %}
+  <p class="tuah-note">
+    This applicant has not reported a TUAH Index, so the TUAH part is left out of
+    the match and its weight is shared among the other factors. It is not treated
+    as zero.
+  </p>
+  {% endif %}
+
+  {% include "_tuah_explanation.html" %}
 
   <div class="why-signals">
     <div class="why-signal {{ 'is-off' if not why.semantic }}">

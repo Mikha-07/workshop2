@@ -2964,3 +2964,44 @@ body.li-working .li-overlay { opacity: 1; visibility: visible; }
   .li-spinner { animation-duration: 1.8s; }
   .btn.is-loading::after, button.is-loading::after { animation-duration: 1.8s; }
 }
+
+/* ---- table tools: filters, sorting and paging ---- */
+.table-tools {
+  display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: flex-end;
+  margin: .2rem 0 1rem;
+}
+.table-tools label { margin: 0; min-width: 10rem; }
+.table-tools .actions { align-items: flex-end; }
+.table-tools .grow { flex: 1 1 14rem; }
+.pager {
+  display: flex; flex-wrap: wrap; gap: .7rem 1rem; align-items: center;
+  justify-content: space-between; margin: .9rem 0 1.6rem;
+}
+.pager-nav { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.pager-size { display: flex; align-items: center; gap: .4rem; margin: 0; }
+.pager-size select { width: auto; }
+.btn.disabled { opacity: .45; pointer-events: none; }
+.tuah-note { font-size: .85rem; color: var(--muted); margin: .35rem 0 0; }
+.tuah-band { font-weight: 650; }
+details.tuah-help {
+  margin-top: .7rem; border: 1px solid var(--line); border-radius: 12px;
+  padding: .1rem .85rem; background: var(--card);
+}
+details.tuah-help summary { cursor: pointer; padding: .55rem 0; font-weight: 650; }
+details.tuah-help p, details.tuah-help ul { margin: .3rem 0 .7rem; }
+details.tuah-help ul { padding-left: 1.1rem; }
+details.tuah-help h3 {
+  font-size: .93rem; margin: 1rem 0 .35rem; letter-spacing: .01em;
+}
+details.tuah-help .tuah-table { margin: .3rem 0 .5rem; }
+details.tuah-help .tuah-table th,
+details.tuah-help .tuah-table td { font-size: .86rem; padding: .4rem .6rem; }
+details.tuah-help .tuah-fineprint {
+  font-size: .8rem; color: var(--muted); line-height: 1.55;
+}
+
+@media (max-width: 720px) {
+  .table-tools { flex-direction: column; align-items: stretch; }
+  .table-tools label, .table-tools input, .table-tools select { width: 100%; }
+  .pager { flex-direction: column; align-items: flex-start; }
+}

@@ -14,8 +14,9 @@ from datetime import date, datetime
 from functools import wraps
 
 from flask import (Blueprint, Response, abort, flash, g, redirect,
-                   render_template, send_file, session, url_for)
+                   render_template, request, send_file, session, url_for)
 
+import paging
 from db import query
 from uploads import cv_full_path
 
@@ -131,6 +132,29 @@ def dashboard():
 
     students = query(MY_STUDENTS_SQL + " ORDER BY s.full_name", (cid,))
 
+    q = request.args.get("q", "").strip()
+    if q:
+        needle = q.lower()
+        students = [
+            s for s in students
+            if needle in (s["full_name"] or "").lower()
+            or needle in (s["matric_no"] or "").lower()
+            or needle in (s["programme"] or "").lower()
+        ]
+
+    sort = request.args.get("sort") or "name"
+    if sort == "cgpa":
+        students.sort(key=lambda s: (s["cgpa"] is None, -(s["cgpa"] or 0)))
+    elif sort == "applications":
+        students.sort(key=lambda s: -s["applications"])
+    else:
+        sort = "name"
+
+    pg = paging.paginate(
+        students, request.args.get("page"),
+        paging.per_page(request.args.get("per_page")),
+    )
+
     hour = datetime.now().hour
     greeting = (
         "Good morning" if hour < 12
@@ -141,7 +165,10 @@ def dashboard():
     return page(
         "dashboard.html",
         stats=stats,
-        students=students,
+        students=pg["items"],
+        pg=pg,
+        q=request.args.get("q", ""),
+        sort=sort,
         greeting=greeting,
         today=date.today().strftime("%A, %d %B %Y"),
     )
