@@ -305,13 +305,13 @@ def cosine(a, b):
 
 
 def sentence(row):
-    """The text the embedding model reads for one skill.
+    """The only text BGE receives for a skill.
 
-    The name plus the same aliases the TF-IDF engine uses, so both engines see
-    the same description of a skill and the comparison between them is fair.
+    Semantic similarity is intentionally based on the skill name itself.
+    Categories remain available to the UI, and CV-extraction normalisation is
+    handled separately; neither manually supplies relationships to BGE.
     """
-    alias = ALIASES.get(row["skill_name"], "")
-    return (row["skill_name"] + ". " + alias).strip()
+    return (row["skill_name"] or "").strip()
 
 
 def embedded(rows):
