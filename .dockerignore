@@ -1,0 +1,12 @@
+.git
+.github
+**/__pycache__
+**/*.py[cod]
+.env
+.env.*
+!.env.example
+Code/.env
+Code/.env.*
+Code.zip
+local-bge-backup
+Code/static/private
