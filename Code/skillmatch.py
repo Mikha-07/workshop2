@@ -7,17 +7,15 @@ experience, and the employer's weights) stays plain arithmetic in
 
     how close is the skill a vacancy asks for to a skill the student has?
 
-Every skill in the ``skill`` catalogue becomes a short document made of its
-name, its category and the aliases below (e.g. React also carries "reactjs",
-"jsx", "frontend"). In the TF-IDF engine each document is turned into a weight
-vector and two skills are compared with cosine similarity, so words that are
-common across the whole catalogue (like "development") carry little weight
-while words that are rare and shared (like "frontend") carry a lot.
+BGE receives only each skill's name and creates its 384-dimensional
+embedding from that text. It calculates semantic similarity between the
+vacancy skill and each student skill; no manually authored relationship map,
+category text or alias list is supplied to the embedding model.
 
-Why the aliases: skill names are only one to three words long, so "React" and
-"Vue.js" would share no words at all and score 0 without them. The alias list
-is the small domain taxonomy the proposal calls for; the weighting itself is
-still learned from the catalogue, by TF-IDF or by the language model.
+The TF-IDF fallback remains a separate, word-overlap-based engine and still
+uses the legacy aliases and category weighting. Categories also remain in the
+database for the skill-picker UI. They are organisational metadata, not a
+source of semantic similarity for BGE.
 
 Two engines can compare the skills, and both are scored in skillmatch_eval.py
 against labelled pairs so the choice is measured rather than guessed:
