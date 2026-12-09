@@ -200,6 +200,27 @@ def main():
           or "number from 0 to 100000" in r.get_data(as_text=True))
     check("stored value still 220", stored_tuah(no_apps_id) is not None
           and float(stored_tuah(no_apps_id)) == 220, stored_tuah(no_apps_id))
+    # --- a case-only matric of another student must be refused
+    # The column is unique but compares case-sensitively, so the form has to
+    # compare case-insensitively or "AB12" and "ab12" could both be saved.
+    other_id, other_user, other_matric = make_student("Matric Taken", 185, "m")
+    before = query("SELECT matric_no FROM student WHERE student_id=%s", (student_id,), one=True)["matric_no"]
+    token_m = page_token(client, student_id)
+    r = client.post("/admin/students/%d/facts" % student_id, data={
+        "csrf_token": token_m,
+        "full_name": "Admin facts check", "matric_no": other_matric.lower(),
+        "programme": "Software Engineering", "profile_status": "confirmed",
+        "cgpa": "3.40", "tuah_score": "220",
+    }, follow_redirects=True)
+    check("refuses a case-only matric of another student",
+          "Another student already has that matric number" in r.get_data(as_text=True))
+    check("  the student kept their own matric",
+          query("SELECT matric_no FROM student WHERE student_id=%s", (student_id,), one=True)["matric_no"] == before)
+    check("  the other student kept theirs",
+          query("SELECT matric_no FROM student WHERE student_id=%s", (other_id,), one=True)["matric_no"] == other_matric)
+    cleanup.append(("DELETE FROM student WHERE student_id=%s", (other_id,)))
+    cleanup.append(("DELETE FROM users WHERE user_id=%s", (other_user,)))
+
 
     print("\n%d passed, %d failed" % (len(PASSED), len(FAILED)))
     return 1 if FAILED else 0

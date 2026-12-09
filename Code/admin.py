@@ -1365,8 +1365,11 @@ def student_facts(student_id):
         error = "Enter the student's full name (100 characters maximum)."
     elif not matric:
         error = "The matric number cannot be empty."
-    elif query("SELECT 1 FROM student WHERE matric_no=%s AND student_id<>%s",
+    elif query("SELECT 1 FROM student WHERE lower(matric_no)=lower(%s) AND student_id<>%s",
                (matric, student_id), one=True):
+        # The comparison is case-insensitive on purpose: the column is unique
+        # but it compares case-sensitively, so "AB12" and "ab12" would otherwise
+        # pass here and then both exist in the table.
         error = "Another student already has that matric number."
     elif status not in PROFILE_STATUSES:
         error = "Choose a valid profile status."
