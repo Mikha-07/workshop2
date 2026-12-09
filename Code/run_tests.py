@@ -30,6 +30,7 @@ SUITES = [
     ("match-cache", [PYTHON, "-u", "-m", "unittest",
                      "test_match_cache", "test_committee_assignment",
                      "test_cv_evidence"]),
+    ("admin-facts", [PYTHON, "-u", "_admin_facts_check.py"]),
     ("cv-intelligence", [PYTHON, "-u", "_cv_intelligence_test.py"]),
     ("cv-profile", [PYTHON, "-u", "_cv_profile_test.py"]),
     ("cv-reliability", [PYTHON, "-u", "_cv_reliability_test.py"]),
