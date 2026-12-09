@@ -1381,14 +1381,17 @@ def student_facts(student_id):
 
     if not error and tuah_raw:
         # The TUAH Index is the student's reported university total: LI-Match
-        # stores it unchanged and only checks that it is a usable number.
+        # stores it unchanged. The range and the finite check live here, not
+        # left to the database, so an out-of-range value gets a sentence
+        # instead of a 500 and a failed check constraint.
         try:
             tuah_score = float(tuah_raw)
         except ValueError:
             error = "The TUAH Index must be a non-negative number, or left empty."
         else:
-            if not math.isfinite(tuah_score) or tuah_score < 0:
-                error = "The TUAH Index must be a non-negative number, or left empty."
+            if (not math.isfinite(tuah_score) or tuah_score < 0
+                    or tuah_score > 100000):
+                error = "The TUAH Index must be a number from 0 to 100000, or left empty."
 
     if not error and committee_id is not None:
         if not query("SELECT 1 FROM committee WHERE committee_id=%s", (committee_id,), one=True):

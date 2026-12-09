@@ -153,10 +153,11 @@ def main():
     check("save after clearing still redirects", r.status_code == 200, r.status_code)
 
     # Invalid values are refused and the stored value stays empty.
-    for bad in ("abc", "-5", "nan", "inf", "-0.01"):
+    for bad in ("abc", "-5", "nan", "inf", "-0.01", "100001"):
         r = post_facts(client, student_id, token, bad, "Admin facts check", matric)
         check("refuses %r" % bad,
-              "must be a non-negative number" in r.get_data(as_text=True))
+              "must be a non-negative number" in r.get_data(as_text=True)
+              or "number from 0 to 100000" in r.get_data(as_text=True))
         check("  stored value still empty", stored_tuah(student_id) is None,
               stored_tuah(student_id))
 
@@ -195,7 +196,8 @@ def main():
     r = post_facts(client, no_apps_id, token2, "nan",
                    "No application check", no_apps_matric)
     check("refuses 'nan' with no applications",
-          "must be a non-negative number" in r.get_data(as_text=True))
+          "must be a non-negative number" in r.get_data(as_text=True)
+          or "number from 0 to 100000" in r.get_data(as_text=True))
     check("stored value still 220", stored_tuah(no_apps_id) is not None
           and float(stored_tuah(no_apps_id)) == 220, stored_tuah(no_apps_id))
 
