@@ -10,8 +10,9 @@
   <p class="eyebrow">{{ v.company_name }}</p>
   <h1>{{ v.title }}</h1>
   <p class="muted">
-    {{ v.programme or 'Any programme' }} &middot; {{ v.location }}
-    &middot; {{ v.duration_months or '-' }} months
+    {{ (v.programmes or [])|join(' / ') or 'Any programme' }}
+    &middot; {{ v.location }}{% if v.city %} ({{ v.city }}{% if v.postcode %} {{ v.postcode }}{% endif %}){% endif %}
+    &middot; {{ v|fduration }}
     {% if v.start_date %} &middot; starts {{ v.start_date|fdate }}{% endif %}
     {% if v.allowance %} &middot; RM {{ '%.0f'|format(v.allowance) }} / month{% endif %}
     {% if v.min_cgpa %} &middot; minimum CGPA {{ '%.2f'|format(v.min_cgpa) }}{% endif %}

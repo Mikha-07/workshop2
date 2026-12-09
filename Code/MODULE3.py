@@ -10,11 +10,15 @@ from flask import (Blueprint, abort, flash, g, redirect, render_template,
 from psycopg2.extras import Json
 
 import options
+
+import profile_completion
 import qualification
 import programmematch
 import programme_intelligence
 import skillmatch
-import tuahimport paging
+
+import tuah
+import paging
 
 import cvtext
 # The dashboard shows the same profile completion percentage as the Module 1
@@ -96,11 +100,17 @@ def transaction(work):
     """Run work(cursor) in one transaction."""
     with connection() as conn, conn.cursor() as cur:
         return work(cur)
+
+def notify(cur, user_id, application_id, message, dedupe_key=None):
+    """One notification, at most once per dedupe key."""
+    cur.execute(
+        """INSERT INTO notification (user_id, application_id, message, dedupe_key)
+           VALUES (%s,%s,%s,%s)
+           ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL
+           DO NOTHING""",
+        (user_id, application_id, message, dedupe_key))
 
 
-def notify(cur, user_id, application_id, message):
-    cur.execute("INSERT INTO notification (user_id, application_id, message) VALUES (%s,%s,%s)",
-                (user_id, application_id, message))
 
 
 # ===================================================================
@@ -144,6 +154,7 @@ def load_student(user_id):
         "education": education,
         "preference": ({"pref_location": pref["pref_location"], "pref_industry": pref["pref_industry"],
                         "pref_duration_months": pref["pref_duration_months"],
+                        "pref_duration_weeks": pref.get("pref_duration_weeks"),
                         "min_allowance": num(pref["min_allowance"])} if pref else None),
         "cvs": [{**c, "file_name": os.path.basename(c["file_path"] or "") or "CV"} for c in cvs],
     }
@@ -164,8 +175,11 @@ def load_vacancies(vacancy_ids=None, published_only=False, include_deleted=False
     ineligible vacancy never reaches the page or the matching engine. A
     vacancy marked 'both' matches either level.
     """
-    sql = """SELECT v.vacancy_id, v.title, v.description, v.programme, v.min_cgpa, v.location, v.duration_months,
-                    v.start_date, v.end_date, v.allowance, v.quota, v.status, v.published_at,
+
+    sql = """SELECT v.vacancy_id, v.title, v.description, v.programme, v.min_cgpa, v.location,
+                    v.city, v.postcode, v.duration_months, v.duration_weeks,
+                    v.start_date, v.end_date, v.allowance, v.quota, v.offer_limit,
+                    v.status, v.published_at,
                     v.deleted_at, v.eligible_qualification::text AS eligible_qualification,
                     c.company_name, c.industry, c.user_id AS company_user
              FROM vacancy v JOIN company c ON c.company_id = v.company_id WHERE TRUE"""
@@ -191,6 +205,13 @@ def load_vacancies(vacancy_ids=None, published_only=False, include_deleted=False
         wt = num(r["weight"], 1.0 if r["is_required"] else 0.5)
         skills[r["vacancy_id"]].append({"skill_id": r["skill_id"], "name": r["skill_name"],
                                         "required": bool(r["is_required"]), "weight": wt})
+
+    # Every programme a vacancy accepts. A vacancy with no row here keeps
+    # the single programme column it always had.
+    programmes = defaultdict(list)
+    for r2 in query("""SELECT vacancy_id, programme FROM vacancy_programme
+                       WHERE vacancy_id = ANY(%s) ORDER BY programme""", (ids,)):
+        programmes[r2["vacancy_id"]].append(r2["programme"])
     configs = {c["vacancy_id"]: c for c in query("SELECT * FROM match_config WHERE vacancy_id = ANY(%s)", (ids,))}
     out = []
     for r in rows:
@@ -200,8 +221,13 @@ def load_vacancies(vacancy_ids=None, published_only=False, include_deleted=False
         out.append({
             "vacancy_id": r["vacancy_id"], "title": r["title"], "description": r["description"] or "",
             "programme": r["programme"], "min_cgpa": num(r["min_cgpa"]), "location": r["location"] or "-",
-            "duration_months": r["duration_months"], "start_date": r["start_date"], "end_date": r["end_date"],
-            "allowance": num(r["allowance"]), "quota": r["quota"], "status": r["status"],
+            "city": r["city"], "postcode": r["postcode"],
+            "programmes": programmes.get(r["vacancy_id"]) or (
+                [r["programme"]] if (r["programme"] or "").strip() else []),
+            "duration_months": r["duration_months"], "duration_weeks": r["duration_weeks"],
+            "start_date": r["start_date"], "end_date": r["end_date"],
+            "allowance": num(r["allowance"]), "quota": r["quota"], "offer_limit": r["offer_limit"],
+            "status": r["status"],
             "eligible_qualification": r["eligible_qualification"],
             "eligible_label": qualification.label(r["eligible_qualification"]),
             "published_at": r["published_at"], "company_name": r["company_name"],
@@ -312,10 +338,23 @@ def compute_match(student, vac):
     skill = min(100.0, got / total_w * 100) if total_w else None
 
     cgpa = cgpa_score(student["cgpa"], vac["min_cgpa"])
-    prog = programme_score(student["programme"], vac["programme"])
+
+    # Every programme the vacancy accepts has equal weight: the student's
+    # best fit decides the part, and still earns at most one programme score
+    # (100 same, 50 reviewed-related, 0 other).
+    wanted_programmes = [p for p in (vac.get("programmes") or []) if (p or "").strip()]
+    if not wanted_programmes and (vac.get("programme") or "").strip():
+        wanted_programmes = [vac["programme"]]
+
+    prog = None
+    best_programme = None
+    for candidate in wanted_programmes:
+        score = programme_score(student["programme"], candidate)
+        if score is not None and (prog is None or score > prog):
+            prog, best_programme = score, candidate
     programme_analysis = (programme_intelligence.analyse(
         student.get("programme"), student.get("education") or []
-    ) if vac.get("programme") else {
+    ) if best_programme else {
         "status": "not_required", "engine": None, "suggestions": [],
         "used_for_score": False,
     })
@@ -331,9 +370,24 @@ def compute_match(student, vac):
         ("programme", w_prog, prog),
         ("tuah", w_tuah, tuah_score),
     ])
+
+    # An incomplete profile still ranks, but it cannot earn a headline
+    # score the student has not backed with the information the engine
+    # scores. Only the five essential items count; data a student may
+    # genuinely not have (projects, work experience, preferences) is never
+    # penalised.
+    completeness = profile_completion.check(student)
+    factor = profile_completion.factor(completeness)
+    total_before = total
+
+    if factor < 1.0:
+        total = min(100.0, max(0.0, total * factor))
 
     return {
         "total_score": round(total, 1),
+        "total_before_penalty": round(total_before, 1),
+        "completion_factor": round(factor, 3),
+        "profile_completion": completeness,
         "skill_score": round(skill, 1) if skill is not None else None,
         "cgpa_score": round(cgpa, 1),
         "programme_score": round(prog, 1) if prog is not None else None,
@@ -395,8 +449,11 @@ def pref_fit(vac, pref):
         fit["Location"] = vac["location"] == pref["pref_location"] or vac["location"].startswith("Remote")
     if pref["pref_industry"]:
         fit["Industry"] = vac["industry"] == pref["pref_industry"]
-    if pref["pref_duration_months"]:
-        fit["Duration"] = vac["duration_months"] == pref["pref_duration_months"]
+
+    if pref.get("pref_duration_weeks"):
+        fit["Duration"] = vac.get("duration_weeks") == pref["pref_duration_weeks"]
+    elif pref.get("pref_duration_months"):
+        fit["Duration"] = vac.get("duration_months") == pref["pref_duration_months"]
     if pref["min_allowance"]:
         fit["Allowance"] = vac["allowance"] >= pref["min_allowance"]
     return fit
@@ -514,6 +571,17 @@ def vacancy_row(v, applications, current_match=None):
 
 
 # ---------- template helpers ----------
+
+@bp.app_template_filter("fduration")
+def fduration(vacancy):
+    """A vacancy duration in weeks, falling back to the old month value."""
+    weeks = vacancy.get("duration_weeks")
+    if weeks:
+        return "%d week%s" % (weeks, "" if weeks == 1 else "s")
+    months = vacancy.get("duration_months")
+    if months:
+        return "%d month%s" % (months, "" if months == 1 else "s")
+    return "-"
 @bp.app_template_filter("fdate")
 def fdate(d):
     if d is None:
@@ -555,8 +623,42 @@ def expire_offers():
     if now - _OFFER_EXPIRY_AT["at"] < OFFER_EXPIRY_EVERY:
         return
     _OFFER_EXPIRY_AT["at"] = now
-    query("""UPDATE offer SET offer_status='expired'
-             WHERE offer_status='pending' AND expiry_date < current_date""")
+    rows = query(
+        """UPDATE offer o SET offer_status='expired'
+           FROM application a
+           JOIN vacancy v ON v.vacancy_id = a.vacancy_id
+           JOIN company c ON c.company_id = v.company_id
+           JOIN student s ON s.student_id = a.student_id
+           WHERE o.application_id = a.application_id
+             AND o.offer_status='pending' AND o.expiry_date < current_date
+           RETURNING o.offer_id, o.application_id, s.user_id,
+                     v.title, c.company_name, c.user_id AS company_user""")
+
+    for row in rows:
+        query(
+            """INSERT INTO notification
+                   (user_id, application_id, message, dedupe_key)
+               VALUES (%s,%s,%s,%s)
+               ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL
+               DO NOTHING""",
+            (row["user_id"], row["application_id"],
+             'Your offer from %s for "%s" expired without a reply. The '
+             'employer may offer the position to another student.'
+             % (row["company_name"], row["title"]),
+             "offer-expired:%d" % row["offer_id"]))
+
+        if row["company_user"]:
+            query(
+                """INSERT INTO notification
+                       (user_id, application_id, message, dedupe_key)
+                   VALUES (%s,%s,%s,%s)
+                   ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL
+                   DO NOTHING""",
+                (row["company_user"], row["application_id"],
+                 'Your offer for "%s" expired because the student did not '
+                 'reply. You can offer the position to another applicant.'
+                 % row["title"],
+                 "offer-expired-employer:%d" % row["offer_id"]))
 
 def student_only(f):
     """Signed in (through login.py) and has a student profile."""
@@ -680,7 +782,9 @@ def dashboard():
                      WHERE user_id=%s ORDER BY sent_at DESC LIMIT 4""", (session["user_id"],))
     return render_template("module3/dashboard.html", views=views[:5], recs=recs, interviews=interviews,
                            pending_offers=pending_offers, stats=stats, notes=notes,
-                           qual=qual, qual_levels=qualification.LEVELS,
+
+                                                      qual=qual, qual_levels=qualification.LEVELS,
+                           completeness=profile_completion.check(g.student),
                            profile=profile_summary(g.student))
 
 
@@ -690,6 +794,8 @@ def dashboard():
 def vacancies():
     q = request.args.get("q", "").strip().lower()
     loc = request.args.get("location", "")
+    city = request.args.get("city", "").strip().lower()
+    postcode = request.args.get("postcode", "").strip()
     sort = request.args.get("sort", "match")
     applied = {a["vacancy_id"]: a for a in load_applications(g.student)}
     qual = qualification.of_student(g.student["student_id"], g.student["programme"])
@@ -702,9 +808,20 @@ def vacancies():
                 for v in eligible_vacancies]
     rows = all_rows
     if q:
-        rows = [r for r in rows if q in r["v"]["title"].lower() or q in r["v"]["company_name"].lower()]
+        rows = [
+            r for r in rows
+            if q in r["v"]["title"].lower()
+            or q in r["v"]["company_name"].lower()
+            or q in (r["v"].get("city") or "").lower()
+            or q in (r["v"].get("postcode") or "")
+        ]
     if loc:
         rows = [r for r in rows if r["v"]["location"] == loc]
+    if city:
+        rows = [r for r in rows if city in (r["v"].get("city") or "").lower()]
+    if postcode:
+        # A prefix finds every postcode in one district, a full one finds a town.
+        rows = [r for r in rows if (r["v"].get("postcode") or "").startswith(postcode)]
     keys = {"match": lambda r: -r["match"]["total_score"], "allowance": lambda r: -r["v"]["allowance"],
             "newest": lambda r: -(r["v"]["published_at"].timestamp() if r["v"]["published_at"] else 0)}
     rows = sorted(rows, key=keys.get(sort, keys["match"]))
@@ -716,6 +833,9 @@ def vacancies():
     return render_template("module3/vacancies.html", rows=pg["items"], pg=pg,
                            q=request.args.get("q", ""),
                            loc=loc, sort=sort, locations=locations, qual=qual,
+                           city=request.args.get("city", ""),
+                           postcode=request.args.get("postcode", ""),
+                           cities=sorted({r["v"].get("city") for r in all_rows if r["v"].get("city")}),
                            placed=accepted_offer(g.student["student_id"]))
 
 
@@ -939,6 +1059,30 @@ def respond_offer(application_id):
     who = g.student["full_name"]
 
     def save(cur):
+        # Lock the vacancy, not only this student's offers: accepting the
+        # last position must not race with another student accepting one at
+        # the same moment. The second transaction waits here, then sees the
+        # positions are filled.
+        cur.execute(
+            "SELECT quota, title FROM vacancy WHERE vacancy_id=%s FOR UPDATE",
+            (v["vacancy_id"],))
+        vacancy_row = cur.fetchone()
+
+        if accept and vacancy_row and vacancy_row["quota"]:
+            cur.execute(
+                """SELECT COUNT(*) AS n FROM offer o
+                   JOIN application a2 ON a2.application_id = o.application_id
+                   WHERE a2.vacancy_id=%s AND o.offer_status='accepted'""",
+                (v["vacancy_id"],))
+            filled_count = cur.fetchone()["n"]
+
+            if filled_count >= vacancy_row["quota"]:
+                raise ValueError(
+                    'All %d position%s for "%s" are filled, so this offer '
+                    'can no longer be accepted. Contact the employer.'
+                    % (vacancy_row["quota"],
+                       '' if vacancy_row["quota"] == 1 else 's',
+                       vacancy_row["title"]))
         if accept:
             # One accepted placement per student: accepting a second offer
             # would leave the student placed twice. The earlier placement
@@ -978,11 +1122,28 @@ def respond_offer(application_id):
                         (application_id,))
             cur.execute("""INSERT INTO application_status_log (application_id, old_status, new_status, changed_by)
                            VALUES (%s,'offered','accepted',%s)""", (application_id, session["user_id"]))
+            # An accepted offer is a placement. The committee member comes
+            # from the student record and the dates from the offer. One row
+            # per offer, so a retried request adds none.
+            cur.execute(
+                """INSERT INTO placement (offer_id, committee_id, start_date, end_date)
+                   SELECT o.offer_id, s.committee_id, o.start_date, o.end_date
+                   FROM offer o
+                   JOIN application a3 ON a3.application_id = o.application_id
+                   JOIN student s ON s.student_id = a3.student_id
+                   WHERE o.application_id=%s
+                     AND NOT EXISTS (SELECT 1 FROM placement p WHERE p.offer_id=o.offer_id)""",
+                (application_id,))
         notify(cur, session["user_id"], application_id,
-               'You %s the offer for "%s".' % ("accepted" if accept else "declined", v["title"]))
+               'Your offer from %s for "%s" was %s.'
+               % (v["company_name"], v["title"],
+                  "accepted" if accept else "declined"),
+               "offer-response:%d" % offer["offer_id"])
         if v["company_user"]:
             notify(cur, v["company_user"], application_id,
-                   '%s %s your offer for "%s".' % (who, "accepted" if accept else "declined", v["title"]))
+                   '%s %s your offer for "%s".'
+                   % (who, "accepted" if accept else "declined", v["title"]),
+                   "offer-answer:%d" % offer["offer_id"])
 
     try:
         transaction(save)

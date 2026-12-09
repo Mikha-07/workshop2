@@ -4,6 +4,14 @@
 <p><a href="{{ url_for('employer.applicants', vacancy_id=a.vacancy_id) }}">Back to applicants</a></p>
 <h1>Make offer</h1>
 <p class="muted">{{ a.full_name }} · {{ a.title }}</p>
+{% if capacity %}
+<p class="muted">
+  {{ capacity[1] }} offer{{ '' if capacity[1] == 1 else 's' }} out of
+  {{ capacity[0] }} allowed for this vacancy &middot;
+  {{ capacity[2] }} position{{ '' if capacity[2] == 1 else 's' }} filled.
+  Acceptances stop when the positions are filled.
+</p>
+{% endif %}
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 
 <form method="post" class="card">
@@ -12,6 +20,14 @@
   <label>End date <input type="date" name="end_date" value="{{ a.end_date or '' }}" required></label>
   <label>Allowance (RM) <input type="number" name="allowance" step="0.01" min="0" value="{{ a.allowance or '' }}"></label>
   <label>Offer expires on <input type="date" name="expiry_date" required></label>
+  {% if full %}
+  <p class="notice">
+    This vacancy already has the maximum number of offers out. Withdraw a
+    pending offer on the <a href="{{ url_for('employer.offers') }}">offers page</a>
+    before sending another.
+  </p>
+  {% else %}
   <button class="btn">Send offer</button>
+  {% endif %}
 </form>
 {% endblock %}

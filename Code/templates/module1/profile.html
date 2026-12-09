@@ -34,7 +34,7 @@
     <div class="actions">
       <a class="btn gray small" href="{{ url_for('profiles.profile') }}">Photo &amp; personal details</a>
       <a class="btn gray small" href="{{ url_for('module1.cv') }}">CV intelligence</a>
-      <a class="btn small gray" href="{{ url_for('module1.portfolio') }}">View portfolio</a>
+      <a class="btn small gray" href="{{ url_for('module1.portfolio') }}">View digital resume</a>
       <a class="btn small" href="{{ url_for('module1.profile_review') }}">Review &amp; confirm</a>
     </div>
   </div>
@@ -50,7 +50,13 @@
     </label>
 
     <label>Matric number
-      <input type="text" name="matric_no" value="{{ v.matric_no }}" maxlength="40" required>
+      <input type="text" name="matric_no" value="{{ v.matric_no }}" maxlength="20"
+             pattern="[BbDd][0-9]{7,10}" required
+             title="One letter (B or D) followed by 7 to 10 digits">
+      <span class="hint">
+        As printed on your student card, for example B032410375 or
+        D032410375. Spaces and dashes are removed automatically.
+      </span>
     </label>
 
     <label>Programme
@@ -87,7 +93,12 @@
     </label>
 
     <label>Phone number
-      <input type="text" name="phone" value="{{ v.phone }}" maxlength="30" placeholder="e.g. 012-3456789">
+      <input type="text" name="phone" value="{{ v.phone }}" maxlength="20"
+             inputmode="tel" placeholder="e.g. 012-3456789">
+      <span class="hint">
+        A Malaysian number. 012-3456789 and +6012-3456789 are both
+        accepted and stored in one form.
+      </span>
     </label>
 
     <label>Preferred location
@@ -108,11 +119,11 @@
       </select>
     </label>
 
-    <label>Preferred duration (months)
-      <select name="pref_duration_months">
+    <label>Preferred duration (weeks)
+      <select name="pref_duration_weeks">
         <option value="">No preference</option>
-        {% for months in durations %}
-        <option value="{{ months }}" {{ 'selected' if v.pref_duration_months|string == months|string }}>{{ months }} months</option>
+        {% for weeks in weeks %}
+        <option value="{{ weeks }}" {{ 'selected' if v.pref_duration_weeks|string == weeks|string }}>{{ weeks }} weeks</option>
         {% endfor %}
       </select>
     </label>
@@ -131,6 +142,20 @@
 </form>
 
 {% include "_tuah_explanation.html" %}
+
+<section class="section" id="placement">
+  <div class="row">
+    <h2>Placement status</h2>
+    <span class="tag {{ placement.key }}">{{ placement.label }}</span>
+  </div>
+  <p class="muted">{{ placement.detail }}</p>
+  <p class="hint">
+    This follows your applications, interviews and offers. It becomes
+    <b>Placement Confirmed</b> when you accept an offer, so there is no
+    separate placement page to fill in. Your applications and offers are
+    kept below.
+  </p>
+</section>
 
 <section id="skills">
   <div class="row">

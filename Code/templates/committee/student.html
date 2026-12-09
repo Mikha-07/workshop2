@@ -52,7 +52,7 @@
     <h2>Contact</h2>
     <ul class="list">
       <li><span>Phone</span><span>{{ s.phone or '-' }}</span></li>
-      <li><span>Portfolio</span><span>{% if s.portfolio_url %}<a href="{{ s.portfolio_url }}" rel="noopener">{{ s.portfolio_url }}</a>{% else %}-{% endif %}</span></li>
+      <li><span>Digital resume</span><span>{% if s.portfolio_url %}<a href="{{ s.portfolio_url }}" rel="noopener">{{ s.portfolio_url }}</a>{% else %}-{% endif %}</span></li>
       <li><span>Profile status</span><span class="tag {{ s.profile_status }}">{{ profile_statuses.get(s.profile_status, s.profile_status|replace('_', ' ')|title) }}</span></li>
     </ul>
   </section>

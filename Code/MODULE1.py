@@ -35,6 +35,7 @@ import cv_evidence
 import committee_assignment
 import options
 import qualification
+import validation
 from db import connection, lock_active_cv, query
 from uploads import (store_cv as module1_store_cv, cv_full_path as module1_cv_full_path,
                      send_private, discard_cv)
@@ -379,6 +380,7 @@ def profile_values(student, preference):
         "pref_location": pref.get("pref_location") or "",
         "pref_industry": pref.get("pref_industry") or "",
         "pref_duration_months": pref.get("pref_duration_months") or "",
+        "pref_duration_weeks": pref.get("pref_duration_weeks") or "",
         "min_allowance": number(pref.get("min_allowance")),
     }
 
@@ -737,6 +739,102 @@ def dashboard(student):
                                       student["row"]["programme"]),
     )
 
+PLACEMENT_STAGES = (
+    ("none", "Not Yet Placed"),
+    ("progress", "Application in Progress"),
+    ("interview", "Interview Scheduled"),
+    ("received", "Offer Received"),
+    ("accepted", "Offer Accepted"),
+    ("confirmed", "Placement Confirmed"),
+)
+
+def placement_status(student_id):
+    """The one placement stage this student is at, read from the records.
+
+    The stage is not stored a second time: it is the furthest of the
+    events that already exist, so removing the separate Placement page
+    cannot lose a placement. Applications, interviews, offers and
+    placements are only read here.
+    """
+    confirmed = query(
+        """SELECT p.placement_status AS stage, p.start_date, p.end_date,
+                  v.title, c.company_name
+           FROM placement p
+           JOIN offer o ON o.offer_id = p.offer_id
+           JOIN application a ON a.application_id = o.application_id
+           JOIN vacancy v ON v.vacancy_id = a.vacancy_id
+           JOIN company c ON c.company_id = v.company_id
+           WHERE a.student_id=%s
+           ORDER BY p.placement_id DESC LIMIT 1""",
+        (student_id,), one=True)
+
+    if confirmed:
+        return {**dict(confirmed), "key": "confirmed",
+                "label": "Placement Confirmed",
+                "detail": "%s at %s" % (confirmed["title"],
+                                        confirmed["company_name"])}
+
+    accepted = query(
+        """SELECT v.title, c.company_name, o.start_date, o.end_date
+           FROM offer o
+           JOIN application a ON a.application_id = o.application_id
+           JOIN vacancy v ON v.vacancy_id = a.vacancy_id
+           JOIN company c ON c.company_id = v.company_id
+           WHERE a.student_id=%s AND o.offer_status='accepted'
+           ORDER BY o.responded_at DESC NULLS LAST LIMIT 1""",
+        (student_id,), one=True)
+
+    if accepted:
+        return {**dict(accepted), "key": "accepted",
+                "label": "Offer Accepted",
+                "detail": "%s at %s" % (accepted["title"],
+                                        accepted["company_name"])}
+
+    pending = query(
+        """SELECT v.title, c.company_name, o.expiry_date
+           FROM offer o
+           JOIN application a ON a.application_id = o.application_id
+           JOIN vacancy v ON v.vacancy_id = a.vacancy_id
+           JOIN company c ON c.company_id = v.company_id
+           WHERE a.student_id=%s AND o.offer_status='pending'
+           ORDER BY o.issued_at DESC LIMIT 1""",
+        (student_id,), one=True)
+
+    if pending:
+        return {**dict(pending), "key": "received",
+                "label": "Offer Received",
+                "detail": "%s at %s" % (pending["title"],
+                                        pending["company_name"])}
+
+    booked = query(
+        """SELECT v.title, c.company_name, i.scheduled_at
+           FROM interview i
+           JOIN application a ON a.application_id = i.application_id
+           JOIN vacancy v ON v.vacancy_id = a.vacancy_id
+           JOIN company c ON c.company_id = v.company_id
+           WHERE a.student_id=%s AND i.interview_status='scheduled'
+             AND i.scheduled_at >= now()
+           ORDER BY i.scheduled_at LIMIT 1""",
+        (student_id,), one=True)
+
+    if booked:
+        return {**dict(booked), "key": "interview",
+                "label": "Interview Scheduled",
+                "detail": "%s at %s" % (booked["title"],
+                                        booked["company_name"])}
+
+    applied = query(
+        "SELECT COUNT(*) AS n FROM application WHERE student_id=%s",
+        (student_id,), one=True)
+
+    if applied and applied["n"]:
+        return {"key": "progress", "label": "Application in Progress",
+                "detail": "%d application%s so far"
+                % (applied["n"], "" if applied["n"] == 1 else "s")}
+
+    return {"key": "none", "label": "Not Yet Placed",
+            "detail": "Apply to a vacancy to start"}
+
 
 def profile_page(student, values, error=None, saved=False):
     # Offers the employer sent this student, newest first, so the profile
@@ -759,6 +857,7 @@ def profile_page(student, values, error=None, saved=False):
         "module1/profile.html",
         s=student,
         offers=offers,
+        placement=placement_status(student["row"]["student_id"]),
         v=values,
         error=error,
         saved=saved,
@@ -768,7 +867,7 @@ def profile_page(student, values, error=None, saved=False):
         programme_groups=options.programme_groups(),
         locations=options.LOCATIONS,
         industries=options.INDUSTRIES,
-        durations=options.DURATIONS,
+        weeks=options.WEEKS,
         status_labels=PROFILE_STATUS,
         qualification_levels=qualification.LEVELS,
         options_known_programme=options.is_programme(values.get("programme") or ""),
@@ -793,15 +892,37 @@ def profile(student):
             "pref_location": clip("location", form.get("pref_location")),
             "pref_industry": text(form.get("pref_industry"), 80),
             "pref_duration_months": text(form.get("pref_duration_months"), 4),
+            "pref_duration_weeks": text(form.get("pref_duration_weeks"), 4),
             "min_allowance": text(form.get("min_allowance"), 12),
         }
         cgpa = as_cgpa(values["cgpa"])
         tuah_score = as_tuah_score(values["tuah_score"])
         allowance = as_money(values["min_allowance"])
-        duration = values["pref_duration_months"]
-        duration = int(duration) if duration.isdigit() and int(duration) in options.DURATIONS else None
+        duration_weeks = values["pref_duration_weeks"]
+        duration_weeks = (int(duration_weeks)
+                          if duration_weeks.isdigit()
+                          and 1 <= int(duration_weeks) <= options.MAX_WEEKS
+                          else None)
+        duration = (max(1, round(duration_weeks / 4.345))
+                    if duration_weeks else None)
 
-        if not values["full_name"]:
+        # The same rules the form's pattern attributes show, applied again
+        # here: a request posted straight to the route is checked too.
+        name_problem = validation.name_error(values["full_name"])
+        matric_problem = validation.matric_error(values["matric_no"])
+        phone_problem = validation.phone_error(values["phone"])
+
+        values["matric_no"] = validation.normalise_matric(values["matric_no"])
+        values["phone"] = validation.normalise_phone(values["phone"]) or ""
+
+        if name_problem:
+            error = name_problem
+        elif matric_problem:
+            error = matric_problem
+        elif phone_problem:
+            error = phone_problem
+        elif not values["full_name"]:
+
             error = "Enter your full name."
         elif not values["matric_no"]:
             error = "Enter your matric number."
@@ -871,16 +992,19 @@ def profile(student):
                         """
                         INSERT INTO li_preference
                             (student_id, pref_location, pref_industry,
-                             pref_duration_months, min_allowance)
-                        VALUES (%s, %s, %s, %s, %s)
+                             pref_duration_months, pref_duration_weeks,
+                             min_allowance)
+                        VALUES (%s, %s, %s, %s, %s, %s)
                         ON CONFLICT (student_id) DO UPDATE SET
                             pref_location=EXCLUDED.pref_location,
                             pref_industry=EXCLUDED.pref_industry,
                             pref_duration_months=EXCLUDED.pref_duration_months,
+                            pref_duration_weeks=EXCLUDED.pref_duration_weeks,
                             min_allowance=EXCLUDED.min_allowance
                         """,
                         (row["student_id"], values["pref_location"] or None,
-                         values["pref_industry"] or None, duration, allowance),
+                         values["pref_industry"] or None, duration,
+                         duration_weeks, allowance),
                     )
                     # Keep the shared profile card's phone in step with the
                     # one on the student record.
@@ -1906,7 +2030,7 @@ PORTFOLIO_SQL = """
            u.email, p.headline, p.bio, p.location,
            (p.avatar_data IS NOT NULL) AS has_photo,
            pref.pref_location, pref.pref_industry,
-           pref.pref_duration_months, pref.min_allowance
+           pref.pref_duration_months, pref.pref_duration_weeks, pref.min_allowance
     FROM student s
     JOIN users u ON u.user_id = s.user_id
     LEFT JOIN user_profile p ON p.user_id = s.user_id

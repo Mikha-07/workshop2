@@ -18,12 +18,24 @@
 
   <div class="grid">
     <label>Company name <input class="readonly" value="{{ company.company_name }}" readonly></label>
-    <label>SSM number <input class="readonly" value="{{ company.ssm_no }}" readonly></label>
+    <label>SSM registration number
+      <input class="readonly" value="{{ company.ssm_no }}" readonly>
+      <span class="hint">
+        Taken from your verified company record. Contact an administrator
+        if it is wrong; it cannot be edited here.
+      </span>
+    </label>
     <label>Industry {{ select('industry', industries, form.get('industry') or '', 'Select industry') }}</label>
     <label>Contact person <input name="contact_person" maxlength="100" value="{{ form.get('contact_person') or '' }}"></label>
     <label class="full">Address <textarea name="address" rows="3" maxlength="255">{{ form.get('address') or '' }}</textarea></label>
   </div>
-  <p>Verification: <span class="tag {{ company.verification_status }}">{{ company.verification_status }}</span></p>
+  <p>SSM verification: <span class="tag {{ company.verification_status }}">{{ company.verification_status }}</span>
+  {% if company.verified_at %}<span class="muted">&middot; checked {{ company.verified_at|fdate }}</span>{% endif %}
+</p>
+<p class="hint">
+  Only the registration number is shown on your business profile. The SSM
+  document you uploaded stays private and is visible to administrators only.
+</p>
   <button class="btn">Save profile</button>
 </form>
 {% endblock %}

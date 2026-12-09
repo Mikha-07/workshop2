@@ -53,6 +53,14 @@
       <span style="width: {{ profile.completion.percent }}%"></span>
     </div>
 
+    {% if completeness.missing %}
+    <p class="notice">
+      Your match scores are reduced until these essential details are filled in:
+      <b>{{ completeness.missing|join(', ') }}</b>.
+      <a class="link" href="{{ url_for('module1.profile') }}">Complete your profile</a>.
+    </p>
+    {% endif %}
+
     <ul class="m1-checklist">
       {% for label, filled in profile.completion.checklist %}
       <li class="{{ 'ok' if filled else 'miss' }}">
@@ -245,7 +253,7 @@
     {% for r in recs %}
     <tr>
       <td><a href="{{ url_for('module3.vacancy', vacancy_id=r.v.vacancy_id) }}"><b>{{ r.v.title }}</b></a>
-        <div class="muted">{{ r.v.duration_months or '-' }} months{% if r.v.allowance %} &middot; RM {{ '%.0f'|format(r.v.allowance) }}{% endif %}</div>
+        <div class="muted">{{ r.v|fduration }}{% if r.v.allowance %} &middot; RM {{ '%.0f'|format(r.v.allowance) }}{% endif %}</div>
       </td>
       <td>{{ r.v.company_name }}</td>
       <td><span class="tag applied">{{ r.v.eligible_label }}</span></td>

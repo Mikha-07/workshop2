@@ -13,7 +13,7 @@
       <h1>{{ v.title }}</h1>
       <p class="muted">
         Applied {{ a.applied_at|fdate }} &middot; {{ v.location }}
-        &middot; {{ v.duration_months or '-' }} months
+        &middot; {{ v|fduration }}
         {% if v.allowance %} &middot; RM {{ '%.0f'|format(v.allowance) }} / month{% endif %}
       </p>
     </div>

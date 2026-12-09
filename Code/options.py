@@ -15,7 +15,22 @@ LOCATIONS = [
     "Labuan", "Remote / Work from home",
 ]
 
-DURATIONS = [3, 4, 5, 6]                                  # months
+# Internship duration is measured in weeks. A month is 4.345 weeks, so
+# 3 months is 13 weeks. The lists below are only quick choices; any whole
+# number of weeks from 1 to MAX_WEEKS is accepted.
+WEEKS = [4, 6, 8, 10, 12, 13, 14, 16, 17, 18, 20, 22, 24, 26, 28, 30,
+         32, 36, 40, 44, 48, 52]
+MAX_WEEKS = 260
+
+# Kept for pages that still read the old name.
+DURATIONS = WEEKS
+
+
+def weeks_label(weeks):
+    """'12 weeks' for one value, and '-' when it is not set."""
+    if not weeks:
+        return '-'
+    return '%d week%s' % (weeks, '' if weeks == 1 else 's')
 CGPA_OPTIONS = ["2.00", "2.50", "2.75", "3.00", "3.25", "3.50"]
 
 INDUSTRIES = [
@@ -71,7 +86,6 @@ WEIGHT_ORDER = ("cgpa", "skills", "programme", "tuah")
 
 FACTOR_KEYS = tuple(key for key, _, _ in FACTORS)
 
-
 def parse_ranking(raw):
     """Read the ranking posted by the form, e.g. "skills|cgpa,tuah".
 
@@ -96,11 +110,9 @@ def parse_ranking(raw):
 
     return groups
 
-
 def ranking_string(groups):
     """Turn [["skills"], ["cgpa", "tuah"]] into "skills|cgpa,tuah"."""
     return "|".join(",".join(group) for group in groups)
-
 
 def weights_from_groups(groups):
     """Turn an ordered ranking into a weights tuple in WEIGHT_ORDER.
@@ -139,7 +151,6 @@ def weights_from_groups(groups):
 
     return tuple(weights.get(key, 0) for key in WEIGHT_ORDER)
 
-
 def groups_from_weights(weights):
     """Turn a stored weights tuple back into a ranking for the form.
 
@@ -164,7 +175,6 @@ def groups_from_weights(weights):
 
     return [group for group, _ in groups]
 
-
 # One-click starting orders for the drag-to-rank list.
 QUICK_STARTS = [
     ("Skills first", "skills|cgpa,tuah|programme"),
@@ -174,10 +184,8 @@ QUICK_STARTS = [
     ("Everything equal", "cgpa,skills,programme,tuah"),
 ]
 
-
 def pairs(items):
     return [(str(i), str(i)) for i in items]
-
 
 # ---------------------------------------------------------------------------
 #  Programmes, including the diplomas
@@ -201,11 +209,9 @@ DIPLOMA_PROGRAMMES = [
 
 ALL_PROGRAMMES = PROGRAMMES + DIPLOMA_PROGRAMMES
 
-
 def is_programme(value):
     """True for a programme this system offers, degree or diploma."""
     return value in ALL_PROGRAMMES
-
 
 def programme_groups():
     """"(label, options) pairs, so one <select> can show both levels."""

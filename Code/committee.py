@@ -10,13 +10,16 @@ Scoring stays in the matching engine; this module only reads it.
 import csv
 import io
 import os
+from collections import defaultdict
 from datetime import date, datetime
 from functools import wraps
 
 from flask import (Blueprint, Response, abort, flash, g, redirect,
                    render_template, request, send_file, session, url_for)
 
+import options
 import paging
+import qualification
 from db import query
 from uploads import cv_full_path
 
@@ -93,17 +96,109 @@ def page(template, **ctx):
     )
 
 
+# The placement stages, in the order a student moves through them. The stage
+# is worked out from the records that already exist (applications, interviews,
+# offers, placements) instead of being stored a second time, so the committee
+# list and the student's own profile cannot disagree.
+PLACEMENT_STAGES = (
+    ("none", "Not Yet Placed"),
+    ("progress", "Application in Progress"),
+    ("interview", "Interview Scheduled"),
+    ("received", "Offer Received"),
+    ("accepted", "Offer Accepted"),
+    ("confirmed", "Placement Confirmed"),
+)
+PLACEMENT_LABELS = dict(PLACEMENT_STAGES)
+
 MY_STUDENTS_SQL = """
     SELECT s.student_id, s.full_name, s.matric_no, s.programme, s.cgpa,
-           s.profile_status,
+           s.phone, s.profile_status,
            (SELECT COUNT(*) FROM application a
              WHERE a.student_id = s.student_id) AS applications,
            (SELECT COUNT(*) FROM offer o
               JOIN application a ON a.application_id = o.application_id
-             WHERE a.student_id = s.student_id AND o.offer_status = 'accepted') AS offers
+             WHERE a.student_id = s.student_id AND o.offer_status = 'accepted') AS offers,
+           (SELECT COUNT(*) FROM offer o
+              JOIN application a ON a.application_id = o.application_id
+             WHERE a.student_id = s.student_id AND o.offer_status = 'pending') AS pending_offers,
+           (SELECT COUNT(*) FROM student_cv c
+             WHERE c.student_id = s.student_id) AS cvs,
+           (SELECT COUNT(*) FROM student_skill ss
+             WHERE ss.student_id = s.student_id AND ss.is_confirmed) AS skill_count,
+           (SELECT COUNT(*) FROM student_education e
+             WHERE e.student_id = s.student_id) AS education_count,
+           (SELECT COUNT(*) FROM interview i
+              JOIN application a ON a.application_id = i.application_id
+             WHERE a.student_id = s.student_id
+               AND i.interview_status = 'scheduled') AS interviews,
+           (SELECT COUNT(*) FROM placement p
+              JOIN offer o ON o.offer_id = p.offer_id
+              JOIN application a ON a.application_id = o.application_id
+             WHERE a.student_id = s.student_id) AS placements,
+           (SELECT MAX(m.total_score) FROM match_result m
+              JOIN application a ON a.application_id = m.application_id
+             WHERE a.student_id = s.student_id) AS best_match,
+           (SELECT v.title FROM offer o
+              JOIN application a ON a.application_id = o.application_id
+              JOIN vacancy v ON v.vacancy_id = a.vacancy_id
+             WHERE a.student_id = s.student_id AND o.offer_status = 'accepted'
+             ORDER BY o.responded_at DESC NULLS LAST LIMIT 1) AS placement_title,
+           (SELECT c.company_name FROM offer o
+              JOIN application a ON a.application_id = o.application_id
+              JOIN vacancy v ON v.vacancy_id = a.vacancy_id
+              JOIN company c ON c.company_id = v.company_id
+             WHERE a.student_id = s.student_id AND o.offer_status = 'accepted'
+             ORDER BY o.responded_at DESC NULLS LAST LIMIT 1) AS placement_company,
+           (SELECT v.location FROM offer o
+              JOIN application a ON a.application_id = o.application_id
+              JOIN vacancy v ON v.vacancy_id = a.vacancy_id
+             WHERE a.student_id = s.student_id AND o.offer_status = 'accepted'
+             ORDER BY o.responded_at DESC NULLS LAST LIMIT 1) AS placement_location,
+           (SELECT pref_location FROM li_preference
+             WHERE student_id = s.student_id) AS pref_location
     FROM student s
     WHERE s.committee_id = %s
 """
+
+
+def placement_stage(row):
+    """The furthest stage this student's records show."""
+    if row["placements"]:
+        return "confirmed"
+    if row["offers"]:
+        return "accepted"
+    if row["pending_offers"]:
+        return "received"
+    if row["interviews"]:
+        return "interview"
+    if row["applications"]:
+        return "progress"
+    return "none"
+
+
+def completion_percent(row):
+    """The same five essential items the matching penalty uses, as a percentage."""
+    filled = [
+        row["cgpa"] is not None,
+        bool((row["programme"] or "").strip()),
+        bool((row["phone"] or "").strip()),
+        row["skill_count"] > 0,
+        row["education_count"] > 0,
+    ]
+    return round(sum(1 for item in filled if item) * 100 / len(filled))
+
+
+def number_arg(name, cast=float):
+    """A numeric filter from the query string, or None when it is empty."""
+    raw = (request.args.get(name) or "").strip()
+
+    if not raw:
+        return None
+
+    try:
+        return cast(raw)
+    except (TypeError, ValueError):
+        return None
 
 
 # ---------- pages ----------
@@ -124,7 +219,8 @@ def dashboard():
                JOIN student s ON s.student_id = a.student_id
               WHERE s.committee_id=%s AND o.offer_status='accepted') AS offers,
             (SELECT COUNT(*) FROM placement p
-              WHERE p.committee_id=%s AND p.placement_status='ongoing') AS placements
+              WHERE p.committee_id=%s
+                AND p.placement_status IN ('upcoming', 'ongoing')) AS placements
         """,
         (cid, cid, cid, cid),
         one=True,
@@ -132,14 +228,117 @@ def dashboard():
 
     students = query(MY_STUDENTS_SQL + " ORDER BY s.full_name", (cid,))
 
-    q = request.args.get("q", "").strip()
+    # Everything the filters need, in four queries for the whole list instead of
+    # one per student. Only this committee member's own students are read.
+    ids = [s["student_id"] for s in students]
+    levels = qualification.levels_for(ids) if ids else {}
+
+    statuses = defaultdict(set)
+    skills = defaultdict(list)
+
+    if ids:
+        for row in query(
+            """SELECT a.student_id, a.status
+               FROM application a
+               WHERE a.student_id = ANY(%s)""",
+            (ids,),
+        ):
+            statuses[row["student_id"]].add(row["status"])
+
+        for row in query(
+            """SELECT ss.student_id, sk.skill_name
+               FROM student_skill ss JOIN skill sk USING (skill_id)
+               WHERE ss.student_id = ANY(%s) AND ss.is_confirmed
+               ORDER BY sk.skill_name""",
+            (ids,),
+        ):
+            skills[row["student_id"]].append(row["skill_name"])
+
+    for row in students:
+        row["level"] = levels.get(row["student_id"]) or "degree"
+        row["completion"] = completion_percent(row)
+        row["placement"] = placement_stage(row)
+        row["skill_names"] = skills.get(row["student_id"], [])
+        row["status_set"] = statuses.get(row["student_id"], set())
+
+    q = request.args.get("q", "").strip().lower()
+    programme = request.args.get("programme", "")
+    level = request.args.get("level", "")
+    skill = request.args.get("skill", "").strip().lower()
+    cv = request.args.get("cv", "")
+    placement = request.args.get("placement", "")
+    application = request.args.get("application", "")
+    interview = request.args.get("interview", "")
+    company = request.args.get("company", "").strip().lower()
+    location = request.args.get("location", "").strip().lower()
+    cgpa_min = number_arg("cgpa_min")
+    cgpa_max = number_arg("cgpa_max")
+    match_min = number_arg("match_min")
+    completion_min = number_arg("completion_min", int)
+
     if q:
-        needle = q.lower()
         students = [
             s for s in students
-            if needle in (s["full_name"] or "").lower()
-            or needle in (s["matric_no"] or "").lower()
-            or needle in (s["programme"] or "").lower()
+            if q in (s["full_name"] or "").lower()
+            or q in (s["matric_no"] or "").lower()
+            or q in (s["programme"] or "").lower()
+        ]
+
+    if programme:
+        students = [s for s in students if s["programme"] == programme]
+
+    if level:
+        students = [s for s in students if s["level"] == level]
+
+    if cgpa_min is not None:
+        students = [s for s in students if s["cgpa"] is not None and s["cgpa"] >= cgpa_min]
+
+    if cgpa_max is not None:
+        students = [s for s in students if s["cgpa"] is not None and s["cgpa"] <= cgpa_max]
+
+    if skill:
+        students = [
+            s for s in students
+            if any(skill in name.lower() for name in s["skill_names"])
+        ]
+
+    if match_min is not None:
+        students = [
+            s for s in students
+            if s["best_match"] is not None and float(s["best_match"]) >= match_min
+        ]
+
+    if completion_min is not None:
+        students = [s for s in students if s["completion"] >= completion_min]
+
+    if cv == "yes":
+        students = [s for s in students if s["cvs"]]
+    elif cv == "no":
+        students = [s for s in students if not s["cvs"]]
+
+    if placement:
+        students = [s for s in students if s["placement"] == placement]
+
+    if application:
+        students = [s for s in students if application in s["status_set"]]
+
+    if interview == "scheduled":
+        students = [s for s in students if s["interviews"]]
+    elif interview == "none":
+        students = [s for s in students if not s["interviews"]]
+
+    if company:
+        students = [
+            s for s in students
+            if company in (s["placement_company"] or "").lower()
+        ]
+
+    if location:
+        # A student may not be placed yet, so the preferred location counts too.
+        students = [
+            s for s in students
+            if location in (s["placement_location"] or "").lower()
+            or location in (s["pref_location"] or "").lower()
         ]
 
     sort = request.args.get("sort") or "name"
@@ -147,8 +346,34 @@ def dashboard():
         students.sort(key=lambda s: (s["cgpa"] is None, -(s["cgpa"] or 0)))
     elif sort == "applications":
         students.sort(key=lambda s: -s["applications"])
+    elif sort == "match":
+        students.sort(key=lambda s: (s["best_match"] is None,
+                                     -(float(s["best_match"]) if s["best_match"] is not None else 0)))
+    elif sort == "completion":
+        students.sort(key=lambda s: -s["completion"])
+    elif sort == "placement":
+        order = [key for key, _ in PLACEMENT_STAGES]
+        students.sort(key=lambda s: -order.index(s["placement"]))
     else:
         sort = "name"
+
+    filters = {
+        "q": request.args.get("q", ""),
+        "programme": programme,
+        "level": level,
+        "cgpa_min": request.args.get("cgpa_min", ""),
+        "cgpa_max": request.args.get("cgpa_max", ""),
+        "skill": request.args.get("skill", ""),
+        "match_min": request.args.get("match_min", ""),
+        "completion_min": request.args.get("completion_min", ""),
+        "cv": cv,
+        "placement": placement,
+        "application": application,
+        "interview": interview,
+        "company": request.args.get("company", ""),
+        "location": request.args.get("location", ""),
+        "sort": sort,
+    }
 
     pg = paging.paginate(
         students, request.args.get("page"),
@@ -169,6 +394,14 @@ def dashboard():
         pg=pg,
         q=request.args.get("q", ""),
         sort=sort,
+        filters=filters,
+        total=len(students),
+        programmes=options.ALL_PROGRAMMES,
+        levels=(qualification.DIPLOMA, qualification.DEGREE),
+        level_labels=qualification.LEVELS,
+        placement_stages=PLACEMENT_STAGES,
+        placement_labels=PLACEMENT_LABELS,
+        application_choices=APPLICATION_STATUS,
         greeting=greeting,
         today=date.today().strftime("%A, %d %B %Y"),
     )

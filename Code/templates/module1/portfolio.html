@@ -1,5 +1,5 @@
 {% extends "module3/layout.html" %}
-{% block title %}Digital portfolio{% endblock %}
+{% block title %}Digital resume{% endblock %}
 
 {% block body %}
 {% set active = 'portfolio' %}
@@ -9,7 +9,7 @@
 <section class="section">
   <div class="row" style="flex-wrap:wrap; align-items:flex-start">
     <div>
-      <p class="eyebrow">Digital portfolio</p>
+      <p class="eyebrow">Digital resume</p>
       <h2 style="margin:0">Your shareable profile</h2>
       <p class="muted" style="margin:.2rem 0 0">
         Built from the details you confirmed. Share it with an employer or the
@@ -28,7 +28,7 @@
       Copy link
     </button>
     <a class="btn" href="{{ url_for('module1.portfolio_public', student_id=p.person.student_id) }}"
-       target="_blank" rel="noopener">Open portfolio</a>
+       target="_blank" rel="noopener">Open resume</a>
   </div>
 </section>
 

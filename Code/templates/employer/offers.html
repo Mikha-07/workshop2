@@ -17,6 +17,7 @@
       <th>Allowance</th>
       <th>Expires</th>
       <th>Status</th>
+      <th></th>
     </tr>
   </thead>
   <tbody>
@@ -30,9 +31,17 @@
       <td>{{ 'RM %.0f'|format(o.allowance or 0) if o.allowance else '—' }}</td>
       <td>{{ o.expiry_date or '—' }}</td>
       <td><span class="tag {{ o.offer_status }}">{{ o.offer_status.replace('_', ' ') | title }}</span></td>
+      <td>
+        {% if o.offer_status == 'pending' %}
+        <form method="post" action="{{ url_for('employer.withdraw_offer', offer_id=o.offer_id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn small gray">Withdraw</button>
+        </form>
+        {% endif %}
+      </td>
     </tr>
   {% else %}
-    <tr><td colspan="8" class="muted">No offers issued.</td></tr>
+    <tr><td colspan="9" class="muted">No offers issued.</td></tr>
   {% endfor %}
   </tbody>
 </table>

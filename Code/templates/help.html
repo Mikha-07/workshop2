@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Help and questions · LI-Match AI</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="employer-ui">
+  <header class="employer-topbar">
+    <a class="employer-brand" href="{{ url_for('login.login') }}" aria-label="LI-Match AI">
+      <img class="brand-logo-light"
+           src="{{ url_for('static', filename='img/Li-match AI logo big.png') }}"
+           alt="LI-Match AI">
+      <img class="brand-logo-dark"
+           src="{{ url_for('static', filename='img/Li-match AI logo dark.png') }}"
+           alt="">
+    </a>
+    <div class="employer-topbar-spacer"></div>
+    <a class="employer-signout" href="{{ url_for('login.login') }}">Sign in</a>
+  </header>
+
+  <main class="employer-main" style="max-width: 60rem; margin: 0 auto; padding: 2rem 1.25rem 4rem;">
+
+    <h1>Help and common questions</h1>
+    <p class="muted">
+      Short answers for students, employers, committee members and
+      administrators. Each answer describes what the system actually does.
+    </p>
+
+    <nav class="actions" aria-label="Jump to a section">
+      <a class="btn small gray" href="#students">Students</a>
+      <a class="btn small gray" href="#employers">Employers</a>
+      <a class="btn small gray" href="#committee">Committee</a>
+      <a class="btn small gray" href="#admins">Administrators</a>
+      <a class="btn small gray" href="#matching">Match score</a>
+    </nav>
+
+    <section class="section" id="students">
+      <h2>Students</h2>
+
+      <h3>Why is my match score lower than I expect?</h3>
+      <p>
+        Four parts make the score: your skills, your CGPA, your programme and
+        your reported TUAH Index. The employer sets how much each part counts.
+        A missing part earns nothing, so add the skills the vacancy asks for and
+        keep your CGPA and programme current.
+      </p>
+      <p>
+        The score is also reduced when essential details are missing: CGPA,
+        programme, phone number, at least one confirmed skill and at least one
+        education record. The reduction is at most 10 points. Your dashboard
+        lists the missing items. Projects, work experience and preferences are
+        optional and never reduce the score.
+      </p>
+
+      <h3>Which vacancies can I see?</h3>
+      <p>
+        Only published vacancies open to your study level. A Diploma student
+        does not see Degree-only vacancies, and the reverse is also true.
+        "Both" vacancies are open to everyone.
+      </p>
+
+      <h3>Where is my placement?</h3>
+      <p>
+        There is no separate placement page. Open <b>My profile</b> and look at
+        <b>Placement status</b>. It moves from Not Yet Placed to Application in
+        Progress, Interview Scheduled, Offer Received, Offer Accepted and
+        Placement Confirmed. Accepting an offer moves it to Placement Confirmed.
+      </p>
+
+      <h3>Can I accept two offers?</h3>
+      <p>
+        No. One accepted offer is your placement. Decline the first offer before
+        you accept another, or the system refuses the second acceptance.
+      </p>
+
+      <h3>What happens when an offer expires?</h3>
+      <p>
+        A pending offer becomes Expired after its expiry date. You can no longer
+        accept it, and the employer is told that the position is free again.
+      </p>
+    </section>
+
+    <section class="section" id="employers">
+      <h2>Employers</h2>
+
+      <h3>May I send more offers than I have positions?</h3>
+      <p>
+        Yes, on purpose, because some students decline. Set
+        <b>Offers allowed at once</b> on the vacancy. Leave it empty to match the
+        number of positions. It can be at most three times that number.
+      </p>
+      <p>
+        When the positions are filled, further acceptances are refused. Pending
+        offers stay pending until you withdraw them or they expire.
+      </p>
+
+      <h3>How do I free a position?</h3>
+      <p>
+        A declined, expired or withdrawn offer frees the position at once. Open
+        <b>Offers sent</b> and use <b>Withdraw</b> to take back a pending offer.
+        Then offer the position to another applicant.
+      </p>
+
+      <h3>Why can I not tick a Diploma programme on a Degree-only vacancy?</h3>
+      <p>
+        The level and the programmes must agree. If every selected programme is
+        a Diploma programme, choose "Diploma only" or "Both Degree and Diploma".
+        The check stops a vacancy that nobody could apply to.
+      </p>
+
+      <h3>What does the city and postcode do?</h3>
+      <p>
+        They state where the internship is. Students can search and filter by
+        them. The state stays in the <b>Location</b> field.
+      </p>
+
+      <h3>What is shown on my company profile?</h3>
+      <p>
+        Your company name, SSM registration number, verification status, industry
+        and address. The SSM document you uploaded stays private and is visible
+        to administrators only.
+      </p>
+    </section>
+
+    <section class="section" id="committee">
+      <h2>Committee members</h2>
+
+      <h3>How do I find a student quickly?</h3>
+      <p>
+        The student list has filters for name or matric number, programme, level,
+        CGPA range, skill, minimum match score, profile completion, CV, placement
+        stage, application status, interview and company or location. The filters
+        combine, and the list is paginated.
+      </p>
+
+      <h3>What does "Best match" mean on that list?</h3>
+      <p>
+        The highest score stored when the student applied to any vacancy. It is
+        the same score the employer saw for that application.
+      </p>
+
+      <h3>What does the location filter use?</h3>
+      <p>
+        The location of the accepted placement, or the student's preferred
+        location when they are not placed yet.
+      </p>
+    </section>
+
+    <section class="section" id="admins">
+      <h2>Administrators</h2>
+
+      <h3>How are students assigned to a committee member?</h3>
+      <p>
+        A manual assignment is never overwritten. An automatic assignment is
+        made only for a recognised programme group with exactly one matching
+        committee account. Unmapped programmes stay unassigned for review.
+      </p>
+
+      <h3>How do I apply a migration?</h3>
+      <p>
+        Run it from the <code>Code</code> folder with <code>psql</code> and
+        <code>-v ON_ERROR_STOP=1</code>, in file order. Then run
+        <code>python schema_check.py</code>. It reports any object the database
+        has not been given yet.
+      </p>
+
+      <h3>Why does a page answer 500 after an update?</h3>
+      <p>
+        Most often the database is behind the code. The log names the missing
+        column or table and the migration that adds it.
+      </p>
+    </section>
+
+    <section class="section" id="matching">
+      <h2>How the match score works</h2>
+      <ul class="list">
+        <li><b>Skills</b> - each skill the vacancy asks for counts by its own
+          weight. A required skill counts more than a nice-to-have one. Your
+          proficiency sets how much of it you earn.</li>
+        <li><b>CGPA</b> - 70 points at the vacancy minimum, rising to 100 at
+          4.00. Below the minimum it scores under 50.</li>
+        <li><b>Programme</b> - the same programme family scores 100, a reviewed
+          related family 50, anything else 0. A vacancy may accept several
+          programmes; your best fit counts.</li>
+        <li><b>TUAH Index</b> - you report the total. The official star band
+          becomes 0, 20, 40, 60, 80 or 100 points. LI-Match does not calculate
+          or verify it.</li>
+      </ul>
+      <p>
+        The employer ranks these four parts. A part with no data is left out and
+        its weight is shared by the others, so nobody gains free points for it.
+      </p>
+    </section>
+
+    <p class="muted">
+      Still stuck? Contact your committee member (students) or an administrator
+      (employers and staff).
+    </p>
+  </main>
+</body>
+</html>

@@ -6,7 +6,7 @@ from functools import wraps
 
 from flask import (
     Blueprint, render_template, request, session, redirect,
-    url_for, g, abort, current_app, send_file
+    url_for, g, abort, current_app, send_file, flash
 )
 
 import matching
@@ -136,17 +136,26 @@ def change_status(cur, a, new_status, message):
             session["user_id"]
         )
     )
+
+    # The student must be able to tell which employer a message is about,
+    # so every status notice starts with the company name. The dedupe key
+    # makes the notice once-per-transition even when the form is submitted
+    # twice or two requests race: delivery is enforced by the unique index,
+    # not by the page.
 
     cur.execute(
         """
         INSERT INTO notification
-            (user_id, application_id, message)
-        VALUES (%s,%s,%s)
+            (user_id, application_id, message, dedupe_key)
+        VALUES (%s,%s,%s,%s)
+        ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL
+        DO NOTHING
         """,
         (
             a["student_user"],
             a["application_id"],
-            message
+            "%s: %s" % (g.company["company_name"], message),
+            "status:%d:%s" % (a["application_id"], new_status)
         )
     )
 
@@ -443,6 +452,43 @@ def _ensure_skills():
 
 def load_skills():
     return _ensure_skills()
+
+def digits(raw):
+    """A whole number posted as text, or '' when it is not one."""
+    raw = (raw or '').strip()
+    return raw if raw.isdigit() else ''
+
+def months_from_weeks(weeks):
+    """The old month column, kept in step with the weeks the form now asks for."""
+    return max(1, round(weeks / 4.345)) if weeks else None
+
+def save_vacancy_programmes(cur, vacancy_id, programmes):
+    """Replace the programmes one vacancy accepts. No row means any programme."""
+    cur.execute('DELETE FROM vacancy_programme WHERE vacancy_id=%s', (vacancy_id,))
+    for programme in programmes or []:
+        cur.execute(
+            'INSERT INTO vacancy_programme (vacancy_id, programme) VALUES (%s,%s)'
+            ' ON CONFLICT DO NOTHING',
+            (vacancy_id, programme))
+
+def offer_capacity(vacancy_id):
+    """(offers allowed at once, offers outstanding, positions filled)."""
+    row = query(
+        """SELECT v.quota, v.offer_limit,
+                  (SELECT COUNT(*) FROM offer o
+                     JOIN application ap ON ap.application_id = o.application_id
+                    WHERE ap.vacancy_id = v.vacancy_id
+                      AND o.offer_status IN ('pending', 'accepted')) AS outstanding,
+                  (SELECT COUNT(*) FROM offer o
+                     JOIN application ap ON ap.application_id = o.application_id
+                    WHERE ap.vacancy_id = v.vacancy_id
+                      AND o.offer_status = 'accepted') AS accepted
+           FROM vacancy v WHERE v.vacancy_id=%s""",
+        (vacancy_id,), one=True)
+    if not row:
+        return 1, 0, 0
+    limit = row['offer_limit'] or row['quota'] or 1
+    return limit, row['outstanding'], row['accepted']
 
 
 def vacancy_data(form, current_weights=None):
@@ -473,12 +519,58 @@ def vacancy_data(form, current_weights=None):
 
     if end <= start:
         return None, "The end date must be later than the start date."
+
+    weeks_raw = digits(form.get('duration_weeks'))
+    weeks = int(weeks_raw) if weeks_raw else None
+
+    if weeks is not None and not 1 <= weeks <= options.MAX_WEEKS:
+        return None, ('Enter the internship duration in weeks, between 1 and %d.'
+                      % options.MAX_WEEKS)
+
+    city = (form.get('city') or '').strip()[:80]
+    postcode = (form.get('postcode') or '').strip().replace(' ', '')
+
+    if postcode and not (len(postcode) == 5 and postcode.isdigit()):
+        return None, ('Enter a 5-digit Malaysian postcode, for example 75450, '
+                      'or leave it empty.')
+
+    if postcode and not city:
+        return None, 'Enter the city or town for this postcode.'
+
+    programmes = []
+
+    for value in form.getlist('programmes'):
+        value = (value or '').strip()
+
+        if not value:
+            continue
+
+        if not options.is_programme(value):
+            return None, '%s is not one of the listed programmes.' % value
+
+        if value not in programmes:
+            programmes.append(value)
+
+    quota = digits(form.get('quota'))
+    quota = int(quota) if quota and 1 <= int(quota) <= 1000 else None
+
+    if (form.get('quota') or '').strip() and quota is None:
+        return None, ('Enter the number of positions as a whole number between '
+                      '1 and 1000, or leave it empty.')
+
+    limit_raw = digits(form.get('offer_limit'))
+    offer_limit = int(limit_raw) if limit_raw else (quota or None)
+
+    if offer_limit is not None:
+        if not 1 <= offer_limit <= 300:
+            return None, 'The offer limit must be between 1 and 300.'
+        if quota is not None and offer_limit < quota:
+            return None, ('The offer limit cannot be lower than the number of '
+                          'positions. Set it to %d or more.' % quota)
+        if quota is not None and offer_limit > quota * 3:
+            return None, ('The offer limit may be at most three times the number '
+                          'of positions (%d).' % (quota * 3))
 
-    months = (
-        int(form["duration_months"])
-        if form.get("duration_months") in map(str, options.DURATIONS)
-        else None
-    )
 
     title = (form.get("title") or "").strip()
     description = (form.get("description") or "").strip()
@@ -492,6 +584,11 @@ def vacancy_data(form, current_weights=None):
 
     if eligible not in qualification.VACANCY_CHOICES:
         return None, "Choose which students this vacancy is open to."
+
+    level_error = qualification.vacancy_level_error(eligible, programmes)
+
+    if level_error:
+        return None, level_error
 
     # The drag-and-drop ranking wins. When it is left untouched the vacancy
     # keeps the weights it already has, or falls back to the default preset.
@@ -526,11 +623,14 @@ def vacancy_data(form, current_weights=None):
     return {
         "title": title,
         "description": description,
-        "programme": (
+        # The first selected programme stays in the single column older
+        # pages and reports read; every selected programme is stored in
+        # vacancy_programme and scored.
+        "programme": (programmes[0] if programmes else (
             form.get("programme")
             if options.is_programme(form.get("programme"))
             else None
-        ),
+        )),
         "location": (
             form.get("location")
             if form.get("location") in options.LOCATIONS
@@ -541,11 +641,15 @@ def vacancy_data(form, current_weights=None):
             if form.get("min_cgpa") in options.CGPA_OPTIONS
             else None
         ),
-        "months": months,
+        "programmes": programmes,
+        "weeks": weeks,
         "start": start,
         "end": end,
         "allowance": form.get("allowance") or None,
-        "quota": form.get("quota") or None,
+        "quota": quota,
+        "offer_limit": offer_limit,
+        "city": city or None,
+        "postcode": postcode or None,
         "eligible": eligible,
         "weights": weights,
         "publish": form.get("action") == "publish",
@@ -566,17 +670,22 @@ def save_vacancy(cur, form, data, skills, vacancy_id=None):
                 programme,
                 min_cgpa,
                 location,
+                city,
+                postcode,
+                duration_weeks,
                 duration_months,
                 start_date,
                 end_date,
                 allowance,
                 quota,
+                offer_limit,
                 eligible_qualification,
                 status,
                 published_at
             )
             VALUES (
-                %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::vacancy_qualification_t,%s,
+                %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
+                %s::vacancy_qualification_t,%s,
                 CASE WHEN %s THEN now() END
             )
             RETURNING vacancy_id
@@ -588,11 +697,15 @@ def save_vacancy(cur, form, data, skills, vacancy_id=None):
                 data["programme"],
                 data["min_cgpa"],
                 data["location"],
-                data["months"],
+                data["city"],
+                data["postcode"],
+                data["weeks"],
+                months_from_weeks(data["weeks"]),
                 data["start"],
                 data["end"],
                 data["allowance"],
                 data["quota"],
+                data["offer_limit"],
                 data["eligible"],
                 "published" if data["publish"] else "draft",
                 data["publish"]
@@ -600,6 +713,7 @@ def save_vacancy(cur, form, data, skills, vacancy_id=None):
         )
 
         vid = cur.fetchone()["vacancy_id"]
+        save_vacancy_programmes(cur, vid, data["programmes"])
 
     else:
         cur.execute(
@@ -610,11 +724,15 @@ def save_vacancy(cur, form, data, skills, vacancy_id=None):
                 programme=%s,
                 min_cgpa=%s,
                 location=%s,
+                city=%s,
+                postcode=%s,
+                duration_weeks=%s,
                 duration_months=%s,
                 start_date=%s,
                 end_date=%s,
                 allowance=%s,
                 quota=%s,
+                offer_limit=%s,
                 eligible_qualification=%s::vacancy_qualification_t,
                 published_at = CASE
                     WHEN %s AND published_at IS NULL
@@ -631,11 +749,15 @@ def save_vacancy(cur, form, data, skills, vacancy_id=None):
                 data["programme"],
                 data["min_cgpa"],
                 data["location"],
-                data["months"],
+                data["city"],
+                data["postcode"],
+                data["weeks"],
+                months_from_weeks(data["weeks"]),
                 data["start"],
                 data["end"],
                 data["allowance"],
                 data["quota"],
+                data["offer_limit"],
                 data["eligible"],
                 data["publish"],
                 vacancy_id,
@@ -647,6 +769,8 @@ def save_vacancy(cur, form, data, skills, vacancy_id=None):
             return None
 
         vid = vacancy_id
+
+        save_vacancy_programmes(cur, vid, data["programmes"])
 
         # Delete then re-insert, so editing never duplicates skill rows.
         cur.execute(
@@ -705,6 +829,14 @@ def save_vacancy(cur, form, data, skills, vacancy_id=None):
         )
 
     return vid
+
+def posted_programmes(form):
+    """The programmes on a posted form, or the ones held in a filled form dict."""
+    if hasattr(form, "getlist"):
+        return [value for value in form.getlist("programmes") if value]
+
+    stored = form.get("programmes")
+    return list(stored) if isinstance(stored, (list, tuple)) else []
 
 
 def form_context(form, skills, error=None, vacancy=None,
@@ -721,11 +853,10 @@ def form_context(form, skills, error=None, vacancy=None,
         error=error,
         categories=options.SKILL_CATEGORIES,
         programmes=options.pairs(options.ALL_PROGRAMMES),
+        programme_groups=options.programme_groups(),
+        chosen_programmes=posted_programmes(form),
         locations=options.pairs(options.LOCATIONS),
-        durations=[
-            (str(d), "%d months" % d)
-            for d in options.DURATIONS
-        ],
+        max_weeks=options.MAX_WEEKS,
         cgpas=options.pairs(options.CGPA_OPTIONS),
         ranking=ranking,
         # Always four rows, so there is always somewhere to drop a factor.
@@ -889,6 +1020,13 @@ def edit_vacancy(vacancy_id):
 
     # Fill the form from what is already stored.
     form = dict(vacancy)
+    form["programmes"] = [
+        row["programme"] for row in query(
+            "SELECT programme FROM vacancy_programme WHERE vacancy_id=%s"
+            " ORDER BY programme",
+            (vacancy_id,),
+        )
+    ]
 
     if vacancy["start_date"]:
         form["start_date"] = vacancy["start_date"].isoformat()
@@ -1748,7 +1886,7 @@ def schedule_interview(application_id):
                         a["student_user"],
                         application_id,
                         (
-                            f'Another interview was scheduled for '
+                            f'{g.company["company_name"]}: another interview was scheduled for '
                             f'"{a["title"]}" on {when}.'
                         )
                     )
@@ -1827,6 +1965,26 @@ def make_offer(application_id):
 
     if a["status"] not in ("shortlisted", "interview", "offered"):
         abort(400)
+
+    # More offers than positions are allowed on purpose: some students
+    # decline. The limit keeps that bounded, and acceptance is still capped
+    # by the number of positions.
+    limit, outstanding, accepted = offer_capacity(a["vacancy_id"])
+    full = outstanding >= limit
+
+    if request.method == "POST" and full:
+        return page(
+            "offer_form.html",
+            a=a,
+            full=True,
+            capacity=(limit, outstanding, accepted),
+            error=(
+                'You already have %d offer%s out for this vacancy, which is '
+                'the limit you set. Withdraw an offer or wait for a reply '
+                'before sending another.'
+                % (outstanding, "" if outstanding == 1 else "s")
+            ),
+        ), 400
 
     if request.method == "POST":
         f = request.form
@@ -1922,8 +2080,71 @@ def make_offer(application_id):
                 vacancy_id=a["vacancy_id"]
             )
         )
+
+    return page("offer_form.html", a=a, full=full,
+                capacity=(limit, outstanding, accepted))
+
+@bp.route("/offers/<int:offer_id>/withdraw", methods=["POST"])
+@employer_only
+def withdraw_offer(offer_id):
+    """Take back a pending offer, so the position can go to someone else."""
+    row = query(
+        """SELECT o.offer_id, o.application_id, o.offer_status,
+                  a.status AS application_status, a.vacancy_id,
+                  s.user_id AS student_user, s.full_name AS student_name,
+                  v.title, v.vacancy_id, c.company_name
+           FROM offer o
+           JOIN application a ON a.application_id = o.application_id
+           JOIN vacancy v ON v.vacancy_id = a.vacancy_id
+           JOIN company c ON c.company_id = v.company_id
+           JOIN student s ON s.student_id = a.student_id
+           WHERE o.offer_id=%s AND v.company_id=%s""",
+        (offer_id, g.company["company_id"]), one=True)
+
+    if not row:
+        abort(404)
+
+    if row["offer_status"] != "pending":
+        return redirect(url_for("employer.offers"))
+
+    message = (
+        '%s withdrew the offer for "%s". The position may be offered to '
+        'another student.' % (row["company_name"], row["title"])
+    )
+
+    def save(cur):
+        cur.execute(
+            """UPDATE offer SET offer_status='withdrawn', responded_at=now()
+               WHERE offer_id=%s AND offer_status='pending'""",
+            (offer_id,))
+
+        if cur.rowcount != 1:
+            return False
+
+        cur.execute(
+            """UPDATE application SET status='rejected', updated_at=now()
+               WHERE application_id=%s""",
+            (row["application_id"],))
+        cur.execute(
+            """INSERT INTO application_status_log
+                   (application_id, old_status, new_status, changed_by)
+               VALUES (%s,%s,'rejected',%s)""",
+            (row["application_id"], row["application_status"], session["user_id"]))
+        cur.execute(
+            """INSERT INTO notification
+                   (user_id, application_id, message, dedupe_key)
+               VALUES (%s,%s,%s,%s)
+               ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL
+               DO NOTHING""",
+            (row["student_user"], row["application_id"], message,
+             "offer-withdrawn:%d" % offer_id))
+        return True
+
+    if transaction(save):
+        flash("Offer withdrawn. The position is free again.", "success")
+
+    return redirect(url_for("employer.offers"))
 
-    return page("offer_form.html", a=a)
 
 
 @bp.route("/offers")

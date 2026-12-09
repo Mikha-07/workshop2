@@ -28,6 +28,7 @@ from werkzeug.security import generate_password_hash
 import matching
 import committee_assignment
 import options
+import validation
 import paging
 from db import connection, query
 from login import password_problem
@@ -85,8 +86,6 @@ IMPORT_COLUMNS = {
     ],
 }
 
-
-
 # action -> the confirmation shown after it succeeds
 ACCOUNT_ACTIONS = {
     "activate": "Account activated. The user can sign in again.",
@@ -95,7 +94,6 @@ ACCOUNT_ACTIONS = {
     "unlock": "Account unlocked and failed sign-in attempts cleared.",
     "require_change": "The user must choose a new password at the next sign in.",
 }
-
 
 # ---------- helpers ----------
 def admin_only(f):
@@ -125,7 +123,6 @@ def admin_only(f):
 
     return wrapper
 
-
 def page(template, **ctx):
     """Render an admin page (the sidebar shows the pending company count)."""
     ctx.setdefault("pending_count", pending_companies())
@@ -138,12 +135,10 @@ def page(template, **ctx):
         **ctx,
     )
 
-
 def transaction(work):
     """Run work(cursor) in one transaction."""
     with connection() as conn, conn.cursor() as cur:
         return work(cur)
-
 
 def pending_companies():
     """The sidebar count: asked once per request, not on every page()."""
@@ -154,14 +149,12 @@ def pending_companies():
         )["n"]
     return g.pending_companies
 
-
 def tell(cur, user_id, message):
     """Leave an in-app notification for a user."""
     cur.execute(
         "INSERT INTO notification (user_id, application_id, message) VALUES (%s,NULL,%s)",
         (user_id, message),
     )
-
 
 def temporary_password():
     """A random password that already meets the sign-in password policy.
@@ -177,10 +170,8 @@ def temporary_password():
     secrets.SystemRandom().shuffle(chars)
     return "".join(chars)
 
-
 def valid_email(email):
     return bool(re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email or ""))
-
 
 def overview():
     """One row with every number the dashboard and the overview export need."""
@@ -202,7 +193,6 @@ def overview():
         """,
         one=True,
     )
-
 
 # ---------- SQL shared by lists and exports ----------
 ACCOUNTS_SQL = """
@@ -315,7 +305,6 @@ EXPORTS = {
     },
 }
 
-
 # ---------- dashboard ----------
 @bp.route("/")
 @admin_only
@@ -377,14 +366,12 @@ def dashboard():
         today=date.today().strftime("%A, %d %B %Y"),
     )
 
-
 # ---------- profile ----------
 @bp.route("/profile", methods=["GET", "POST"])
 @admin_only
 def profile():
     """Kept for old links: the profile page is shared by every role now."""
     return redirect(url_for("profiles.profile"))
-
 
 # ---------- companies ----------
 @bp.route("/companies")
@@ -424,7 +411,6 @@ def companies():
     )
 
     return page("companies.html", rows=rows, pg=pg, sort=sort, status=status, term=term)
-
 
 @bp.route("/companies/<int:company_id>/verify", methods=["POST"])
 @admin_only
@@ -483,7 +469,6 @@ def verify_company(company_id):
           "notice" if decision == "pending" else "success")
     return redirect(url_for("admin.companies", status=decision))
 
-
 # ---------- accounts ----------
 @bp.route("/accounts")
 @admin_only
@@ -530,7 +515,6 @@ def accounts():
 
     return page("accounts.html", rows=rows, pg=pg, sort=sort,
                 role=role, status=status, term=term)
-
 
 @bp.route("/accounts/<int:user_id>/status", methods=["POST"])
 @admin_only
@@ -597,7 +581,6 @@ def account_action(user_id):
     flash(ACCOUNT_ACTIONS[action], "success")
     return redirect(url_for("admin.accounts"))
 
-
 # ---------- create an account and its profile ----------
 @bp.route("/accounts/new", methods=["GET", "POST"])
 @admin_only
@@ -636,8 +619,12 @@ def new_account():
             details["committee_id"] = form.get("committee_id", type=int)
             cgpa = (form.get("cgpa") or "").strip()
 
+            details["matric_no"] = validation.normalise_matric(details["matric_no"])
+
             if not details["matric_no"]:
                 error = "Enter the student's matric number."
+            elif validation.matric_error(details["matric_no"]):
+                error = validation.matric_error(details["matric_no"])
             elif query("SELECT 1 FROM student WHERE matric_no=%s",
                        (details["matric_no"],), one=True):
                 error = "That matric number is already registered."
@@ -764,7 +751,6 @@ def new_account():
         programmes=options.pairs(options.ALL_PROGRAMMES),
     )
 
-
 # ---------- bulk CSV import ----------
 @bp.route("/accounts/import", methods=["GET", "POST"])
 @admin_only
@@ -800,7 +786,6 @@ def import_accounts():
         failed=failed,
     )
 
-
 @bp.route("/accounts/import/<role>.csv")
 @admin_only
 def import_template(role):
@@ -819,7 +804,6 @@ def import_template(role):
             "Content-Disposition": 'attachment; filename="li-match-%s-template.csv"' % role
         },
     )
-
 
 def read_import(upload, role):
     """Validate the uploaded CSV file and return its rows as dictionaries."""
@@ -875,7 +859,6 @@ def read_import(upload, role):
 
     return rows, None
 
-
 def import_rows(role, rows):
     """Create each row on its own, so one bad line does not stop the rest."""
     members = query("SELECT committee_id, staff_no FROM committee ORDER BY staff_no")
@@ -910,8 +893,12 @@ def import_rows(role, rows):
             details["committee_id"] = None
             staff_no = (row.get("committee_staff_no") or "").strip().upper()
 
+            details["matric_no"] = validation.normalise_matric(details["matric_no"])
+
             if not details["matric_no"]:
                 error = "Matric number is missing."
+            elif validation.matric_error(details["matric_no"]):
+                error = validation.matric_error(details["matric_no"])
             elif details["matric_no"] in matric:
                 error = "That matric number is already registered."
             elif details["programme"] and not options.is_programme(details["programme"]):
@@ -1002,7 +989,6 @@ def import_rows(role, rows):
 
     return results
 
-
 # ---------- settings ----------
 @bp.route("/settings", defaults={"section": "appearance"})
 @bp.route("/settings/<section>")
@@ -1013,7 +999,6 @@ def settings(section):
         abort(404)
 
     return page("settings.html", section=section)
-
 
 # ---------- stored documents ----------
 @bp.route("/companies/<int:company_id>/ssm")
@@ -1034,7 +1019,6 @@ def company_ssm(company_id):
         abort(404)
 
     return send_file(full, download_name=os.path.basename(path))
-
 
 # ---------- committee assignment ----------
 @bp.route("/committee")
@@ -1091,7 +1075,6 @@ def committee():
     return page("committee.html", members=members, students=pg["items"],
                 pg=pg, q=term, sort=sort)
 
-
 @bp.route("/committee/assign", methods=["POST"])
 @admin_only
 def assign_committee():
@@ -1142,7 +1125,6 @@ def assign_committee():
 
     return redirect(url_for("admin.committee"))
 
-
 # ---------- students ----------
 def rescore_student(student_id, user_id, message):
     """Recalculate this student's stored scores and tell them why."""
@@ -1152,7 +1134,6 @@ def rescore_student(student_id, user_id, message):
         (user_id, message),
     )
     return updated
-
 
 @bp.route("/students")
 @admin_only
@@ -1212,7 +1193,6 @@ def students():
         programmes=options.ALL_PROGRAMMES,
         profile_statuses=PROFILE_STATUSES,
     )
-
 
 @bp.route("/students/<int:student_id>")
 @admin_only
@@ -1338,7 +1318,6 @@ def student_detail(student_id):
         has_profile=profile is not None,
     )
 
-
 @bp.route("/students/<int:student_id>/facts", methods=["POST"])
 @admin_only
 def student_facts(student_id):
@@ -1349,7 +1328,14 @@ def student_facts(student_id):
 
     form = request.form
     full_name = (form.get("full_name") or "").strip()
-    matric = (form.get("matric_no") or "").strip().upper()
+    matric = validation.normalise_matric(form.get("matric_no"))
+    # A number that is already stored is accepted unchanged: older records were
+    # issued before this rule, and an administrator editing the CGPA must not be
+    # forced to rewrite the matric number to save the form.
+    stored_matric = query("SELECT matric_no FROM student WHERE student_id=%s",
+                          (student_id,), one=True)
+    matric_kept = (stored_matric and matric
+                   and matric == validation.normalise_matric(stored_matric["matric_no"]))
     programme = form.get("programme") if options.is_programme(form.get("programme")) else None
     status = form.get("profile_status")
     committee_id = form.get("committee_id", type=int)
@@ -1371,6 +1357,8 @@ def student_facts(student_id):
         # but it compares case-sensitively, so "AB12" and "ab12" would otherwise
         # pass here and then both exist in the table.
         error = "Another student already has that matric number."
+    elif validation.matric_error(matric) and not matric_kept:
+        error = validation.matric_error(matric)
     elif status not in PROFILE_STATUSES:
         error = "Choose a valid profile status."
     elif cgpa_raw:
@@ -1473,7 +1461,6 @@ def student_facts(student_id):
           % (updated, "" if updated == 1 else "s"), "success")
     return back
 
-
 @bp.route("/students/<int:student_id>/skills", methods=["POST"])
 @admin_only
 def student_skills(student_id):
@@ -1527,7 +1514,6 @@ def student_skills(student_id):
           % (updated, "" if updated == 1 else "s"), "success")
     return back
 
-
 @bp.route("/students/<int:student_id>/skills/add", methods=["POST"])
 @admin_only
 def add_student_skill(student_id):
@@ -1565,7 +1551,6 @@ def add_student_skill(student_id):
     flash("Skill added; %d application score%s recalculated."
           % (updated, "" if updated == 1 else "s"), "success")
     return back
-
 
 @bp.route("/students/<int:student_id>/experience", methods=["POST"])
 @admin_only
@@ -1632,7 +1617,6 @@ def student_experience(student_id):
           % (updated, "" if updated == 1 else "s"), "success")
     return back
 
-
 @bp.route("/students/<int:student_id>/experience/add", methods=["POST"])
 @admin_only
 def add_student_experience(student_id):
@@ -1679,7 +1663,6 @@ def add_student_experience(student_id):
           % (updated, "" if updated == 1 else "s"), "success")
     return back
 
-
 @bp.route("/students/<int:student_id>/cv/<int:cv_id>")
 @admin_only
 def student_cv(student_id, cv_id):
@@ -1697,7 +1680,6 @@ def student_cv(student_id, cv_id):
         return redirect(url_for("admin.student_detail", student_id=student_id))
 
     return send_file(full)
-
 
 # ---------- CSV exports ----------
 @bp.route("/export/<kind>.csv")

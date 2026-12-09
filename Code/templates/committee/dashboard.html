@@ -8,8 +8,9 @@
     <p class="eyebrow">Committee workspace · {{ today }}</p>
     <h1>{{ greeting }}, {{ (committee.full_name or 'there').split()[0] }}</h1>
     <p class="workspace-banner-lead">
-      These are the students the administrator assigned to you. Open a student to see
-      their profile, applications and placement, and follow up where they need help.
+      These are the students the administrator assigned to you. Use the filters
+      to find a student by programme, result, skills, placement or application
+      stage, then open the record to follow up.
     </p>
     <div class="workspace-banner-actions">
       <a class="btn" href="{{ url_for('committee.export_students') }}">Export my students (CSV)</a>
@@ -21,36 +22,140 @@
   <div class="stat"><b>{{ stats.students }}</b><span>Assigned students</span></div>
   <div class="stat"><b>{{ stats.applications }}</b><span>Applications</span></div>
   <div class="stat"><b>{{ stats.offers }}</b><span>Accepted offers</span></div>
-  <div class="stat"><b>{{ stats.placements }}</b><span>Ongoing placements</span></div>
+  <div class="stat"><b>{{ stats.placements }}</b><span>Confirmed placements</span></div>
 </div>
 
 <form class="table-tools" method="get">
   <label class="grow">Search
-    <input type="search" name="q" value="{{ q }}" placeholder="Name, matric number or programme">
+    <input type="search" name="q" value="{{ filters.q }}"
+           placeholder="Name, matric number or programme">
   </label>
-  <label>Sort by
-    <select name="sort">
-      <option value="name"{% if sort == 'name' %} selected{% endif %}>Name (A-Z)</option>
-      <option value="cgpa"{% if sort == 'cgpa' %} selected{% endif %}>Highest CGPA</option>
-      <option value="applications"{% if sort == 'applications' %} selected{% endif %}>Most applications</option>
+
+  <label>Programme
+    <select name="programme">
+      <option value="">Any programme</option>
+      {% for name in programmes %}
+      <option value="{{ name }}"{% if filters.programme == name %} selected{% endif %}>{{ name }}</option>
+      {% endfor %}
     </select>
   </label>
+
+  <label>Level
+    <select name="level">
+      <option value="">Any level</option>
+      {% for key in levels %}
+      <option value="{{ key }}"{% if filters.level == key %} selected{% endif %}>{{ level_labels[key] }}</option>
+      {% endfor %}
+    </select>
+  </label>
+
+  <label>CGPA from
+    <input type="number" name="cgpa_min" step="0.01" min="0" max="4"
+           value="{{ filters.cgpa_min }}" placeholder="0.00">
+  </label>
+
+  <label>CGPA to
+    <input type="number" name="cgpa_max" step="0.01" min="0" max="4"
+           value="{{ filters.cgpa_max }}" placeholder="4.00">
+  </label>
+
+  <label>Skill
+    <input type="search" name="skill" value="{{ filters.skill }}" placeholder="e.g. SQL">
+  </label>
+
+  <label>Minimum match
+    <input type="number" name="match_min" step="1" min="0" max="100"
+           value="{{ filters.match_min }}" placeholder="e.g. 60">
+  </label>
+
+  <label>Profile complete
+    <input type="number" name="completion_min" step="10" min="0" max="100"
+           value="{{ filters.completion_min }}" placeholder="e.g. 80">
+  </label>
+
+  <label>CV
+    <select name="cv">
+      <option value="">Any</option>
+      <option value="yes"{% if filters.cv == 'yes' %} selected{% endif %}>Uploaded</option>
+      <option value="no"{% if filters.cv == 'no' %} selected{% endif %}>Not uploaded</option>
+    </select>
+  </label>
+
+  <label>Placement status
+    <select name="placement">
+      <option value="">Any stage</option>
+      {% for key, label in placement_stages %}
+      <option value="{{ key }}"{% if filters.placement == key %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+
+  <label>Application status
+    <select name="application">
+      <option value="">Any status</option>
+      {% for key, label in application_choices.items() %}
+      <option value="{{ key }}"{% if filters.application == key %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+
+  <label>Interview
+    <select name="interview">
+      <option value="">Any</option>
+      <option value="scheduled"{% if filters.interview == 'scheduled' %} selected{% endif %}>Scheduled</option>
+      <option value="none"{% if filters.interview == 'none' %} selected{% endif %}>None scheduled</option>
+    </select>
+  </label>
+
+  <label>Company
+    <input type="search" name="company" value="{{ filters.company }}" placeholder="Placed at">
+  </label>
+
+  <label>Location
+    <input type="search" name="location" value="{{ filters.location }}" placeholder="State">
+  </label>
+
+  <label>Sort by
+    <select name="sort">
+      <option value="name"{% if filters.sort == 'name' %} selected{% endif %}>Name (A-Z)</option>
+      <option value="cgpa"{% if filters.sort == 'cgpa' %} selected{% endif %}>Highest CGPA</option>
+      <option value="match"{% if filters.sort == 'match' %} selected{% endif %}>Best match score</option>
+      <option value="completion"{% if filters.sort == 'completion' %} selected{% endif %}>Profile completion</option>
+      <option value="applications"{% if filters.sort == 'applications' %} selected{% endif %}>Most applications</option>
+      <option value="placement"{% if filters.sort == 'placement' %} selected{% endif %}>Furthest placement stage</option>
+    </select>
+  </label>
+
   <div class="actions">
-    <button class="btn small">Apply</button>
+    <button class="btn small">Apply filters</button>
     <a class="link" href="{{ url_for('committee.dashboard') }}">Clear</a>
   </div>
+
+  <p class="hint">
+    {{ total }} student{{ '' if total == 1 else 's' }} match these filters.
+  </p>
 </form>
 
 {% if not students %}
 <div class="panel empty">
   <p>
-    {% if q %}No assigned student matches this search.
-    {% else %}No students have been assigned to you yet. The administrator assigns students to committee members.{% endif %}
+    {% if total or filters.q or filters.programme or filters.level or filters.skill
+          or filters.cv or filters.placement or filters.application or filters.interview
+          or filters.company or filters.location %}
+    No assigned student matches these filters.
+    {% else %}
+    No students have been assigned to you yet. The administrator assigns students
+    to committee members.
+    {% endif %}
   </p>
 </div>
 {% else %}
 <div class="wide"><table>
-  <tr><th>Student</th><th>Programme</th><th>CGPA</th><th>Profile</th><th>Applications</th><th>Accepted offers</th></tr>
+  <tr>
+    <th>Student</th><th>Programme</th><th>Level</th><th>CGPA</th>
+    <th>Profile</th><th>Best match</th><th>CV</th>
+    <th>Applications</th><th>Interviews</th><th>Placement</th>
+  </tr>
   {% for s in students %}
   <tr>
     <td>
@@ -58,13 +163,25 @@
       <span class="muted">{{ s.matric_no or 'No matric no' }}</span>
     </td>
     <td>{{ s.programme or '-' }}</td>
-    <td>{{ s.cgpa if s.cgpa is not none else '-' }}</td>
-    <td><span class="tag {{ s.profile_status }}">{{ profile_statuses.get(s.profile_status, s.profile_status|replace('_', ' ')|title) }}</span></td>
+    <td><span class="tag applied">{{ level_labels.get(s.level, s.level) }}</span></td>
+    <td>{{ '%.2f'|format(s.cgpa) if s.cgpa is not none else '-' }}</td>
+    <td>
+      {{ s.completion }}%
+      <br><span class="muted">{{ profile_statuses.get(s.profile_status, s.profile_status|replace('_', ' ')|title) }}</span>
+    </td>
+    <td>{{ '%.1f%%'|format(s.best_match) if s.best_match is not none else '-' }}</td>
+    <td>{{ 'Yes' if s.cvs else 'No' }}</td>
     <td>{{ s.applications }}</td>
-    <td>{{ s.offers }}</td>
+    <td>{{ s.interviews }}</td>
+    <td>
+      <span class="tag {{ s.placement }}">{{ placement_labels.get(s.placement, s.placement) }}</span>
+      {% if s.placement_company %}
+      <br><span class="muted">{{ s.placement_company }}{% if s.placement_location %} · {{ s.placement_location }}{% endif %}</span>
+      {% endif %}
+    </td>
   </tr>
   {% endfor %}
 </table></div>
-{{ pager(pg, 'committee.dashboard', {'q': q, 'sort': sort}) }}
+{{ pager(pg, 'committee.dashboard', filters) }}
 {% endif %}
 {% endblock %}

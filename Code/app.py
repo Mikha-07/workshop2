@@ -226,6 +226,7 @@ OPEN_ENDPOINTS = {
     "login.register_employer",
     "login.reset_password",
     "login.confirm",
+    "help_page",
     "static",
     "favicon.ico",
 }
@@ -444,6 +445,13 @@ def housekeeping():
 @app.route("/")
 def home():
     return redirect(url_for("login.login"))
+
+
+@app.route("/help")
+def help_page():
+    """One page of answers for every role. It holds no personal data, so it
+    works before anybody signs in and can be linked from anywhere."""
+    return render_template("help.html")
 
 
 def keep_database_awake():

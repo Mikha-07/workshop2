@@ -60,7 +60,6 @@ _SKILL_NAMES = None
 _SKILL_BY_NAME = None
 _TAXONOMY = None
 
-
 def _ensure_skills():
     """Populate the module-level skill maps and taxonomy once.
 
@@ -89,7 +88,6 @@ def _ensure_skills():
         _SKILL_IDS, _SKILL_NAMES, _SKILL_BY_NAME = ids, names, by_name
         _TAXONOMY = taxonomy
 
-
 def clear_skill_cache():
     """Forget the cached skill names after the skill table gained a row.
 
@@ -101,7 +99,6 @@ def clear_skill_cache():
     with _cache_lock:
         _SKILL_IDS = _SKILL_NAMES = _SKILL_BY_NAME = _TAXONOMY = None
 
-
 # The four parts, in the order the breakdown is shown.
 PARTS = (
     ("skill_score", "Skills", "skill_weight"),
@@ -110,13 +107,12 @@ PARTS = (
     ("experience_score", "TUAH Index", "experience_weight"),
 )
 
-
 # ===================================================================
 #  LOADING
 # ===================================================================
 STUDENT_SQL = """
     SELECT s.student_id, s.user_id, s.full_name, s.matric_no, s.programme,
-           s.cgpa, s.tuah_score, s.profile_status, s.committee_id
+           s.cgpa, s.phone, s.tuah_score, s.profile_status, s.committee_id
     FROM student s
 """
 
@@ -141,11 +137,11 @@ EDUCATION_SQL = """
 """
 
 PREFERENCE_SQL = """
-    SELECT student_id, pref_location, pref_industry, pref_duration_months, min_allowance
+    SELECT student_id, pref_location, pref_industry, pref_duration_months,
+           pref_duration_weeks, min_allowance
     FROM li_preference
     WHERE student_id = ANY(%s)
 """
-
 
 def load_students(student_ids=None):
     """Every student with the parts the calculation needs, including education curriculum evidence.
@@ -185,6 +181,7 @@ def load_students(student_ids=None):
             "pref_location": r["pref_location"],
             "pref_industry": r["pref_industry"],
             "pref_duration_months": r["pref_duration_months"],
+            "pref_duration_weeks": r["pref_duration_weeks"],
             "min_allowance": MODULE3.num(r["min_allowance"]),
         }
         for r in query(PREFERENCE_SQL, (ids,))
@@ -197,6 +194,8 @@ def load_students(student_ids=None):
         "matric_no": r["matric_no"],
         "programme": r["programme"],
         "cgpa": MODULE3.num(r["cgpa"]),
+        "cgpa_value": r["cgpa"],
+        "phone": r["phone"],
         "tuah_score": MODULE3.maybe_num(r["tuah_score"]),
         "profile_status": r["profile_status"],
         "committee_id": r["committee_id"],
@@ -207,17 +206,14 @@ def load_students(student_ids=None):
         "cvs": [],
     } for r in rows]
 
-
 def load_student(student_id):
     """One student, or None."""
     found = load_students([student_id])
     return found[0] if found else None
 
-
 def load_vacancies(vacancy_ids=None, published_only=True, include_deleted=False):
     """Vacancies with their skills and the employer's weights (MODULE3's loader)."""
     return MODULE3.load_vacancies(vacancy_ids, published_only=published_only, include_deleted=include_deleted)
-
 
 # ===================================================================
 #  SCORING
@@ -228,18 +224,15 @@ def score(student, vacancy):
     match["fit"] = MODULE3.pref_fit(vacancy, student.get("preference"))
     return match
 
-
 def shown(value, width=7):
     """A part score for a table column: n/a when the factor could not be checked."""
     return ("%*.1f" % (width, value)) if value is not None else ("%*s" % (width, "n/a"))
-
 
 def weights_of(vacancy):
     """The vacancy's four weights as percentages, for printing."""
     cgpa, skills, programme, experience = vacancy["weights"]
     return {"cgpa_weight": cgpa, "skill_weight": skills,
             "programme_weight": programme, "experience_weight": experience}
-
 
 # combine() names the parts "skills", "cgpa", ... while the vacancy columns are
 # called skill_weight, cgpa_weight, ...; this maps one to the other.
@@ -250,7 +243,6 @@ PART_WEIGHT_KEYS = {
     "experience_weight": "tuah",
 }
 
-
 # How each part is explained to an employer or an administrator.
 PART_NOTES = {
     "skill_score": ("earned points \u00f7 the skill worth the vacancy asks for \u00d7 100; "
@@ -259,7 +251,6 @@ PART_NOTES = {
     "programme_score": "same programme 100 \u00b7 related 50 \u00b7 other 0",
     "experience_score": "student-reported TUAH total mapped by official star band: 0, 20, 40, 60, 80 or 100; missing scores are excluded",
 }
-
 
 def breakdown(student, vacancy, stored=None):
     """The four parts of a match, with the weight each one carried.
@@ -327,10 +318,8 @@ def breakdown(student, vacancy, stored=None):
 
     return parts, total
 
-
 # How a proficiency level reads on a page.
 LEVEL_LABELS = {"basic": "basic", "inter": "intermediate", "adv": "advanced"}
-
 
 def skill_breakdown(student, vacancy, match, parts):
     """One row per skill the vacancy asks for, with the points it earned.
@@ -386,11 +375,9 @@ def skill_breakdown(student, vacancy, match, parts):
 
     return rows
 
-
 def pct(value):
     """A fraction as a whole percentage, e.g. 0.4 -> '40%'."""
     return "%.0f%%" % (value * 100)
-
 
 def explain(parts, total, match, vacancy, student):
     """The same score in plain words, for someone who is not a developer.
@@ -553,7 +540,6 @@ def explain(parts, total, match, vacancy, student):
         "verdict": verdict,
     }
 
-
 def rank_students(vacancy, students=None):
     """Everyone scored against one vacancy, best first.
 
@@ -570,7 +556,6 @@ def rank_students(vacancy, students=None):
     ranked.sort(key=lambda r: (-r["match"]["total_score"], r["student"]["full_name"]))
     return ranked
 
-
 def rank_vacancies(student, published_only=True, vacancy_ids=None):
     """Every vacancy scored for one student, best first."""
     vacancies = load_vacancies(vacancy_ids, published_only=published_only)
@@ -584,7 +569,6 @@ def rank_vacancies(student, published_only=True, vacancy_ids=None):
     rows.sort(key=lambda r: (-r["match"]["total_score"], r["vacancy"]["title"]))
     return rows
 
-
 def ranking(vacancy_id, published_only=False, limit=None):
     """Shorthand: rank every student against one vacancy id."""
     found = load_vacancies([vacancy_id], published_only=published_only)
@@ -592,7 +576,6 @@ def ranking(vacancy_id, published_only=False, limit=None):
         return None, []
     ranked = rank_students(found[0])
     return found[0], ranked[:limit] if limit else ranked
-
 
 # ===================================================================
 #  STORING
@@ -618,7 +601,6 @@ UPDATE_SQL = """
                           matched_skills, missing_skills)
     WHERE m.match_id = v.match_id
 """
-
 
 def refresh_stored_matches(vacancy_id=None, student_id=None):
     """Recompute the score saved on each application and write it back.
@@ -676,12 +658,10 @@ def refresh_stored_matches(vacancy_id=None, student_id=None):
 
     return len(updates)
 
-
 def application_match(application_id):
     """The score stored for one application, or None."""
     row = query("SELECT * FROM match_result WHERE application_id=%s", (application_id,), one=True)
     return MODULE3.match_from_row(row) if row else None
-
 
 # ===================================================================
 #  COMMAND LINE
@@ -700,7 +680,6 @@ def describe(vacancy):
         text += "\n  note: no programme preference, so its weight is shared"
     return text
 
-
 def print_vacancy_ranking(vacancy, ranked, limit):
     print(describe(vacancy))
     if not ranked:
@@ -717,7 +696,6 @@ def print_vacancy_ranking(vacancy, ranked, limit):
             shown(m["programme_score"], 6), shown(m["experience_score"], 6),
             m["total_score"], ", ".join(m["missing_required"]) or "-"))
     print()
-
 
 def print_student_ranking(student, rows):
     print("Student %d  %s  ·  %s  ·  CGPA %.2f  ·  %d confirmed skills%s\n" % (
@@ -736,7 +714,6 @@ def print_student_ranking(student, rows):
             len(m["matched_skills"]), len(m["missing_skills"])))
     print()
 
-
 def write_csv(path, rows):
     with open(path, "w", newline="", encoding="utf-8") as fh:
         writer = csv.writer(fh)
@@ -751,7 +728,6 @@ def write_csv(path, rows):
                                  s["cgpa"], m["skill_score"], m["cgpa_score"],
                                  m["programme_score"], m["experience_score"],
                                  m["total_score"], "; ".join(m["missing_required"])])
-
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Score students against internship vacancies.")
@@ -802,7 +778,6 @@ def main(argv=None):
         print("Wrote %s." % args.csv)
 
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

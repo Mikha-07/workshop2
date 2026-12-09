@@ -111,6 +111,22 @@ REQUIRED = [
             "index:ix_match_cache_student_rank",
         ),
     ),
+    (
+        "2026-12-09_improvements.sql",
+        (
+            "enum:offer_status_t.withdrawn",
+            "column:vacancy.offer_limit",
+            "column:vacancy.city",
+            "column:vacancy.postcode",
+            "column:vacancy.duration_weeks",
+            "column:li_preference.pref_duration_weeks",
+            "column:notification.dedupe_key",
+            "constraint:vacancy.vacancy_postcode_format",
+            "table:vacancy_programme",
+            "index:ix_vacancy_programme_programme",
+            "index:ux_notification_dedupe",
+        ),
+    ),
 ]
 
 REMEDY = (
@@ -145,7 +161,6 @@ SELECT
     (SELECT coalesce(json_agg(typname), '[]') FROM pg_type) AS types
 """
 
-
 def read_catalogue():
     """The live catalogue, in the same shape ``REQUIRED`` is written in."""
     from db import query
@@ -160,12 +175,10 @@ def read_catalogue():
         "type": set(row["types"] or ()),
     }
 
-
 def _key(entry):
     """``kind:name`` -> (kind, name) with the separator normalised to a dot."""
     kind, _, name = entry.partition(":")
     return kind, name
-
 
 def missing(catalogue):
     """Which declared objects the catalogue lacks, grouped by migration file.
@@ -185,7 +198,6 @@ def missing(catalogue):
             gaps.append((migration, absent))
     return gaps
 
-
 def pending_migrations():
     """Filenames of migrations the database has not had, earliest first.
 
@@ -197,7 +209,6 @@ def pending_migrations():
     except Exception:
         return None
     return [migration for migration, _ in missing(catalogue)]
-
 
 def report(gaps):
     """Human-readable lines for ``missing()`` output."""
@@ -213,7 +224,6 @@ def report(gaps):
     lines.append("")
     lines.extend(REMEDY.splitlines())
     return lines
-
 
 def log_warning(logger):
     """Log pending migrations once, without raising and without secrets.
@@ -234,7 +244,6 @@ def log_warning(logger):
         logger.info("schema: up to date (%d migrations)", len(REQUIRED))
     return gaps
 
-
 def main():
     try:
         catalogue = read_catalogue()
@@ -246,7 +255,6 @@ def main():
     for line in report(gaps):
         print(line)
     return 1 if gaps else 0
-
 
 if __name__ == "__main__":
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

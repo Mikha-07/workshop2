@@ -45,11 +45,9 @@ _RANK = {SECONDARY: 0, DIPLOMA: 1, DEGREE: 2}
 # The order the three vacancy choices are shown in.
 VACANCY_ORDER = (DEGREE, DIPLOMA, BOTH)
 
-
 def label(level):
     """'Degree only' style label for a vacancy, 'Degree' for a student."""
     return VACANCY_CHOICES.get(level) or LEVELS.get(level) or (level or "").title()
-
 
 def from_text(text):
     """The level stated in a free-text qualification, or None when unclear."""
@@ -63,11 +61,9 @@ def from_text(text):
         return DEGREE
     return None
 
-
 def of_programme(programme):
     """Diploma programmes are named 'Diploma in ...' like every other programme."""
     return DIPLOMA if "diploma" in (programme or "").lower() else DEGREE
-
 
 def from_education(rows):
     """The highest level among a student's education rows, or None."""
@@ -78,7 +74,6 @@ def from_education(rows):
     # student's level on its own; it only loses to a diploma or a degree.
     levels = [level for level in found if _RANK.get(level, 0) > 0]
     return max(levels, key=lambda level: _RANK[level]) if levels else None
-
 
 def levels_for(student_ids):
     """{student_id: level} for many students, in two queries.
@@ -111,7 +106,6 @@ def levels_for(student_ids):
 
     return {student_id: levels.get(student_id) or DEGREE for student_id in ids}
 
-
 def of_student(student_id, programme=None):
     """One student's qualification, with where it came from.
 
@@ -139,16 +133,36 @@ def of_student(student_id, programme=None):
 
     return {"level": level, "label": LEVELS[level], "source": source, "education": rows}
 
-
 def student_level(student_id, programme=None):
     return of_student(student_id, programme)["level"]
+
+def vacancy_level_error(eligible, programmes):
+    """A message when the chosen level contradicts every chosen programme.
+
+    A vacancy that lists only Diploma programmes but accepts Degree
+    students only would be shown to nobody who can apply to it. The
+    employer is asked to state the level that matches the programmes
+    instead of publishing a vacancy that cannot be filled.
+    """
+    levels = {of_programme(programme) for programme in programmes or []}
+
+    if levels == {DIPLOMA} and eligible == DEGREE:
+        return ('Every programme you selected is a Diploma programme, so '
+                'Degree students cannot apply. Choose "Diploma only" or '
+                '"Both Degree and Diploma".')
+
+    if levels == {DEGREE} and eligible == DIPLOMA:
+        return ('Every programme you selected is a Degree programme, so '
+                'Diploma students cannot apply. Choose "Degree only" or '
+                '"Both Degree and Diploma".')
+
+    return None
 
 
 def eligible(vacancy_level, student_level):
     """Degree students may apply to Degree and Both, Diploma students to Diploma and Both."""
     wanted = vacancy_level or DEGREE
     return wanted == BOTH or wanted == (student_level or DEGREE)
-
 
 def ineligible_message(vacancy_level, student_label=None):
     """A sentence a student can act on."""

@@ -46,10 +46,25 @@
                   placeholder="What will the intern do?">{{ form.get('description', '') }}</textarea>
       </label>
 
-      <label>
-        Programme
-        {{ select('programme', programmes, form.get('programme', ''), 'Any programme') }}
-      </label>
+      <div class="full">
+        <p><b>Eligible programmes</b></p>
+        <p class="hint">
+          Tick every programme this vacancy accepts. They all count
+          equally. Leave all unticked to accept any programme.
+        </p>
+        {% for group_label, items in programme_groups %}
+        <p class="hint" style="margin:.6rem 0 .2rem">{{ group_label }}</p>
+        <div class="checks">
+          {% for value, label in items %}
+          <label class="check">
+            <input type="checkbox" name="programmes" value="{{ value }}"
+                   {% if value in chosen_programmes %}checked{% endif %}>
+            {{ label }}
+          </label>
+          {% endfor %}
+        </div>
+        {% endfor %}
+      </div>
 
       <label class="full">
         Eligible qualification level
@@ -62,13 +77,32 @@
       </label>
 
       <label>
-        Location
+        State
         {{ select('location', locations, form.get('location', ''), 'Select location') }}
       </label>
 
       <label>
-        Duration
-        {{ select('duration_months', durations, form.get('duration_months', ''), 'Select duration') }}
+        City or town
+        <input name="city" maxlength="80" value="{{ form.get('city') or '' }}"
+               placeholder="e.g. Ayer Keroh">
+      </label>
+
+      <label>
+        Postcode
+        <input name="postcode" inputmode="numeric" maxlength="5"
+               pattern="[0-9]{5}" value="{{ form.get('postcode') or '' }}"
+               placeholder="e.g. 75450">
+        <span class="hint">Five digits, as used in Malaysia.</span>
+      </label>
+
+      <label>
+        Duration (weeks)
+        <input type="number" name="duration_weeks" min="1" max="{{ max_weeks }}"
+               value="{{ form.get('duration_weeks') or '' }}" placeholder="e.g. 12">
+        <span class="hint">
+          How long the internship lasts, in weeks. Enter 12 for twelve
+          weeks. The start and end dates decide the real period.
+        </span>
       </label>
 
       <label>
@@ -90,14 +124,28 @@
       </label>
 
       <label>
-        Number of interns needed
-        <input type="number" name="quota" min="1"
+        Positions to fill
+        <input type="number" name="quota" min="1" max="1000"
                value="{{ form.get('quota', '') }}">
+        <span class="hint">
+          How many students you will actually take. Acceptances stop when
+          this many have accepted.
+        </span>
+      </label>
+
+      <label>
+        Offers allowed at once
+        <input type="number" name="offer_limit" min="1" max="300"
+               value="{{ form.get('offer_limit') or '' }}">
+        <span class="hint">
+          You may offer more students than you have positions, because
+          some will decline. Leave this empty to match the number of
+          positions. It can be at most three times that number.
+        </span>
       </label>
 
     </div>
   </section>
-
 
   <!-- 2. REQUIREMENTS -->
   <section class="section">
@@ -231,7 +279,6 @@
 
   </section>
 
-
   <!-- 3. PRIORITY -->
   <section class="section">
 
@@ -302,7 +349,6 @@
 
   </section>
 
-
   <!-- ACTION BUTTONS -->
   <div class="actions">
 
@@ -334,7 +380,6 @@
 
 {% endblock %}
 
-
 {% block scripts %}
 {{ super() }}
 <script>
@@ -362,7 +407,6 @@
 
     let dragged = null;
 
-
     const removeButton = (chip) => {
 
       const label = chip.querySelector('.rank-chip-label').textContent;
@@ -375,7 +419,6 @@
 
       return button;
     };
-
 
     // Save the current arrangement into the hidden form fields.
     const sync = () => {
@@ -397,7 +440,6 @@
       poolEmpty.hidden = chips(pool).length > 0;
     };
 
-
     const toPool = (chip) => {
 
       const button = chip.querySelector('.rank-chip-remove');
@@ -405,7 +447,6 @@
 
       pool.appendChild(chip);
     };
-
 
     const toLane = (chip, lane, before) => {
 
@@ -420,7 +461,6 @@
       }
     };
 
-
     const lastUsedLane = () => {
 
       let used = lanes[0];
@@ -431,7 +471,6 @@
 
       return used;
     };
-
 
     builder.addEventListener('dragstart', (event) => {
 
@@ -445,7 +484,6 @@
       event.dataTransfer.setData('text/plain', chip.dataset.factor);
     });
 
-
     builder.addEventListener('dragend', () => {
 
       if (dragged) dragged.classList.remove('dragging');
@@ -454,7 +492,6 @@
       builder.querySelectorAll('.over')
         .forEach((zone) => zone.classList.remove('over'));
     });
-
 
     [pool].concat(lanes).forEach((zone) => {
 
@@ -486,7 +523,6 @@
       });
     });
 
-
     // Tap or click a factor to add it at the bottom of the ranking.
     builder.addEventListener('click', (event) => {
 
@@ -505,7 +541,6 @@
       toLane(chip, lastUsedLane());
       sync();
     });
-
 
     // The preset buttons sit outside the builder, so listen at document level.
     document.querySelectorAll('[data-rank-groups]').forEach((button) => {
@@ -532,7 +567,6 @@
     });
 
   })();
-
 
   // --------------------------------
   // Skill picker: search, suggestions, must/nice

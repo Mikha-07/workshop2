@@ -32,12 +32,12 @@
     <p class="empty">No skills confirmed yet.</p>
     {% endif %}
 
-    {% if p.person.pref_location or p.person.pref_industry or p.person.pref_duration_months or p.person.min_allowance %}
+    {% if p.person.pref_location or p.person.pref_industry or p.person.pref_duration_weeks or p.person.pref_duration_months or p.person.min_allowance %}
     <h3>Looking for</h3>
     <ul class="list">
       {% if p.person.pref_location %}<li><span class="muted">Location</span><b>{{ p.person.pref_location }}</b></li>{% endif %}
       {% if p.person.pref_industry %}<li><span class="muted">Industry</span><b>{{ p.person.pref_industry }}</b></li>{% endif %}
-      {% if p.person.pref_duration_months %}<li><span class="muted">Duration</span><b>{{ p.person.pref_duration_months }} months</b></li>{% endif %}
+      {% if p.person.pref_duration_weeks %}<li><span class="muted">Duration</span><b>{{ p.person.pref_duration_weeks }} weeks</b></li>{% elif p.person.pref_duration_months %}<li><span class="muted">Duration</span><b>{{ p.person.pref_duration_months }} months</b></li>{% endif %}
       {% if p.person.min_allowance %}<li><span class="muted">Minimum allowance</span><b>RM {{ '%.2f'|format(p.person.min_allowance) }}</b></li>{% endif %}
     </ul>
     {% endif %}
