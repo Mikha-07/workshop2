@@ -34,6 +34,7 @@ import cvtext
 import cv_evidence
 import committee_assignment
 import options
+import profile_completion
 import qualification
 import validation
 from db import connection, lock_active_cv, query
@@ -676,6 +677,7 @@ def completion(student):
         ("Phone number", bool(row["phone"])),
         ("Skills", bool(student["skills"])),
         ("Education", bool(student["education"])),
+        ("TUAH Index", row.get("tuah_score") is not None),
         ("Work experience", bool(student["experience"])),
         ("Projects", bool(student["projects"])),
         ("Preferred location", bool(pref.get("pref_location"))),
@@ -689,6 +691,24 @@ def completion(student):
         "total": len(items),
         "percent": round(done * 100 / len(items)) if items else 0,
     }
+
+
+def matching_completeness(student):
+    """The six essential items the matching engine penalises, from a loaded profile.
+
+    profile_completion.check() reads the flat dict matching.load_students()
+    builds. Module 1 keeps the same values under "row", so they are lifted into
+    that shape here instead of duplicating the rules.
+    """
+    row = student["row"]
+    return profile_completion.check({
+        "cgpa_value": row["cgpa"],
+        "programme": row["programme"],
+        "phone": row["phone"],
+        "tuah_score": row.get("tuah_score"),
+        "skills": student["skills"],
+        "education": student["education"],
+    })
 
 
 def latest_cv(student):
@@ -713,6 +733,7 @@ def dashboard(student):
         s=student,
         active_tab="overview",
         completion=completion(student),
+        completeness=matching_completeness(student),
         latest_cv=latest,
         cv_count=len(cvs),
         parsed_count=sum(1 for cv in cvs if cv["parse_status"] == "parsed"),

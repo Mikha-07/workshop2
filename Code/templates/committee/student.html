@@ -35,7 +35,9 @@
 {% else %}
 <p class="tuah-note">
   This student has not reported a TUAH Index. The TUAH factor is left out of
-  their matches and its weight is shared among the other factors.
+  their matches and its weight is shared among the other factors. A missing
+  TUAH Index also counts as an incomplete profile, so their match scores are
+  reduced by about 1.7 points.
 </p>
 {% endif %}
 {% include "_tuah_explanation.html" %}

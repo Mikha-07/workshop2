@@ -1,5 +1,6 @@
 import unittest
 
+import profile_completion
 from options import PRIORITIES
 from tuah import (BALANCED_WEIGHT, BANDS, TUAH_FIRST_WEIGHT, band_for,
                   matching_score, star_rating, worked_examples)
@@ -74,6 +75,40 @@ class TuahExplanationTests(unittest.TestCase):
         self.assertEqual(by_total[60]["contribution"], 0.0)
         self.assertEqual(by_total[350]["stars"], 4)
         self.assertEqual(by_total[350]["contribution"], 80.0)
+
+
+class TuahCompletionPenaltyTests(unittest.TestCase):
+    """A missing TUAH Index counts as an incomplete profile."""
+
+    def profile(self, tuah_score):
+        return {
+            "cgpa_value": 3.5,
+            "programme": "BACS",
+            "phone": "0123456789",
+            "skills": {"1": "advanced"},
+            "education": [{"education_id": 1}],
+            "tuah_score": tuah_score,
+        }
+
+    def test_all_six_essentials_give_no_penalty(self):
+        complete = profile_completion.check(self.profile(185))
+        self.assertEqual(complete["total"], 6)
+        self.assertEqual(complete["missing"], [])
+        self.assertEqual(complete["factor"], 1.0)
+
+    def test_missing_tuah_lowers_the_factor(self):
+        complete = profile_completion.check(self.profile(185))
+        missing = profile_completion.check(self.profile(None))
+        self.assertIn("TUAH Index (self-reported)", missing["missing"])
+        self.assertLess(missing["factor"], complete["factor"])
+        # One of six items missing costs 10/6 of a point of the total.
+        self.assertAlmostEqual((complete["factor"] - missing["factor"]) * 100,
+                               1.7, delta=0.05)
+
+    def test_tuah_is_never_scored_as_zero(self):
+        missing = profile_completion.check(self.profile(None))
+        self.assertEqual(matching_score(None), None)
+        self.assertIn("tuah", [item["key"] for item in missing["items"]])
 
 
 if __name__ == "__main__":

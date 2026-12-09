@@ -54,6 +54,15 @@
       <span style="width: {{ completion.percent }}%"></span>
     </div>
 
+    {% if completeness.missing %}
+    <p class="notice">
+      Your match scores are reduced until these essential details are filled in:
+      <b>{{ completeness.missing|join(', ') }}</b>.
+      Each missing detail costs about 1.7 points, up to 10 points in total.
+      <a class="link" href="{{ url_for('module1.profile') }}">Complete your profile</a>.
+    </p>
+    {% endif %}
+
     <ul class="m1-checklist">
       {% for label, filled in completion.checklist %}
       <li class="{{ 'ok' if filled else 'miss' }}">

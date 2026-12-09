@@ -508,8 +508,11 @@ def explain(parts, total, match, vacancy, student):
     raw_tuah = student.get("tuah_score")
     tuah_part = by_key["experience_score"]
     if raw_tuah is None:
-        lines.append("TUAH Index: the student has not reported a score, so this part is "
-                     "left out and its weight is shared among the other available parts.")
+        lines.append("TUAH Index: the student has not reported a score. The TUAH "
+                     "part is left out and its weight is shared among the other "
+                     "available parts. A missing TUAH Index also counts as an "
+                     "incomplete profile, which reduces the total by about 1.7 "
+                     "points.")
     else:
         lines.append("TUAH Index: the student reported %.2f points. LI-Match maps "
                      "the official TUAH star band to a matching contribution of 0, 20, "

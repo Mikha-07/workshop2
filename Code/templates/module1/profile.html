@@ -83,6 +83,12 @@
     <label>TUAH Index score (self-reported)
       <input type="number" name="tuah_score" value="{{ v.tuah_score }}" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="Enter your calculated TUAH score">
       <span class="hint">Enter the total calculated outside LI-Match. It is self-reported and is not independently verified.</span>
+      {% if s.row.tuah_score is none %}
+      <span class="hint">
+        <b>Not reported yet.</b> Your match scores are reduced by about 1.7
+        points until you add it, the same as any other missing essential detail.
+      </span>
+      {% endif %}
       {% if s.row.tuah_score is not none %}
       <span class="hint">
         Saved: {{ '%.2f'|format(s.row.tuah_score) }} points

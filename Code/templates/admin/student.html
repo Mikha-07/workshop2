@@ -75,7 +75,9 @@
           {{ (s.tuah_score|tuah_stars) * 20 }} of 100. Leave empty if the student
           has not reported one.
           {% else %}
-          Not reported: the TUAH factor is left out of their matches.
+          Not reported: the TUAH factor is left out of their matches, and their
+          profile counts as incomplete, so their match scores drop by about 1.7
+          points.
           {% endif %}
         </span>
       </label>
