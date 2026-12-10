@@ -122,7 +122,7 @@
 <div class="wide"><table>
   <tr><th>Project</th><th>Role</th><th>Technologies</th><th>Period</th><th>Details</th></tr>
   {% for p in projects %}
-  <tr><td>{% if p.project_url %}<a href="{{ p.project_url }}" target="_blank" rel="noopener">{{ p.project_name }}</a>{% else %}{{ p.project_name }}{% endif %}</td><td>{{ p.role or '-' }}</td><td>{{ p.technologies or '-' }}</td><td>{{ p.start_date.strftime('%b %Y') if p.start_date else '-' }} – {{ p.end_date.strftime('%b %Y') if p.end_date else 'Present / not stated' }}</td><td class="muted">{{ p.description or '-' }}</td></tr>
+  <tr><td>{{ p.project_name }}{% if p.project_url %}<br><span class="muted">{{ p.project_url }}</span>{% endif %}</td><td>{{ p.role or '-' }}</td><td>{{ p.technologies or '-' }}</td><td>{{ p.start_date.strftime('%b %Y') if p.start_date else '-' }} – {{ p.end_date.strftime('%b %Y') if p.end_date else 'Present / not stated' }}</td><td class="muted">{{ p.description or '-' }}</td></tr>
   {% endfor %}
 </table></div>
 {% else %}<p class="muted">No confirmed projects.</p>{% endif %}
@@ -132,7 +132,7 @@
 <div class="wide"><table>
   <tr><th>Credential</th><th>Issuer</th><th>Issued</th><th>Expires</th><th>Credential / details</th></tr>
   {% for c in certifications %}
-  <tr><td>{{ c.certification_name }}</td><td>{{ c.issuing_organisation or '-' }}</td><td>{{ c.issue_date.strftime('%d %b %Y') if c.issue_date else '-' }}</td><td>{{ c.expiry_date.strftime('%d %b %Y') if c.expiry_date else 'No expiry stated' }}</td><td class="muted">{% if c.credential_id %}ID: {{ c.credential_id }}{% endif %} {% if c.credential_url %}<a href="{{ c.credential_url }}" target="_blank" rel="noopener">Verify</a>{% endif %} {{ c.description or '' }}</td></tr>
+  <tr><td>{{ c.certification_name }}</td><td>{{ c.issuing_organisation or '-' }}</td><td>{{ c.issue_date.strftime('%d %b %Y') if c.issue_date else '-' }}</td><td>{{ c.expiry_date.strftime('%d %b %Y') if c.expiry_date else 'No expiry stated' }}</td><td class="muted">{% if c.credential_id %}ID: {{ c.credential_id }}{% endif %} {% if c.credential_url %}<span>Verification link: {{ c.credential_url }}</span>{% endif %} {{ c.description or '' }}</td></tr>
   {% endfor %}
 </table></div>
 {% else %}<p class="muted">No confirmed certifications or course completions.</p>{% endif %}
