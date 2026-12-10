@@ -8,6 +8,7 @@
 Flask>=3.0
 psycopg2-binary>=2.9
 python-dotenv>=1.0
+google-cloud-storage>=2.18
 
 # --- Production server -----------------------------------------------------
 gunicorn>=22.0
