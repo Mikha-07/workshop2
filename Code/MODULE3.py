@@ -1,5 +1,6 @@
 import json
 import os
+import threading
 import time
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
@@ -117,7 +118,12 @@ def notify(cur, user_id, application_id, message, dedupe_key=None):
 #  LOADING DATA
 # ===================================================================
 def load_student(user_id):
-    s = query("SELECT * FROM student WHERE user_id=%s", (user_id,), one=True)
+    # The student row and the internship preference are read together: one
+    # round trip instead of two on every student page.
+    s = query("""SELECT s.*, to_json(p) AS preference_row
+                 FROM student s
+                 LEFT JOIN li_preference p ON p.student_id = s.student_id
+                 WHERE s.user_id=%s""", (user_id,), one=True)
     if not s:
         return None
     sid = s["student_id"]
@@ -137,7 +143,7 @@ def load_student(user_id):
     education = query("""SELECT qualification, field_of_study, description
                           FROM student_education WHERE student_id=%s
                           ORDER BY (start_date IS NULL), start_date DESC NULLS LAST""", (sid,))
-    pref = query("SELECT * FROM li_preference WHERE student_id=%s", (sid,), one=True)
+    pref = s.get("preference_row")
     cvs = query("""SELECT cv_id, file_path, file_type, is_active, uploaded_at FROM student_cv
                            WHERE student_id=%s ORDER BY is_active DESC, uploaded_at DESC""", (sid,))
     return {
@@ -199,20 +205,40 @@ def load_vacancies(vacancy_ids=None, published_only=False, include_deleted=False
         return []
     ids = [r["vacancy_id"] for r in rows]
     skills = defaultdict(list)
-    for r in query("""SELECT vs.vacancy_id, vs.skill_id, sk.skill_name, vs.is_required, vs.weight
-                      FROM vacancy_skill vs JOIN skill sk ON sk.skill_id = vs.skill_id
-                      WHERE vs.vacancy_id = ANY(%s)""", (ids,)):
-        wt = num(r["weight"], 1.0 if r["is_required"] else 0.5)
-        skills[r["vacancy_id"]].append({"skill_id": r["skill_id"], "name": r["skill_name"],
-                                        "required": bool(r["is_required"]), "weight": wt})
-
-    # Every programme a vacancy accepts. A vacancy with no row here keeps
-    # the single programme column it always had.
-    programmes = defaultdict(list)
-    for r2 in query("""SELECT vacancy_id, programme FROM vacancy_programme
-                       WHERE vacancy_id = ANY(%s) ORDER BY programme""", (ids,)):
-        programmes[r2["vacancy_id"]].append(r2["programme"])
-    configs = {c["vacancy_id"]: c for c in query("SELECT * FROM match_config WHERE vacancy_id = ANY(%s)", (ids,))}
+    programmes = defaultdict(list)
+    configs = {}
+
+    # Skills, accepted programmes and match weights in one statement. They used
+    # to be three queries in a row, and a student dashboard loads two vacancy
+    # sets, so the page paid six round trips for data that belongs together.
+    # The JSON columns carry no dates, so nothing here is turned into a string.
+    details = query("""
+        SELECT v.vacancy_id,
+               (SELECT coalesce(json_agg(json_build_object(
+                           'skill_id', vs.skill_id, 'name', sk.skill_name,
+                           'required', vs.is_required, 'weight', vs.weight)
+                           ORDER BY vs.skill_id), '[]')
+                  FROM vacancy_skill vs JOIN skill sk ON sk.skill_id = vs.skill_id
+                 WHERE vs.vacancy_id = v.vacancy_id) AS skills,
+               (SELECT coalesce(json_agg(vp.programme ORDER BY vp.programme), '[]')
+                  FROM vacancy_programme vp
+                 WHERE vp.vacancy_id = v.vacancy_id) AS programmes,
+               (SELECT row_to_json(mc) FROM match_config mc
+                 WHERE mc.vacancy_id = v.vacancy_id) AS config
+          FROM vacancy v WHERE v.vacancy_id = ANY(%s)""", (ids,))
+
+    for d in details:
+        for s in d["skills"]:
+            skills[d["vacancy_id"]].append({
+                "skill_id": s["skill_id"], "name": s["name"],
+                "required": bool(s["required"]),
+                "weight": num(s["weight"], 1.0 if s["required"] else 0.5),
+            })
+        # Every programme a vacancy accepts. A vacancy with no row here keeps
+        # the single programme column it always had.
+        programmes[d["vacancy_id"]] = list(d["programmes"] or [])
+        if d["config"]:
+            configs[d["vacancy_id"]] = d["config"]
     out = []
     for r in rows:
         c = configs.get(r["vacancy_id"])
@@ -669,7 +695,12 @@ def student_only(f):
         g.student = load_student(session["user_id"])
         if not g.student:
             return "Your student profile has not been created yet. Please contact the administrator.", 403
-        expire_offers()
+        # Expiring overdue offers writes rows. The timestamp inside keeps
+        # it to one run every five minutes; the thread keeps that one run out
+        # of the page load that triggered it.
+        if time.time() - _OFFER_EXPIRY_AT["at"] >= OFFER_EXPIRY_EVERY:
+            threading.Thread(target=expire_offers, name="offer-expiry",
+                             daemon=True).start()
         g.unread = query("SELECT COUNT(*) AS n FROM notification WHERE user_id=%s AND NOT is_read",
                          (session["user_id"],), one=True)["n"]
         return f(*args, **kwargs)
@@ -1160,9 +1191,14 @@ def respond_offer(application_id):
 def notifications():
 
     notes = query(
-        """SELECT notification_id, application_id, message, is_read, sent_at
-           FROM notification WHERE user_id=%s
-           ORDER BY sent_at DESC LIMIT 500""",
+        """SELECT n.notification_id, n.application_id, n.message, n.is_read, n.sent_at,
+                  co.company_name
+           FROM notification n
+           LEFT JOIN application a ON a.application_id = n.application_id
+           LEFT JOIN vacancy v ON v.vacancy_id = a.vacancy_id
+           LEFT JOIN company co ON co.company_id = v.company_id
+           WHERE n.user_id=%s
+           ORDER BY n.sent_at DESC LIMIT 500""",
         (session["user_id"],),
     )
     unread_count = sum(1 for n in notes if not n["is_read"])

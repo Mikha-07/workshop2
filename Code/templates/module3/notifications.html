@@ -30,12 +30,13 @@
 </p>
 {% else %}
 <div class="wide"><table>
-  <tr><th>Message</th><th>When</th><th></th></tr>
+  <tr><th>Message</th><th>Company</th><th>When</th><th></th></tr>
   {% for n in notes %}
   <tr>
     <td>
       {% if not n.is_read %}<span class="tag applied">New</span> {% endif %}{{ n.message }}
     </td>
+    <td>{{ n.company_name or '—' }}</td>
     <td>{{ n.sent_at|fdt }}</td>
     <td>
       {% if n.application_id %}

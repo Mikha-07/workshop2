@@ -504,6 +504,41 @@ def warm():
         _TIMER_LOG.warning("warm failed: %s: %s", type(exc).__name__, exc)
 
 
+def _request_memo():
+    """Per-request store for identical GET statements, or None.
+
+    A page sometimes issues the same statement twice (the skill catalogue
+    version, for example). The database is in another region, so every repeat is
+    another round trip of about 0.3 s. Inside one GET the answer is reused.
+
+    Writes and POSTs never use it: they may change what the same statement
+    returns, and a stale read after a write is exactly the bug this must not
+    cause. Outside a request (a worker, a script, a test) it returns None, so
+    nothing is kept between calls.
+    """
+    try:
+        from flask import g, has_request_context, request
+    except Exception:  # Flask is not importable here: no memo, no harm
+        return None
+
+    if not has_request_context() or request.method != "GET":
+        return None
+
+    memo = getattr(g, "db_statement_memo", None)
+    if memo is None:
+        memo = {}
+        g.db_statement_memo = memo
+    return memo
+
+
+def _memo_key(sql, params):
+    """A hashable key for one statement, or None when it cannot be built."""
+    try:
+        return "%s|%r" % (sql, params)
+    except Exception:  # an object with a broken repr: just do not cache it
+        return None
+
+
 def query(sql, params=(), one=False):
     """Run one SQL statement. Returns rows (or one row when ``one=True``).
 
@@ -523,6 +558,13 @@ def query(sql, params=(), one=False):
         ``one=True`` when nothing matched. ``None`` never means "the database
         failed" - a failure raises.
     """
+    memo = _request_memo()
+    key = _memo_key(sql, params) if memo is not None else None
+
+    if key is not None and key in memo:
+        rows = memo[key]
+        return (dict(rows[0]) if rows else None) if one else [dict(row) for row in rows]
+
     read_pool = _get_read_pool()
     start = time.perf_counter()
 
@@ -535,6 +577,8 @@ def query(sql, params=(), one=False):
                 cur.execute(sql, params)
                 rows = cur.fetchall() if cur.description else []
             read_pool.release(conn)
+            if key is not None:
+                memo[key] = rows
             elapsed = time.perf_counter() - start
             if elapsed > 0.5:
                 _log_timer(start, "query ok %s" % _short(sql))

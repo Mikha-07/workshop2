@@ -252,17 +252,60 @@ def handle_no_access():
     return "You do not have access to this page", 403
 
 
+# The signed-in account row is read on every request, and the database is in
+# another region: that is one round trip of about 0.3 s per page for data that
+# changes only when the account changes. A short cache removes it from pages
+# that follow one another, and every request that is not a GET clears the
+# entry, so a sign-in, a password change, a lockout or an administrator's edit
+# is seen on the very next page.
+SESSION_USER_TTL = 5.0
+_SESSION_USER = {"rows": {}, "lock": threading.Lock()}
+
+
+def forget_session_user(user_id=None):
+    """Drop the cached account row for one user (or for everyone)."""
+    with _SESSION_USER["lock"]:
+        if user_id is None:
+            _SESSION_USER["rows"].clear()
+        else:
+            _SESSION_USER["rows"].pop(user_id, None)
+
+
 def load_session_user():
-    """The signed-in user's row, or None."""
+    """The signed-in user's row, or None (cached for a few seconds)."""
     from db import query
 
-    return query(
+    user_id = session.get("user_id")
+    if not user_id:
+        return None
+
+    now = time.monotonic()
+
+    with _SESSION_USER["lock"]:
+        hit = _SESSION_USER["rows"].get(user_id)
+        if hit and now - hit[0] < SESSION_USER_TTL:
+            return hit[1]
+
+    row = query(
         "SELECT user_id, email, account_status, role, last_login, failed_attempts,"
         " locked_until, must_change_password, created_at"
         " FROM users WHERE user_id=%s",
-        (session["user_id"],),
+        (user_id,),
         one=True,
     )
+
+    with _SESSION_USER["lock"]:
+        _SESSION_USER["rows"][user_id] = (now, row)
+
+    return row
+
+
+@app.after_request
+def forget_changed_account(response):
+    """A write may change the account row, so the next page reads it fresh."""
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        forget_session_user(session.get("user_id"))
+    return response
 
 
 # Set once per process so the catalogue is read a single time.
@@ -430,15 +473,38 @@ _housekeeping = {"at": 0.0}
 HOUSEKEEPING_EVERY = 3600
 
 
+HOUSEKEEPING_LOCK = threading.Lock()
+
+
 @app.before_request
 def housekeeping():
+    """Run vacancy housekeeping in the background, never inside a page load.
+
+    It used to run on the first request after each hour, so that visitor waited
+    for the expiry and purge statements before their page could render. A
+    daemon thread does the same work, one run at a time, and the page returns
+    at once.
+    """
     now = time.time()
 
     if now - _housekeeping["at"] < HOUSEKEEPING_EVERY:
         return None
 
     _housekeeping["at"] = now
-    MODULE2.run_maintenance()
+
+    if not HOUSEKEEPING_LOCK.acquire(blocking=False):
+        return None
+
+    def run():
+        try:
+            with app.app_context():
+                MODULE2.run_maintenance()
+        except Exception:  # noqa: BLE001 - housekeeping must never break a page
+            app.logger.exception("Vacancy housekeeping failed")
+        finally:
+            HOUSEKEEPING_LOCK.release()
+
+    threading.Thread(target=run, name="housekeeping", daemon=True).start()
     return None
 
 
@@ -452,6 +518,64 @@ def help_page():
     """One page of answers for every role. It holds no personal data, so it
     works before anybody signs in and can be linked from anywhere."""
     return render_template("help.html")
+
+
+def warm_models():
+    """Load the skill matcher and the skill catalogue once, off the request path.
+
+    The first match of a process used to load the BGE model inside a page load
+    (38 s on a cold machine, with a download from the model hub) and to read
+    the skill catalogue on the first student page. Both happen here instead, so
+    no visitor waits for them.
+    """
+    try:
+        import skillmatch
+
+        skillmatch.backend()
+    except Exception:  # noqa: BLE001 - a warm-up must never stop the app
+        app.logger.exception("could not warm the skill matcher")
+
+    try:
+        import MODULE3
+
+        MODULE3._ensure_skill_taxonomy()
+    except Exception:  # noqa: BLE001
+        app.logger.exception("could not warm the skill catalogue")
+
+
+_BACKGROUND = {"started": False, "lock": threading.Lock()}
+
+
+def start_background_threads():
+    """Start the keep-alive and warm-up threads once per process.
+
+    Called from the first request as well as from ``python app.py``, because a
+    WSGI server never runs the __main__ block. Before this, gunicorn, waitress,
+    ``flask run`` and a container entry point all ran with no pinger, and the
+    first visitor after an idle spell paid the database wake-up (10-15 s).
+    Set DB_KEEPALIVE=0 or SKILL_WARMUP=0 to switch either one off.
+    """
+    with _BACKGROUND["lock"]:
+        if _BACKGROUND["started"]:
+            return
+        _BACKGROUND["started"] = True
+
+    if (os.environ.get("DB_KEEPALIVE") or "1").strip() != "0":
+        threading.Thread(
+            target=keep_database_awake, name="db-keep-alive", daemon=True
+        ).start()
+
+    if (os.environ.get("SKILL_WARMUP") or "1").strip() != "0":
+        threading.Thread(
+            target=warm_models, name="skill-warmup", daemon=True
+        ).start()
+
+
+@app.before_request
+def start_background_once():
+    """Every serving process starts its own threads, on its first request."""
+    start_background_threads()
+    return None
 
 
 def keep_database_awake():
@@ -471,12 +595,9 @@ def keep_database_awake():
 
 
 if __name__ == "__main__":
-    # With the debug reloader Werkzeug serves from a child process; only that
-    # one should ping, or every reload would leave another pinger behind.
-    if os.environ.get("WERKZEUG_RUN_MAIN") == "true":
-        threading.Thread(
-            target=keep_database_awake, name="db-keep-alive", daemon=True
-        ).start()
+    # The first request starts the same threads under any server; starting them
+    # here as well means the very first visitor does not wait at all.
+    start_background_threads()
 
     # Cloud Run (and most container platforms) pass the port to listen on as
     # PORT; locally the app keeps the familiar 5000.
