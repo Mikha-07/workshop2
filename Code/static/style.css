@@ -3005,3 +3005,9 @@ details.tuah-help .tuah-fineprint {
   .table-tools label, .table-tools input, .table-tools select { width: 100%; }
   .pager { flex-direction: column; align-items: flex-start; }
 }
+
+
+/* Small employer identity shown beside each vacancy on the student listing. */
+.vacancy-company { display: flex; align-items: center; gap: 8px; margin-top: 5px; }
+.vacancy-company-logo { width: 30px; height: 30px; flex: 0 0 30px; object-fit: contain; border: 1px solid var(--line); border-radius: 7px; background: #fff; padding: 2px; }
+.vacancy-company-logo-fallback { display: inline-flex; align-items: center; justify-content: center; color: var(--primary-dark); background: var(--primary-soft); font-size: 13px; font-weight: 700; }
