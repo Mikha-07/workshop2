@@ -428,3 +428,80 @@
 
   <div class="why-two" style="margin-top:1rem">
     <div class="why-card">
+      <h3>Education records</h3>
+      {% if education %}
+      <ul class="why-blocks">
+        {% for e in education %}
+        <li>
+          <b>{{ e.qualification or 'Qualification not stated' }}</b>
+          <span>{{ e.institution or '-' }}{% if e.field_of_study %} · {{ e.field_of_study }}{% endif %}</span>
+          <span>{% if e.start_date %}{{ e.start_date.strftime('%b %Y') }}{% endif %}{% if e.end_date %} – {{ e.end_date.strftime('%b %Y') }}{% endif %}</span>
+          {% if e.description %}<span>{{ e.description }}</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="why-note">No confirmed education records.</p>{% endif %}
+    </div>
+    <div class="why-card">
+      <h3>Projects</h3>
+      {% if projects %}
+      <ul class="why-blocks">
+        {% for p in projects %}
+        <li>
+          <b>{{ p.project_name }}</b>
+          <span>{{ p.role or '-' }} · {{ p.technologies or 'Technologies not stated' }}</span>
+          {% if p.start_date or p.end_date %}<span>{% if p.start_date %}{{ p.start_date.strftime('%b %Y') }}{% endif %}{% if p.end_date %} – {{ p.end_date.strftime('%b %Y') }}{% endif %}</span>{% endif %}
+          {% if p.description %}<span>{{ p.description }}</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="why-note">No confirmed projects.</p>{% endif %}
+    </div>
+  </div>
+
+  <div class="why-card" style="margin-top:1rem">
+    <h3>Certifications and course completions</h3>
+    {% if certifications %}
+    <ul class="why-blocks">
+      {% for c in certifications %}
+      <li>
+        <b>{{ c.certification_name }}</b>
+        <span>{{ c.issuing_organisation or 'Issuer not stated' }}</span>
+        <span>{% if c.issue_date %}Issued {{ c.issue_date.strftime('%d %b %Y') }}{% endif %}{% if c.expiry_date %} · Expires {{ c.expiry_date.strftime('%d %b %Y') }}{% endif %}</span>
+        {% if c.credential_id %}<span>Credential ID: {{ c.credential_id }}</span>{% endif %}
+        {% if c.description %}<span>{{ c.description }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="why-note">No confirmed certifications or course completions.</p>{% endif %}
+  </div>
+
+  <div class="why-two" style="margin-top:1rem">
+    <div class="why-card">
+      <h3>Interviews</h3>
+      {% if interviews %}
+      <ul class="why-blocks">
+        {% for i in interviews %}
+        <li><b>{{ i.scheduled_at|fdt }}</b><span>{{ i.mode or 'Interview' }} &middot; {{ i.venue_or_link or '' }}</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="why-note">No interview scheduled.</p>
+      {% endif %}
+    </div>
+    <div class="why-card">
+      <h3>Status history</h3>
+      {% if log %}
+      <ul class="why-blocks">
+        {% for e in log %}
+        <li><b>{{ e.new_status }}</b><span>{{ e.changed_at|fdt }}</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="why-note">No status changes recorded.</p>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+{% endblock %}
