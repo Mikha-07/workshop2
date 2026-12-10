@@ -73,27 +73,27 @@ STOPWORDS = {
 # a word shared by unrelated skills only blurs the comparison.
 ALIASES = {
     # Programming languages
-    "Python": "py python3 pandas numpy scripting",
-    "Java": "jvm javac java8",
-    "JavaScript": "js es6 ecmascript vanilla",
-    "TypeScript": "ts typed javascript",
+    "Python": "py python3 scripting",
+    "Java": "javac java8",
+    "JavaScript": "js es6 ecmascript",
+    "TypeScript": "ts typed",
     "C++": "cpp cplusplus",
-    "C#": "csharp dotnet visualstudio",
-    "PHP": "php8 laravel wordpress",
-    "Kotlin": "jvm android",
+    "C#": "csharp visualstudio",
+    "PHP": "php8",
+    "Kotlin": "android",
 
     # Databases
     "SQL": "structured query language select join query database",
-    "PostgreSQL": "postgres psql sql query database",
-    "MySQL": "mariadb sql query database",
-    "MongoDB": "nosql document database query",
+    "PostgreSQL": "postgres psql",
+    "MySQL": "mariadb",
+    "MongoDB": "nosql document database",
     "Database Design (ERD)": "erd schema normalization modelling database",
 
     # Web
     "HTML & CSS": "html css markup styling responsive layout",
-    "React": "reactjs jsx frontend component single page application html css",
-    "Vue.js": "vue vuejs frontend component single page application html css",
-    "Node.js": "nodejs express backend server javascript runtime",
+    "React": "reactjs jsx component single page application",
+    "Vue.js": "vue vuejs component single page application",
+    "Node.js": "nodejs express backend server runtime",
     "Flask": "python microframework backend api",
     "Django": "python framework backend api orm",
     "Laravel": "php framework backend api",
@@ -114,7 +114,7 @@ ALIASES = {
     "Linux & Command Line": "linux bash shell unix terminal",
 
     # Data
-    "Data Analysis": "analytics eda exploratory dataframe pandas",
+    "Data Analysis": "analytics eda exploratory dataframe",
     "Data Visualization": "chart dashboard plot tableau matplotlib power bi",
     "Advanced Excel": "spreadsheet pivot",
     "Power BI": "bi dashboard report",
@@ -123,12 +123,12 @@ ALIASES = {
     "R Programming": "rstudio rstats",
 
     # AI
-    "Machine Learning": "ml sklearn scikit model training classification regression deep",
-    "Deep Learning": "dl neural network keras tensorflow pytorch machine",
+    "Machine Learning": "ml sklearn scikit model training classification regression",
+    "Deep Learning": "dl neural network keras tensorflow pytorch",
     "Natural Language Processing": "nlp text transformers bert",
     "Computer Vision": "opencv image recognition detection",
-    "TensorFlow": "tf keras neural network deep learning framework",
-    "PyTorch": "torch neural network deep learning framework",
+    "TensorFlow": "tf keras neural network deep learning",
+    "PyTorch": "torch neural network deep learning",
     "Generative AI": "genai llm large language model prompt",
 
     # Networking and security
