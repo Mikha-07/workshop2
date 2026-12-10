@@ -316,17 +316,22 @@ try:
 
     # ------------------------------------------------------- 3. outage
     print("\nDatabase outage")
-    real_query = db.query
+    import MODULE2
+
+    real_db_query = db.query
+    real_module2_query = MODULE2.query
 
     def broken(*args, **kwargs):
         raise db.DatabaseUnavailable("simulated outage")
 
     db.query = broken
+    MODULE2.query = broken
     try:
         page = client_for(mine["user_id"]).get("/employer/")
         check("outage answers 503", page.status_code == 503, page.status_code)
     finally:
-        db.query = real_query
+        db.query = real_db_query
+        MODULE2.query = real_module2_query
 finally:
     cleanup()
     print("cleanup: test rows removed")
