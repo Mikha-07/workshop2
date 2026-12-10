@@ -428,30 +428,3 @@
 
   <div class="why-two" style="margin-top:1rem">
     <div class="why-card">
-      <h3>Interviews</h3>
-      {% if interviews %}
-      <ul class="why-blocks">
-        {% for i in interviews %}
-        <li><b>{{ i.scheduled_at|fdt }}</b><span>{{ i.mode or 'Interview' }} &middot; {{ i.venue_or_link or '' }}</span></li>
-        {% endfor %}
-      </ul>
-      {% else %}
-      <p class="why-note">No interview scheduled.</p>
-      {% endif %}
-    </div>
-    <div class="why-card">
-      <h3>Status history</h3>
-      {% if log %}
-      <ul class="why-blocks">
-        {% for e in log %}
-        <li><b>{{ e.new_status }}</b><span>{{ e.changed_at|fdt }}</span></li>
-        {% endfor %}
-      </ul>
-      {% else %}
-      <p class="why-note">No status changes recorded.</p>
-      {% endif %}
-    </div>
-  </div>
-</section>
-
-{% endblock %}
