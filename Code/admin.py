@@ -1194,6 +1194,86 @@ def students():
         profile_statuses=PROFILE_STATUSES,
     )
 
+@bp.route("/students/programmes", methods=["POST"])
+@admin_only
+def student_programmes():
+    """Set the programme of several students at once.
+
+    The committee group follows the programme when it maps to exactly one
+    committee account, and the stored match scores are recalculated, the same
+    as a single correction on the student page.
+    """
+    programme = (request.form.get("programme") or "").strip()
+    ids = sorted({int(value) for value in request.form.getlist("student_ids")
+                  if value.isdigit()})
+    back = redirect(url_for("admin.students"))
+
+    if programme not in options.ALL_PROGRAMMES:
+        flash("Choose one of the listed programmes.", "error")
+        return back
+
+    if not ids:
+        flash("Tick at least one student first.", "error")
+        return back
+
+    rows = query(
+        "SELECT student_id, user_id FROM student WHERE student_id = ANY(%s)",
+        (ids,),
+    )
+
+    if not rows:
+        flash("Those students no longer exist.", "error")
+        return back
+
+    def save_programmes(cur):
+        for row in rows:
+            cur.execute(
+                "SELECT committee_id FROM student WHERE student_id=%s FOR UPDATE",
+                (row["student_id"],),
+            )
+            current = cur.fetchone()
+            if not current:
+                continue
+
+            committee_id, source = committee_assignment.resolve_admin_assignment(
+                cur, programme, None
+            )
+
+            cur.execute(
+                """
+                UPDATE student
+                SET programme=%s, committee_id=%s, committee_assignment_source=%s
+                WHERE student_id=%s
+                """,
+                (programme, committee_id, source, row["student_id"]),
+            )
+
+            if committee_id != current["committee_id"]:
+                committee_assignment.sync_student_placements(
+                    cur, row["student_id"], committee_id
+                )
+
+    transaction(save_programmes)
+
+    rescored = 0
+    for row in rows:
+        try:
+            import profiles
+            profiles.forget_person(row["user_id"])
+        except Exception:
+            pass
+        rescored += rescore_student(
+            row["student_id"], row["user_id"],
+            "An administrator set your programme, so your match scores "
+            "were recalculated."
+        )
+
+    flash("Programme saved for %d student%s; %d score%s recalculated."
+          % (len(rows), "" if len(rows) == 1 else "s",
+             rescored, "" if rescored == 1 else "s"), "success")
+    return back
+
+
 @bp.route("/students/<int:student_id>")
 @admin_only
 def student_detail(student_id):

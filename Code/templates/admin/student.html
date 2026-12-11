@@ -61,6 +61,9 @@
           {% for item in programmes %}
           <option value="{{ item }}"{% if s.programme == item %} selected{% endif %}>{{ item }}</option>
           {% endfor %}
+          {% if s.programme and s.programme not in programmes %}
+          <option value="{{ s.programme }}" selected>{{ s.programme }} (old value)</option>
+          {% endif %}
         </select>
       </label>
       <label>CGPA

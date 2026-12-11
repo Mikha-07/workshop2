@@ -1,9 +1,20 @@
 """Dropdown choices shared by the whole system. Edit the lists here and every page updates.
 Keep PROGRAMMES identical to the programme names students use, so matching works."""
 
+# The programmes LI-Match AI offers today. They are the degrees and the
+# diploma of FAIX, the Faculty of Artificial Intelligence and Cyber Security.
 PROGRAMMES = [
+    "BAXI",
+    "BAXZ",
+    "Bachelor in Applied Artificial Intelligence with Honours",
+    "Bachelor in Data Science with Business Analytics with Honours",
+]
+
+# Values saved before the faculty change. They are still accepted and are
+# shown on an existing student or vacancy, but they are no longer offered.
+LEGACY_PROGRAMMES = [
     "Software Engineering", "Artificial Intelligence", "Data Science", "Computer Science",
-    "Computer Networking", "Cyber Security", "Computer Security", "BAXI", "BAXZ", "Database Management",
+    "Computer Networking", "Cyber Security", "Computer Security", "Database Management",
     "Bachelor of Computer Science (Artificial Intelligence) with Honours",
     "Bachelor of Computer Science (Computer Security) with Honours",
     "Multimedia / Interactive Media", "Information Systems",
@@ -212,26 +223,22 @@ FAIX_PROGRAMMES = [
 ]
 
 DIPLOMA_PROGRAMMES = [
-    "Diploma in Information Technology",
-    "Diploma in Computer Science",
-    "Diploma in Software Engineering",
-    "Diploma in Information Systems",
-    "Diploma in Data Science",
-    "Diploma in Computer Networking",
-    "Diploma in Multimedia",
+    "Diploma in Applied Artificial Intelligence",
 ]
 
 ALL_PROGRAMMES = PROGRAMMES + DIPLOMA_PROGRAMMES
+KNOWN_PROGRAMMES = ALL_PROGRAMMES + LEGACY_PROGRAMMES
+
+# Full names for the values that are stored as a short code.
+FAIX_LABELS = dict(FAIX_PROGRAMMES)
 
 def is_programme(value):
-    """True for a programme this system offers, degree or diploma."""
-    if value in ALL_PROGRAMMES:
-        return True
-    return any(value == code for code, _label in FAIX_PROGRAMMES)
+    """True for a programme the system knows, degree or diploma."""
+    return value in KNOWN_PROGRAMMES
 
 def programme_groups():
     """"(label, options) pairs, so one <select> can show both levels."""
     return [
-        ("Degree programmes", pairs(PROGRAMMES)),
-        ("Diploma programmes", pairs(DIPLOMA_PROGRAMMES)),
+        ("Degree programmes", [(v, FAIX_LABELS.get(v, v)) for v in PROGRAMMES]),
+        ("Diploma programmes", [(v, FAIX_LABELS.get(v, v)) for v in DIPLOMA_PROGRAMMES]),
     ]
