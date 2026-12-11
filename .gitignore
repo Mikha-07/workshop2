@@ -14,3 +14,10 @@ training/.dataset_split_secret
 
 # Local BGE model copy used by the offline benchmark (never committed)
 local-bge-backup/
+
+# Neon local tooling (MCP config and project link)
+.mcp.json
+.neon
+
+# Demo account list (contains temporary demo passwords)
+Code/demo_accounts.csv

@@ -115,9 +115,13 @@
   {% endif %}
 </p>
 {% else %}
-<p class="muted applicant-select-hint">
-  Double-click a row to select many applicants. Press Escape to stop.
-</p>
+<div class="applicant-select-hint">
+  <p class="muted">
+    Use Select applicants, or double-click a row, to pick many at once.
+    Press Escape to stop.
+  </p>
+  <button class="btn small gray" type="button" data-select-start>Select applicants</button>
+</div>
 
 <form id="applicant-actions" class="applicant-actions" method="post"
       action="{{ url_for('employer.bulk_status') }}">
@@ -238,6 +242,7 @@
   const bar = document.querySelector('[data-bulk-bar]');
   const done = document.querySelector('[data-select-done]');
   const selectAll = document.querySelector('[data-select-all]');
+  const start = document.querySelector('[data-select-start]');
   let selecting = false;
 
   const sync = () => {
@@ -303,6 +308,7 @@
   }
 
   if (done) done.addEventListener('click', () => setSelecting(false));
+  if (start) start.addEventListener('click', () => setSelecting(true));
 
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && selecting) setSelecting(false);

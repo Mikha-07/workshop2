@@ -3091,7 +3091,8 @@ details.tuah-help .tuah-fineprint {
 .applicant-selection.is-selecting [data-applicant-row]:hover { background: var(--primary-soft); }
 .applicants-table tr.is-selected td { background: var(--primary-soft); }
 .applicant-card.is-selected { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
-.applicant-select-hint { margin: -.2rem 0 .6rem; font-size: .82rem; }
+.applicant-select-hint { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: -.2rem 0 .6rem; font-size: .82rem; }
+.applicant-select-hint p { margin: 0; }
 
 /* ===== Programme search in the vacancy form ===== */
 .programme-picker label[data-programme-item][hidden] { display: none; }
@@ -3216,7 +3217,7 @@ details.tuah-help .tuah-fineprint {
     overscroll-behavior-x: contain;
   }
 
-  .wide table { min-width: 640px; }
+  body.admin-ui .wide table { min-width: 640px; }
   .wide th { white-space: nowrap; }
   .wide th, .wide td { padding: .55rem .65rem; }
   .wide td { font-size: .84rem; }
@@ -3240,6 +3241,85 @@ details.tuah-help .tuah-fineprint {
 }
 
 @media (max-width: 420px) {
-  .wide table { min-width: 560px; }
+  body.admin-ui .wide table { min-width: 560px; }
   .wide th, .wide td { padding: .5rem .55rem; font-size: .8rem; }
+}
+
+/* ==========================================
+   MOBILE VIEW - VACANCY LIST AND CARD BUTTONS
+   ========================================== */
+
+/* Phones: the vacancy table becomes cards, so nothing scrolls sideways. */
+.vacancy-cards { display: none; }
+
+@media (max-width: 700px) {
+
+  .vacancies-wide { display: none; }
+
+  .vacancy-cards { display: grid; gap: .65rem; }
+
+  .vacancy-card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: .85rem;
+    box-shadow: var(--shadow-sm);
+  }
+
+  .vacancy-card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: .6rem;
+  }
+
+  .vacancy-card-title {
+    font-weight: 650;
+    font-size: .98rem;
+    line-height: 1.3;
+  }
+
+  .vacancy-card-meta {
+    margin: .35rem 0 0;
+    font-size: .84rem;
+    color: var(--muted);
+  }
+
+  .vacancy-card .actions { margin-top: .7rem; flex-wrap: wrap; }
+  .vacancy-card .actions form { margin: 0; }
+
+  /* Buttons in phone cards get a full finger-sized tap area. */
+  .vacancy-card .btn,
+  .vacancy-card button,
+  .applicant-card .btn,
+  .applicant-card button {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+    padding: .5rem .9rem;
+  }
+
+  /* Long words in a card wrap instead of running off the screen. */
+  .applicant-card, .vacancy-card { overflow-wrap: anywhere; }
+
+  /* The select bar and its buttons get a finger-sized tap area. */
+  .bulk-bar { gap: .45rem; }
+  .bulk-bar .btn,
+  .bulk-bar button { min-height: 40px; }
+  .applicant-card-select input,
+  .applicant-card input[type="checkbox"] { width: 22px; height: 22px; }
+  .table-tools .btn { min-height: 40px; }
+  .applicant-select-hint .btn { min-height: 40px; }
+  .saved-view-form .btn { min-height: 40px; }
+
+  /* The TUAH help tables wrap their text instead of scrolling. */
+  details.tuah-help .wide { overflow-x: visible; }
+  details.tuah-help .wide table { min-width: 0; width: 100%; }
+  details.tuah-help .wide th,
+  details.tuah-help .wide td {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding: .3rem .35rem;
+    font-size: .78rem;
+  }
 }

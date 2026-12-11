@@ -42,7 +42,7 @@
   <a class="btn" href="{{ url_for('employer.new_vacancy') }}">Post a vacancy</a>
 </div>
 {% else %}
-<div class="wide"><table>
+<div class="wide vacancies-wide"><table>
   <tr><th>Title</th><th>Programme</th><th>Location</th><th>Status</th><th>Applicants</th><th></th></tr>
   {% for v in vacancies %}
   <tr>
@@ -84,6 +84,45 @@
   </tr>
   {% endfor %}
 </table></div>
+
+<div class="vacancy-cards">
+  {% for v in vacancies %}
+  <article class="vacancy-card">
+    <div class="vacancy-card-top">
+      <a class="vacancy-card-title" href="{{ url_for('employer.applicants', vacancy_id=v.vacancy_id) }}">{{ v.title }}</a>
+      {% if v.deleted_at %}
+      <span class="tag rejected">deleted</span>
+      {% else %}
+      <span class="tag {{ v.status }}">{{ v.status }}</span>
+      {% endif %}
+    </div>
+    <p class="vacancy-card-meta">{{ v.programme or 'Any programme' }} &middot; {{ v.location or 'No location' }}</p>
+    <p class="vacancy-card-meta">{{ v.applicants }} applicant{{ '' if v.applicants == 1 else 's' }}</p>
+    {% if v.deleted_at %}
+    <p class="vacancy-card-meta">History only &middot; removed {{ v.deleted_at.strftime('%d %b %Y') }}</p>
+    {% else %}
+    <div class="actions">
+      <a class="btn small gray" href="{{ url_for('employer.edit_vacancy', vacancy_id=v.vacancy_id) }}">Edit</a>
+      <form method="post" action="{{ url_for('employer.vacancy_status', vacancy_id=v.vacancy_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if v.status == 'published' %}
+        <button class="btn small gray" name="status" value="closed">Close</button>
+        {% else %}
+        <button class="btn small" name="status" value="published">{{ 'Reopen' if v.status == 'closed' else 'Publish' }}</button>
+        {% endif %}
+      </form>
+      {% if v.status == 'closed' %}
+      <form method="post" action="{{ url_for('employer.delete_vacancy', vacancy_id=v.vacancy_id) }}"
+            onsubmit="return confirm('Delete this vacancy? Every applicant is notified. It and its applications are kept for {{ history_days }} days, then deleted for good.');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn small gray">Delete</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+  </article>
+  {% endfor %}
+</div>
 {{ pager(pg, 'employer.vacancies', {'q': q, 'status': status_filter, 'sort': sort}) }}
 {% endif %}
 {% endblock %}
