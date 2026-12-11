@@ -433,12 +433,45 @@ def student(student_id):
         (student_id,),
     )
 
+    education = query(
+        """
+        SELECT institution, qualification, qualification_level, field_of_study,
+               start_date, end_date, description
+        FROM student_education
+        WHERE student_id=%s AND is_confirmed
+        ORDER BY start_date DESC NULLS LAST, education_id
+        """,
+        (student_id,),
+    )
+
     experience = query(
         """
         SELECT title, organisation, start_date, end_date, description
         FROM student_experience
         WHERE student_id=%s AND is_confirmed
         ORDER BY start_date DESC NULLS LAST
+        """,
+        (student_id,),
+    )
+
+    projects = query(
+        """
+        SELECT project_name, role, technologies, description, project_url,
+               start_date, end_date
+        FROM student_project
+        WHERE student_id=%s AND is_confirmed
+        ORDER BY start_date DESC NULLS LAST, project_id
+        """,
+        (student_id,),
+    )
+
+    certifications = query(
+        """
+        SELECT certification_name, issuing_organisation, issue_date, expiry_date,
+               credential_id, credential_url, description
+        FROM student_certification
+        WHERE student_id=%s AND is_confirmed
+        ORDER BY issue_date DESC NULLS LAST, certification_id
         """,
         (student_id,),
     )
@@ -486,7 +519,10 @@ def student(student_id):
         "student.html",
         s=student,
         skills=skills,
+        education=education,
         experience=experience,
+        projects=projects,
+        certifications=certifications,
         cvs=[{**c, "file_name": os.path.basename(c["file_path"] or "") or "CV"} for c in cvs],
         applications=applications,
         placements=placements,

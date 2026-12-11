@@ -26,9 +26,13 @@ when they point anywhere else.
 
 import os
 import secrets
+import tempfile
+import logging
 from datetime import date
 
 from flask import abort, send_file
+
+log = logging.getLogger(__name__)
 
 # The project root (the directory this file lives in).
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -55,12 +59,31 @@ def _ensure_dirs():
     return PRIVATE_ROOT
 
 
+def _bucket():
+    """Return the configured private GCS bucket, or None for local development."""
+    bucket_name = (os.environ.get("GCS_BUCKET_NAME") or "").strip()
+    if not bucket_name:
+        return None
+    from google.cloud import storage
+    return storage.Client().bucket(bucket_name)
+
+
+def _object_name(directory, name):
+    return STORED_PREFIX + os.path.basename(directory) + "/" + name
+
+
 def _write(directory, name, data):
+    """Persist bytes in GCS on Cloud Run, or locally during development."""
+    object_name = _object_name(directory, name)
+    bucket = _bucket()
+    if bucket is not None:
+        bucket.blob(object_name).upload_from_string(data)
+        return object_name
     _ensure_dirs()
     path = os.path.join(directory, name)
     with open(path, "wb") as out:
         out.write(data)
-    return STORED_PREFIX + os.path.basename(directory) + "/" + name
+    return object_name
 
 
 def store_ssm_document(file):
@@ -189,26 +212,63 @@ def _normalise(file_path):
 
 
 def _resolve_private(file_path):
-    """The private file behind a stored path, or None.
+    """Resolve a stored private object to a local path for existing readers.
 
-    Rejects anything that would escape the private directory and any path that
-    is not inside it.
+    Cloud Run downloads the private GCS object into /tmp. The database keeps
+    the stable object name; the temporary copy is only used by existing
+    parsers and authenticated file-serving routes.
     """
     rel = _normalise(file_path)
-
     if not rel:
         return None
 
+    bucket = _bucket()
+    if bucket is not None:
+        try:
+            blob = bucket.blob(rel)
+            if not blob.exists():
+                return None
+            suffix = os.path.splitext(rel)[1] or ".bin"
+            fd, temp_path = tempfile.mkstemp(prefix="limatch-private-", suffix=suffix)
+            try:
+                with os.fdopen(fd, "wb") as out:
+                    blob.download_to_file(out)
+                return temp_path
+            except Exception:
+                try:
+                    os.remove(temp_path)
+                except OSError:
+                    pass
+                raise
+        except Exception:
+            log.exception("Could not retrieve private GCS object %s", rel)
+            return None
+
     candidate = os.path.abspath(os.path.join(BASE_DIR, *rel.split("/")))
     root = os.path.abspath(PRIVATE_ROOT)
-
     if candidate != root and not candidate.startswith(root + os.sep):
         return None
+    return candidate if os.path.isfile(candidate) else None
 
-    if not os.path.isfile(candidate):
-        return None
 
-    return candidate
+def _delete_private(path):
+    rel = _normalise(path)
+    if not rel:
+        return
+    bucket = _bucket()
+    if bucket is not None:
+        try:
+            bucket.blob(rel).delete()
+        except Exception:
+            log.exception("Could not delete private GCS object %s", rel)
+        return
+    full = os.path.abspath(os.path.join(BASE_DIR, *rel.split("/")))
+    root = os.path.abspath(PRIVATE_ROOT)
+    if full.startswith(root + os.sep) and os.path.isfile(full):
+        try:
+            os.remove(full)
+        except OSError:
+            pass
 
 
 def cv_full_path(file_path):
@@ -227,41 +287,19 @@ def logo_full_path(file_path):
 
 
 def discard_ssm_document(path):
-    """Remove a stored certificate when the account could not be created."""
-    full = _resolve_private(path)
-    if full:
-        try:
-            os.remove(full)
-        except OSError:
-            pass
+    """Remove an unneeded private object."""
+    _delete_private(path)
 
 
 def discard_cv(path):
-    """Remove a stored CV that was never attached to a saved record."""
-    full = _resolve_private(path)
-    if full:
-        try:
-            os.remove(full)
-        except OSError:
-            pass
+    """Remove an unneeded private object."""
+    _delete_private(path)
 
 
 def discard_logo(path):
-    """Remove a replaced company logo."""
-    full = _resolve_private(path)
-    if full:
-        try:
-            os.remove(full)
-        except OSError:
-            pass
+    """Remove an unneeded private object."""
+    _delete_private(path)
 
-
-# =====================================================================
-#  Authenticated private file serving
-#
-#  These helpers return private files to the accounts that may see them.
-#  A file is never served outside one of the routes that calls them.
-# =====================================================================
 
 def send_private(absolute_path, download_name):
     """Send one private file, or 404 when it is not on disk."""

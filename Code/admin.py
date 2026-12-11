@@ -1232,12 +1232,47 @@ def student_detail(student_id):
         (student_id,),
     )
 
+    education = query(
+        """
+        SELECT education_id, institution, qualification, qualification_level,
+               field_of_study, start_date, end_date, description, is_confirmed
+        FROM student_education
+        WHERE student_id=%s
+        ORDER BY start_date DESC NULLS LAST, education_id
+        """,
+        (student_id,),
+    )
+
     experience = query(
         """
-        SELECT experience_id, title, organisation, start_date, end_date, is_confirmed
+        SELECT experience_id, title, organisation, start_date, end_date,
+               description, is_confirmed
         FROM student_experience
         WHERE student_id=%s
         ORDER BY start_date DESC NULLS LAST
+        """,
+        (student_id,),
+    )
+
+    projects = query(
+        """
+        SELECT project_id, project_name, role, technologies, description,
+               project_url, start_date, end_date, is_confirmed
+        FROM student_project
+        WHERE student_id=%s
+        ORDER BY start_date DESC NULLS LAST, project_id
+        """,
+        (student_id,),
+    )
+
+    certifications = query(
+        """
+        SELECT certification_id, certification_name, issuing_organisation,
+               issue_date, expiry_date, credential_id, credential_url,
+               description, is_confirmed
+        FROM student_certification
+        WHERE student_id=%s
+        ORDER BY issue_date DESC NULLS LAST, certification_id
         """,
         (student_id,),
     )
@@ -1306,7 +1341,10 @@ def student_detail(student_id):
         "student.html",
         s=student,
         skills=skills,
+        education=education,
         experience=experience,
+        projects=projects,
+        certifications=certifications,
         cvs=[{**c, "file_name": os.path.basename(c["file_path"] or "") or "CV"}
              for c in cvs],
         calculations=calculations,

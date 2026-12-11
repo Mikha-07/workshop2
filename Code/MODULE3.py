@@ -26,7 +26,7 @@ import cvtext
 # overview page, from the same code, so the two never disagree.
 import MODULE1
 from db import connection, lock_active_cv, query
-from uploads import cv_full_path, store_cv
+from uploads import cv_full_path, logo_full_path, store_cv
 
 # Every timestamp is stored as UTC; the pages show Malaysia time.
 tz = timezone(timedelta(hours=8), "Asia/Kuala_Lumpur")
@@ -58,7 +58,22 @@ def _ensure_skill_taxonomy():
 
 
 
-bp = Blueprint("module3", __name__, url_prefix="/module3")
+bp = Blueprint("module3", __name__, url_prefix="/module3")
+
+
+@bp.route("/company/<int:company_id>/logo")
+def public_company_logo(company_id):
+    """Serve only a company logo for display on published vacancy listings."""
+    company = query(
+        "SELECT logo_path FROM company WHERE company_id=%s",
+        (company_id,),
+        one=True,
+    )
+    full_path = logo_full_path(company["logo_path"]) if company else None
+    if not full_path:
+        abort(404)
+    return send_file(full_path, conditional=True, max_age=3600)
+
 
 PROF_CREDIT = {"basic": 0.60, "inter": 0.85, "adv": 1.00}      # how much a skill counts
 PROF_LABEL = {"basic": "Basic", "inter": "Intermediate", "adv": "Advanced"}
@@ -187,7 +202,7 @@ def load_vacancies(vacancy_ids=None, published_only=False, include_deleted=False
                     v.start_date, v.end_date, v.allowance, v.quota, v.offer_limit,
                     v.status, v.published_at,
                     v.deleted_at, v.eligible_qualification::text AS eligible_qualification,
-                    c.company_name, c.industry, c.user_id AS company_user
+                    c.company_name, c.industry, c.user_id AS company_user, c.company_id, c.logo_path
              FROM vacancy v JOIN company c ON c.company_id = v.company_id WHERE TRUE"""
     params = []
     if not include_deleted:
@@ -257,7 +272,9 @@ def load_vacancies(vacancy_ids=None, published_only=False, include_deleted=False
             "eligible_qualification": r["eligible_qualification"],
             "eligible_label": qualification.label(r["eligible_qualification"]),
             "published_at": r["published_at"], "company_name": r["company_name"],
-            "industry": r["industry"] or "-", "company_user": r["company_user"],
+            "industry": r["industry"] or "-", "company_user": r["company_user"],
+            "company_id": r["company_id"] if "company_id" in r else None,
+            "logo_path": r["logo_path"],
             "skills": sorted(skills[r["vacancy_id"]], key=lambda s: (not s["required"], s["name"])),
             "weights": weights, "priority_label": priority_label(weights),
         })

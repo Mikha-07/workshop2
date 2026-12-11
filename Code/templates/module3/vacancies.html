@@ -91,7 +91,14 @@
   <tr>
     <td>
       <a href="{{ url_for('module3.vacancy', vacancy_id=r.v.vacancy_id) }}"><b>{{ r.v.title }}</b></a>
-      <div class="muted">{{ r.v.company_name }}</div>
+      <div class="vacancy-company">
+        {% if r.v.logo_path and r.v.company_id %}
+        <img class="vacancy-company-logo" src="{{ url_for('module3.public_company_logo', company_id=r.v.company_id) }}" alt="{{ r.v.company_name }} logo" loading="lazy">
+        {% else %}
+        <span class="vacancy-company-logo vacancy-company-logo-fallback" aria-hidden="true">{{ (r.v.company_name or '?')[:1]|upper }}</span>
+        {% endif %}
+        <span class="muted">{{ r.v.company_name }}</span>
+      </div>
       <div class="muted">{% if r.v.published_at %}Published {{ r.v.published_at|fdate }}{% else %}Not published yet{% endif %}</div>
     </td>
     <td>{{ (r.v.programmes or [])|join(' / ') or 'Any programme' }}</td>

@@ -21,7 +21,10 @@
   <div class="stat"><b>{{ s.cgpa if s.cgpa is not none else '-' }}</b><span>CGPA</span></div>
   <div class="stat"><b>{{ '%.2f'|format(s.tuah_score) if s.tuah_score is not none else '-' }}</b><span>TUAH (self-reported){% if s.tuah_score is not none %} {{ tuah_stars(s.tuah_score|tuah_stars) }} {{ s.tuah_score|tuah_stars }} of 5 stars{% endif %}</span></div>
   <div class="stat"><b>{{ skills|length }}</b><span>Confirmed skills</span></div>
+  <div class="stat"><b>{{ education|length }}</b><span>Education records</span></div>
   <div class="stat"><b>{{ experience|length }}</b><span>Experiences</span></div>
+  <div class="stat"><b>{{ projects|length }}</b><span>Projects</span></div>
+  <div class="stat"><b>{{ certifications|length }}</b><span>Certifications / course completions</span></div>
   <div class="stat"><b>{{ applications|length }}</b><span>Applications</span></div>
   <div class="stat"><b>{{ placements|length }}</b><span>Placements</span></div>
 </div>
@@ -107,6 +110,36 @@
   {% endfor %}
 </table></div>
 {% else %}<p class="muted">No confirmed experience.</p>{% endif %}
+
+<div class="row"><h2>Education</h2></div>
+{% if education %}
+<div class="wide"><table>
+  <tr><th>Institution</th><th>Qualification</th><th>Field of study</th><th>Period</th><th>Details</th></tr>
+  {% for e in education %}
+  <tr><td>{{ e.institution or '-' }}</td><td>{{ e.qualification or '-' }}{% if e.qualification_level %}<br><span class="muted">{{ e.qualification_level|replace('_', ' ')|title }}</span>{% endif %}</td><td>{{ e.field_of_study or '-' }}</td><td>{{ e.start_date.strftime('%b %Y') if e.start_date else '-' }} – {{ e.end_date.strftime('%b %Y') if e.end_date else 'Present / not stated' }}</td><td class="muted">{{ e.description or '-' }}</td></tr>
+  {% endfor %}
+</table></div>
+{% else %}<p class="muted">No confirmed education records.</p>{% endif %}
+
+<div class="row"><h2>Projects</h2></div>
+{% if projects %}
+<div class="wide"><table>
+  <tr><th>Project</th><th>Role</th><th>Technologies</th><th>Period</th><th>Details</th></tr>
+  {% for p in projects %}
+  <tr><td>{{ p.project_name }}{% if p.project_url %}<br><span class="muted">{{ p.project_url }}</span>{% endif %}</td><td>{{ p.role or '-' }}</td><td>{{ p.technologies or '-' }}</td><td>{{ p.start_date.strftime('%b %Y') if p.start_date else '-' }} – {{ p.end_date.strftime('%b %Y') if p.end_date else 'Present / not stated' }}</td><td class="muted">{{ p.description or '-' }}</td></tr>
+  {% endfor %}
+</table></div>
+{% else %}<p class="muted">No confirmed projects.</p>{% endif %}
+
+<div class="row"><h2>Certifications and course completions</h2></div>
+{% if certifications %}
+<div class="wide"><table>
+  <tr><th>Credential</th><th>Issuer</th><th>Issued</th><th>Expires</th><th>Credential / details</th></tr>
+  {% for c in certifications %}
+  <tr><td>{{ c.certification_name }}</td><td>{{ c.issuing_organisation or '-' }}</td><td>{{ c.issue_date.strftime('%d %b %Y') if c.issue_date else '-' }}</td><td>{{ c.expiry_date.strftime('%d %b %Y') if c.expiry_date else 'No expiry stated' }}</td><td class="muted">{% if c.credential_id %}ID: {{ c.credential_id }}{% endif %} {% if c.credential_url %}<span>Verification link: {{ c.credential_url }}</span>{% endif %} {{ c.description or '' }}</td></tr>
+  {% endfor %}
+</table></div>
+{% else %}<p class="muted">No confirmed certifications or course completions.</p>{% endif %}
 
 <div class="row"><h2>Applications</h2></div>
 {% if applications %}

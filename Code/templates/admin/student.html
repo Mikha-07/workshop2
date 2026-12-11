@@ -258,4 +258,40 @@
     <p class="actions"><button class="btn small">Add experience</button></p>
   </form>
 </section>
+<section class="section">
+  <h2>Education ({{ education|length }})</h2>
+  {% if education %}
+  <div class="wide"><table>
+    <tr><th>Institution</th><th>Qualification</th><th>Field of study</th><th>Period</th><th>Details</th><th>Confirmed</th></tr>
+    {% for e in education %}
+    <tr><td>{{ e.institution or '-' }}</td><td>{{ e.qualification or '-' }}{% if e.qualification_level %}<br><span class="muted">{{ e.qualification_level|replace('_', ' ')|title }}</span>{% endif %}</td><td>{{ e.field_of_study or '-' }}</td><td>{{ e.start_date.strftime('%b %Y') if e.start_date else '-' }} – {{ e.end_date.strftime('%b %Y') if e.end_date else 'Present / not stated' }}</td><td class="muted">{{ e.description or '-' }}</td><td>{{ 'Yes' if e.is_confirmed else 'Pending' }}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% else %}<p class="muted">No education records.</p>{% endif %}
+</section>
+
+<section class="section">
+  <h2>Projects ({{ projects|length }})</h2>
+  {% if projects %}
+  <div class="wide"><table>
+    <tr><th>Project</th><th>Role</th><th>Technologies</th><th>Period</th><th>Details</th><th>Confirmed</th></tr>
+    {% for p in projects %}
+    <tr><td>{{ p.project_name }}{% if p.project_url %}<br><span class="muted">{{ p.project_url }}</span>{% endif %}</td><td>{{ p.role or '-' }}</td><td>{{ p.technologies or '-' }}</td><td>{{ p.start_date.strftime('%b %Y') if p.start_date else '-' }} – {{ p.end_date.strftime('%b %Y') if p.end_date else 'Present / not stated' }}</td><td class="muted">{{ p.description or '-' }}</td><td>{{ 'Yes' if p.is_confirmed else 'Pending' }}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% else %}<p class="muted">No projects.</p>{% endif %}
+</section>
+
+<section class="section">
+  <h2>Certifications and course completions ({{ certifications|length }})</h2>
+  {% if certifications %}
+  <div class="wide"><table>
+    <tr><th>Credential</th><th>Issuer</th><th>Issued</th><th>Expires</th><th>Credential / details</th><th>Confirmed</th></tr>
+    {% for c in certifications %}
+    <tr><td>{{ c.certification_name }}</td><td>{{ c.issuing_organisation or '-' }}</td><td>{{ c.issue_date.strftime('%d %b %Y') if c.issue_date else '-' }}</td><td>{{ c.expiry_date.strftime('%d %b %Y') if c.expiry_date else 'No expiry stated' }}</td><td class="muted">{% if c.credential_id %}ID: {{ c.credential_id }}{% endif %} {% if c.credential_url %}<span>Verification link: {{ c.credential_url }}</span>{% endif %} {{ c.description or '' }}</td><td>{{ 'Yes' if c.is_confirmed else 'Pending' }}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% else %}<p class="muted">No certifications or course completions.</p>{% endif %}
+</section>
+
 {% endblock %}
