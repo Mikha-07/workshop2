@@ -865,7 +865,7 @@ def form_context(form, skills, error=None, vacancy=None,
         programmes=options.pairs(options.ALL_PROGRAMMES),
         programme_groups=options.programme_groups(),
         faix_programmes=options.FAIX_PROGRAMMES,
-        faix_values=[code for code, _label in options.FAIX_PROGRAMMES],
+        faix_values=[code for code, _label, _note in options.FAIX_PROGRAMMES],
         chosen_programmes=posted_programmes(form),
         locations=options.pairs(options.LOCATIONS),
         max_weeks=options.MAX_WEEKS,

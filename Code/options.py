@@ -197,11 +197,18 @@ def pairs(items):
 # them; the level itself is read from the education records (see
 # qualification.py).
 
-# The programmes LI-Match AI supports today: the two FAIX degrees only.
-# Values are the short UTeM codes, which programmematch.py maps to families.
+# The programmes LI-Match AI supports today: the FAIX degrees and the FAIX
+# diploma, including the ones FAIX lists as coming soon. Values use the short
+# UTeM code when FAIX publishes one, else the programme name.
 FAIX_PROGRAMMES = [
-    ("BAXI", "Bachelor of Computer Science (Artificial Intelligence) with Honours"),
-    ("BAXZ", "Bachelor of Computer Science (Computer Security) with Honours"),
+    ("BAXI", "Bachelor of Computer Science (Artificial Intelligence) with Honours", ""),
+    ("BAXZ", "Bachelor of Computer Science (Computer Security) with Honours", ""),
+    ("Diploma in Applied Artificial Intelligence",
+     "Diploma in Applied Artificial Intelligence", "coming soon"),
+    ("Bachelor in Applied Artificial Intelligence with Honours",
+     "Bachelor in Applied Artificial Intelligence with Honours", "coming soon"),
+    ("Bachelor in Data Science with Business Analytics with Honours",
+     "Bachelor in Data Science with Business Analytics with Honours", "coming soon"),
 ]
 
 DIPLOMA_PROGRAMMES = [
@@ -218,7 +225,9 @@ ALL_PROGRAMMES = PROGRAMMES + DIPLOMA_PROGRAMMES
 
 def is_programme(value):
     """True for a programme this system offers, degree or diploma."""
-    return value in ALL_PROGRAMMES
+    if value in ALL_PROGRAMMES:
+        return True
+    return any(value == code for code, _label, _note in FAIX_PROGRAMMES)
 
 def programme_groups():
     """"(label, options) pairs, so one <select> can show both levels."""

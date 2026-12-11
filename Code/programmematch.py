@@ -14,8 +14,10 @@ _FAMILY_ALIASES = {
     "Database Management": {"database management", "database administration", "database systems", "database technology"},
     "Artificial Intelligence": {"artificial intelligence", "ai", "intelligent systems",
                               "baxi", "computer science artificial intelligence",
+                              "applied artificial intelligence",
                               "bachelor of computer science artificial intelligence"},
-    "Data Science": {"data science", "data analytics", "analytics and data science", "big data analytics"},
+    "Data Science": {"data science", "data analytics", "analytics and data science", "big data analytics",
+                     "data science with business analytics"},
     "Computer Networking": {"computer networking", "computer networks", "networking", "network technology", "network and system administration"},
     "Cyber Security": {"cyber security", "cybersecurity", "information security", "computer security", "network security",
                        "baxz", "computer science computer security",
@@ -46,7 +48,7 @@ def _normalise_title(value):
     prefixes = (
         "bachelor of science in ", "bachelor of computing in ",
         "bachelor of information technology in ", "bachelor of ",
-        "degree in ", "diploma in ", "diploma ", "bsc in ", "bsc ",
+        "degree in ", "diploma in ", "diploma ", "bachelor in ", "bsc in ", "bsc ",
         "b it in ", "b it ", "bachelor s degree in ",
     )
     changed = True
