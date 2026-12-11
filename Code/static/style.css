@@ -3093,6 +3093,10 @@ details.tuah-help .tuah-fineprint {
 .applicant-card.is-selected { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
 .applicant-select-hint { margin: -.2rem 0 .6rem; font-size: .82rem; }
 
+/* ===== Programme search in the vacancy form ===== */
+.programme-picker label[data-programme-item][hidden] { display: none; }
+.programme-picker .checks { margin-top: .5rem; }
+
 /* ===== Compare ===== */
 .compare-wrap { overflow-x: auto; }
 .compare-table { min-width: 720px; width: 100%; table-layout: fixed; }

@@ -64,24 +64,36 @@
                   placeholder="What will the intern do?">{{ form.get('description', '') }}</textarea>
       </label>
 
-      <div class="full">
+            <div class="full programme-picker" data-programme-picker>
         <p><b>Eligible programmes</b></p>
         <p class="hint">
-          Tick every programme this vacancy accepts. They all count
-          equally. Leave all unticked to accept any programme.
+          LI-Match AI covers the FAIX programmes only. Search, then tick every
+          programme this vacancy accepts. Leave all unticked to accept any
+          programme.
         </p>
-        {% for group_label, items in programme_groups %}
-        <p class="hint" style="margin:.6rem 0 .2rem">{{ group_label }}</p>
-        <div class="checks">
-          {% for value, label in items %}
-          <label class="check">
+        <label class="full">
+          Search programmes
+          <input type="search" data-programme-search autocomplete="off"
+                 placeholder="Search: AI, BAXI, cyber security...">
+        </label>
+        <div class="checks" data-programme-list>
+          {% for value, label in faix_programmes %}
+          <label class="check" data-programme-item
+                 data-search="{{ (value ~ ' ' ~ label)|lower }}"
+                 title="{{ value }}">
             <input type="checkbox" name="programmes" value="{{ value }}"
                    {% if value in chosen_programmes %}checked{% endif %}>
             {{ label }}
           </label>
           {% endfor %}
+          {% for value in chosen_programmes if value not in faix_values %}
+          <label class="check" data-programme-item data-search="{{ value|lower }}">
+            <input type="checkbox" name="programmes" value="{{ value }}" checked>
+            {{ value }} <span class="muted">(older entry)</span>
+          </label>
+          {% endfor %}
         </div>
-        {% endfor %}
+        <p class="hint" data-programme-empty hidden>No programme matches that search.</p>
       </div>
 
       <label class="full">
@@ -453,6 +465,33 @@
       skillCount();
     }
     update();
+  })();
+
+  // --------------------------------
+  // Search the programme list
+  // --------------------------------
+  (() => {
+    const picker = document.querySelector('[data-programme-picker]');
+    if (!picker) return;
+
+    const search = picker.querySelector('[data-programme-search]');
+    const items = Array.from(picker.querySelectorAll('[data-programme-item]'));
+    const empty = picker.querySelector('[data-programme-empty]');
+    if (!search) return;
+
+    const filter = () => {
+      const q = search.value.trim().toLowerCase();
+      let shown = 0;
+      items.forEach((item) => {
+        const match = !q || (item.dataset.search || '').includes(q);
+        item.hidden = !match;
+        if (match) shown += 1;
+      });
+      if (empty) empty.hidden = shown !== 0;
+    };
+
+    search.addEventListener('input', filter);
+    filter();
   })();
 
   // --------------------------------
