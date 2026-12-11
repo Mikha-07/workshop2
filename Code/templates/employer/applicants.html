@@ -125,6 +125,7 @@
   <input type="hidden" name="next" value="{{ request.full_path }}">
   <div class="bulk-bar" data-bulk-bar hidden>
     <span class="bulk-count" data-bulk-count>0 selected</span>
+    <button class="btn small gray" type="button" data-select-all>Select all</button>
     <button class="btn small gray" type="button"
             data-compare-button data-compare-url="{{ url_for('employer.compare') }}"
             disabled>Compare (2 to 3)</button>
@@ -236,6 +237,7 @@
   const compare = document.querySelector('[data-compare-button]');
   const bar = document.querySelector('[data-bulk-bar]');
   const done = document.querySelector('[data-select-done]');
+  const selectAll = document.querySelector('[data-select-all]');
   let selecting = false;
 
   const sync = () => {
@@ -243,6 +245,9 @@
     if (count) count.textContent = selected + ' selected';
     bulk.forEach((button) => { button.disabled = selected === 0; });
     if (compare) compare.disabled = selected < 2 || selected > 3;
+    if (selectAll) {
+      selectAll.textContent = selected === boxes.length ? 'Clear all' : 'Select all';
+    }
     boxes.forEach((box) => {
       const row = box.closest('[data-applicant-row]');
       if (row) row.classList.toggle('is-selected', box.checked);
@@ -280,6 +285,22 @@
       setSelecting(true);
     });
   });
+
+  if (selectAll) {
+    selectAll.addEventListener('click', () => {
+      const every = boxes.every((box) => box.checked);
+      boxes.forEach((box) => { box.checked = !every; });
+      sync();
+    });
+  }
+
+  if (compare) {
+    compare.addEventListener('click', () => {
+      const ids = boxes.filter((box) => box.checked).map((box) => box.value);
+      if (ids.length < 2 || ids.length > 3) return;
+      window.location = compare.dataset.compareUrl + '?ids=' + encodeURIComponent(ids.join(','));
+    });
+  }
 
   if (done) done.addEventListener('click', () => setSelecting(false));
 
