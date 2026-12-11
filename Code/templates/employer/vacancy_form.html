@@ -67,9 +67,8 @@
             <div class="full programme-picker" data-programme-picker>
         <p><b>Eligible programmes</b></p>
         <p class="hint">
-          Search, then tick every programme this vacancy accepts. Search
-          covers the FAIX degrees, the FAIX diploma and the programmes FAIX
-          will offer soon. Leave all unticked to accept any programme.
+          Type to search, then tick every programme this vacancy accepts.
+          Leave all unticked to accept any programme.
         </p>
         <label class="full">
           Search programmes
@@ -77,13 +76,13 @@
                  placeholder="Search: AI, BAXI, cyber security...">
         </label>
         <div class="checks" data-programme-list>
-          {% for value, label, note in faix_programmes %}
+          {% for value, label in faix_programmes %}
           <label class="check" data-programme-item
                  data-search="{{ (value ~ ' ' ~ label)|lower }}"
                  title="{{ value }}">
             <input type="checkbox" name="programmes" value="{{ value }}"
                    {% if value in chosen_programmes %}checked{% endif %}>
-            {{ label }}{% if note %} <span class="muted">({{ note }})</span>{% endif %}
+            {{ label }}
           </label>
           {% endfor %}
           {% for value in chosen_programmes if value not in faix_values %}
