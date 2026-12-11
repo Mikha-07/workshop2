@@ -115,6 +115,10 @@
   {% endif %}
 </p>
 {% else %}
+<p class="muted applicant-select-hint">
+  Double-click a row to select many applicants. Press Escape to stop.
+</p>
+
 <form id="applicant-actions" class="applicant-actions" method="post"
       action="{{ url_for('employer.bulk_status') }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -128,9 +132,11 @@
             data-bulk-button disabled>Shortlist selected</button>
     <button class="btn small gray" type="submit" name="status" value="rejected"
             data-bulk-button disabled>Reject selected</button>
+    <button class="btn small gray" type="button" data-select-done>Done</button>
   </div>
 </form>
 
+<div class="applicant-selection" data-applicant-select-wrap>
 <div class="wide applicants-wide"><table class="applicants-table">
   <colgroup>
     <col style="width:3%">
@@ -213,6 +219,7 @@
 </div>
 
 {{ pager(pg, 'employer.applicants', {'vacancy_id': vacancy.vacancy_id, 'q': q, 'status': wanted, 'sort': sort}) }}
+</div>
 {% endif %}
 {% endblock %}
 
@@ -220,42 +227,65 @@
 {{ super() }}
 <script>
 (() => {
+  const wrap = document.querySelector('[data-applicant-select-wrap]');
   const boxes = Array.from(document.querySelectorAll('[data-applicant-check]'));
-  if (!boxes.length) return;
+  if (!wrap || !boxes.length) return;
+
   const count = document.querySelector('[data-bulk-count]');
   const bulk = Array.from(document.querySelectorAll('[data-bulk-button]'));
   const compare = document.querySelector('[data-compare-button]');
   const bar = document.querySelector('[data-bulk-bar]');
+  const done = document.querySelector('[data-select-done]');
+  let selecting = false;
 
   const sync = () => {
     const selected = boxes.filter((box) => box.checked).length;
     if (count) count.textContent = selected + ' selected';
     bulk.forEach((button) => { button.disabled = selected === 0; });
     if (compare) compare.disabled = selected < 2 || selected > 3;
-    if (bar) bar.hidden = selected === 0;
+    boxes.forEach((box) => {
+      const row = box.closest('[data-applicant-row]');
+      if (row) row.classList.toggle('is-selected', box.checked);
+    });
+  };
+
+  const setSelecting = (on) => {
+    selecting = on;
+    wrap.classList.toggle('is-selecting', on);
+    if (bar) bar.hidden = !on;
+    if (!on) boxes.forEach((box) => { box.checked = false; });
+    sync();
   };
 
   boxes.forEach((box) => box.addEventListener('change', sync));
 
-  // A tap or click on the row or card selects it, unless the click was on a
-  // button, link or form control, which keeps its own behaviour.
+  // One click does nothing. A double click turns on select mode. After that,
+  // one click on a row selects or clears that applicant. Buttons, links,
+  // form controls and the match details keep their own behaviour.
   document.querySelectorAll('[data-applicant-row]').forEach((row) => {
     row.addEventListener('click', (event) => {
-      if (event.target.closest('a, button, input, select, textarea, label')) return;
+      if (!selecting) return;
+      if (event.target.closest('a, button, input, select, textarea, label, summary, details')) return;
       const box = row.querySelector('[data-applicant-check]');
       if (!box) return;
       box.checked = !box.checked;
       sync();
     });
+    row.addEventListener('dblclick', (event) => {
+      if (event.target.closest('a, button, input, select, textarea, label, summary, details')) return;
+      event.preventDefault();
+      if (selecting) return;
+      const box = row.querySelector('[data-applicant-check]');
+      if (box) box.checked = true;
+      setSelecting(true);
+    });
   });
 
-  if (compare) {
-    compare.addEventListener('click', () => {
-      const ids = boxes.filter((box) => box.checked).map((box) => box.value);
-      if (ids.length < 2 || ids.length > 3) return;
-      window.location = compare.dataset.compareUrl + '?ids=' + encodeURIComponent(ids.join(','));
-    });
-  }
+  if (done) done.addEventListener('click', () => setSelecting(false));
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && selecting) setSelecting(false);
+  });
 
   sync();
 })();

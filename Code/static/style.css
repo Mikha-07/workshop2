@@ -3082,6 +3082,17 @@ details.tuah-help .tuah-fineprint {
   .applicant-card .actions form { margin: 0; }
 }
 
+/* ===== Select mode: the tick appears only after a double click ===== */
+.applicant-selection:not(.is-selecting) .applicants-table colgroup col:first-child { width: 0 !important; }
+.applicant-selection:not(.is-selecting) .applicants-table th:first-child,
+.applicant-selection:not(.is-selecting) .applicants-table td:first-child { display: none; }
+.applicant-selection:not(.is-selecting) .applicant-card-select { display: none; }
+.applicant-selection.is-selecting [data-applicant-row] { cursor: pointer; }
+.applicant-selection.is-selecting [data-applicant-row]:hover { background: var(--primary-soft); }
+.applicants-table tr.is-selected td { background: var(--primary-soft); }
+.applicant-card.is-selected { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.applicant-select-hint { margin: -.2rem 0 .6rem; font-size: .82rem; }
+
 /* ===== Compare ===== */
 .compare-wrap { overflow-x: auto; }
 .compare-table { min-width: 720px; width: 100%; table-layout: fixed; }
