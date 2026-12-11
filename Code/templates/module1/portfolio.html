@@ -1,5 +1,5 @@
 {% extends "module3/layout.html" %}
-{% block title %}Digital resume{% endblock %}
+{% block title %}Digital Resume{% endblock %}
 
 {% block body %}
 {% set active = 'portfolio' %}
@@ -9,7 +9,7 @@
 <section class="section">
   <div class="row" style="flex-wrap:wrap; align-items:flex-start">
     <div>
-      <p class="eyebrow">Digital resume</p>
+      <p class="eyebrow">Digital Resume</p>
       <h2 style="margin:0">Your shareable profile</h2>
       <p class="muted" style="margin:.2rem 0 0">
         Built from the details you confirmed. Share it with an employer or the
@@ -22,14 +22,50 @@
   </div>
 
   <div class="share-box" style="margin-top:1rem">
+    {% if share_url %}
     <input class="readonly" type="text" value="{{ share_url }}" readonly onclick="this.select()">
     <button class="btn gray" type="button"
             onclick="navigator.clipboard.writeText('{{ share_url }}').then(() => { this.textContent = 'Copied'; });">
       Copy link
     </button>
-    <a class="btn" href="{{ url_for('module1.portfolio_public', student_id=p.person.student_id) }}"
-       target="_blank" rel="noopener">Open resume</a>
+    <a class="btn gray" href="{{ share_url }}" target="_blank" rel="noopener">Open resume</a>
+    <form method="post" action="{{ url_for('module1.revoke_portfolio') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn gray" type="submit">Stop sharing</button>
+    </form>
+    {% elif sharing_on %}
+    <p class="muted" style="margin:0">
+      Sharing is on. For security, the link is shown only once and is not
+      stored. Create a new link if you need to copy it again. The old link stops
+      working when you do.
+    </p>
+    <form method="post" action="{{ url_for('module1.share_portfolio') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn" type="submit">Create new link</button>
+    </form>
+    <form method="post" action="{{ url_for('module1.revoke_portfolio') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn gray" type="submit">Stop sharing</button>
+    </form>
+    {% else %}
+    <p class="muted" style="margin:0">
+      Sharing is off. Only you can see this page.
+    </p>
+    <form method="post" action="{{ url_for('module1.share_portfolio') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn" type="submit">Create share link</button>
+    </form>
+    {% endif %}
   </div>
+  <p class="hint" style="margin:.55rem 0 0">
+    {% if share_url %}
+    Copy this link now. It is shown only once; LI-Match stores only a one-way
+    hash of it, never the link itself.
+    {% endif %}
+    A shared link opens without a login. It shows only the confirmed details on
+    this page: no CV file, account details or applications. Stop sharing to make
+    the old link stop working.
+  </p>
 </section>
 
 <section class="section">

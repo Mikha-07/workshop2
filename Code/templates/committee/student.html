@@ -1,5 +1,6 @@
 {% extends "committee/layout.html" %}
 {% block title %}{{ s.full_name }}{% endblock %}
+{% from "_tuah_stars.html" import tuah_stars %}
 
 {% block body %}
 <p class="back-link"><a href="{{ url_for('committee.dashboard') }}">&larr; Back to my students</a></p>
@@ -18,7 +19,7 @@
 
 <div class="stats">
   <div class="stat"><b>{{ s.cgpa if s.cgpa is not none else '-' }}</b><span>CGPA</span></div>
-  <div class="stat"><b>{{ '%.2f'|format(s.tuah_score) if s.tuah_score is not none else '-' }}</b><span>TUAH (self-reported){% if s.tuah_score is not none %} &middot; {{ s.tuah_score|tuah_stars }} of 5 stars{% endif %}</span></div>
+  <div class="stat"><b>{{ '%.2f'|format(s.tuah_score) if s.tuah_score is not none else '-' }}</b><span>TUAH (self-reported){% if s.tuah_score is not none %} {{ tuah_stars(s.tuah_score|tuah_stars) }} {{ s.tuah_score|tuah_stars }} of 5 stars{% endif %}</span></div>
   <div class="stat"><b>{{ skills|length }}</b><span>Confirmed skills</span></div>
   <div class="stat"><b>{{ experience|length }}</b><span>Experiences</span></div>
   <div class="stat"><b>{{ applications|length }}</b><span>Applications</span></div>
@@ -28,6 +29,7 @@
 {% if s.tuah_score is not none %}
 <p class="tuah-note">
   TUAH: {{ '%.2f'|format(s.tuah_score) }} reported points
+  &middot; {{ tuah_stars(s.tuah_score|tuah_stars, 'lg') }}
   &middot; {{ s.tuah_score|tuah_stars }} of 5 stars
   &middot; matching contribution {{ (s.tuah_score|tuah_stars) * 20 }} of 100.
   Reported by the student, not calculated or verified by LI-Match.
@@ -54,7 +56,7 @@
     <h2>Contact</h2>
     <ul class="list">
       <li><span>Phone</span><span>{{ s.phone or '-' }}</span></li>
-      <li><span>Digital resume</span><span>{% if s.portfolio_url %}<a href="{{ s.portfolio_url }}" rel="noopener">{{ s.portfolio_url }}</a>{% else %}-{% endif %}</span></li>
+      <li><span>Digital Resume</span><span>{% if s.resume_shared %}Shared by the student{% else %}Not shared{% endif %}</span></li>
       <li><span>Profile status</span><span class="tag {{ s.profile_status }}">{{ profile_statuses.get(s.profile_status, s.profile_status|replace('_', ' ')|title) }}</span></li>
     </ul>
   </section>

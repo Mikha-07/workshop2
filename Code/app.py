@@ -227,6 +227,7 @@ OPEN_ENDPOINTS = {
     "login.reset_password",
     "login.confirm",
     "help_page",
+    "module1.resume_public",
     "static",
     "favicon.ico",
 }
@@ -375,6 +376,11 @@ def enforce_global_role():
         allowed = {"login.change_password", "login.logout", "static"}
         if endpoint not in allowed:
             return redirect(url_for("login.change_password"))
+
+    # A shared Digital Resume is readable by anyone who holds the token,
+    # including a signed-in person from another role.
+    if endpoint == "module1.resume_public":
+        return None
 
     expected = ROLE_FOR_BLUEPRINT.get(request.blueprint)
 

@@ -17,16 +17,18 @@ of fields the profile form edits, so nothing is invented: a field that cannot
 be found stays empty for the student to complete.
 """
 
+import hashlib
 import json
 import logging
 import math
 import os
 import re
+import secrets
 from datetime import date, datetime
 from functools import wraps
 
-from flask import (Blueprint, abort, flash, g, redirect, render_template,
-                   request, send_file, session, url_for)
+from flask import (Blueprint, abort, flash, g, make_response, redirect,
+                   render_template, request, send_file, session, url_for)
 from psycopg2 import IntegrityError
 from psycopg2.extras import Json
 
@@ -966,14 +968,12 @@ def profile(student):
                         """
                         UPDATE student
                         SET full_name=%s, matric_no=%s, programme=%s,
-                            cgpa=%s, tuah_score=%s, phone=%s, portfolio_url=%s
+                            cgpa=%s, tuah_score=%s, phone=%s
                         WHERE student_id=%s
                         """,
                         (values["full_name"], values["matric_no"],
                          values["programme"] or None, cgpa, tuah_score,
                          values["phone"] or None,
-                         url_for("module1.portfolio_public",
-                                 student_id=row["student_id"]),
                          row["student_id"]),
                     )
                     if row.get("committee_id") is None or row.get("committee_assignment_source") == "automatic":
@@ -1812,13 +1812,11 @@ def save_review(student, cv, data, cgpa, sections=None):
             cur.execute(
                 """
                 UPDATE student
-                SET full_name=%s, matric_no=%s, programme=%s, cgpa=%s, phone=%s,
-                    portfolio_url=%s
+                SET full_name=%s, matric_no=%s, programme=%s, cgpa=%s, phone=%s
                 WHERE student_id=%s
                 """,
                 (data["name"], data["matric_no"], data["programme"] or None,
                  cgpa, data["phone"] or None,
-                 url_for("module1.portfolio_public", student_id=student_id),
                  student_id),
             )
             cur.execute(
@@ -2047,7 +2045,8 @@ def save_review(student, cv, data, cgpa, sections=None):
 # ===================================================================
 PORTFOLIO_SQL = """
     SELECT s.student_id, s.user_id, s.full_name, s.matric_no, s.programme,
-           s.cgpa, s.phone, s.portfolio_url, s.profile_status,
+           s.cgpa, s.phone, s.portfolio_url, s.resume_share_token,
+           s.profile_status,
            u.email, p.headline, p.bio, p.location,
            (p.avatar_data IS NOT NULL) AS has_photo,
            pref.pref_location, pref.pref_industry,
@@ -2092,15 +2091,88 @@ def portfolio_data(student_id):
     }
 
 
+def hash_share_token(raw):
+    """The value stored for a share link.
+
+    The link itself is never stored. Only its SHA-256 hash is kept, so a copy
+    of the database cannot be used to open somebody's Digital Resume. The
+    token is 32 random bytes, so an attacker cannot guess it or build a useful
+    table of hashes.
+    """
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def share_token_hash(student_id):
+    """The stored hash, or None when sharing is off."""
+    row = query(
+        "SELECT resume_share_token FROM student WHERE student_id=%s",
+        (student_id,),
+        one=True,
+    )
+    return row["resume_share_token"] if row else None
+
+
 @bp.route("/student/portfolio")
 @student_required
 def portfolio(student):
-    data = portfolio_data(student["row"]["student_id"])
-    share_url = url_for("module1.portfolio_public",
-                        student_id=student["row"]["student_id"], _external=True)
+    student_id = student["row"]["student_id"]
+    data = portfolio_data(student_id)
+    token_hash = share_token_hash(student_id)
     return render_template("module1/portfolio.html", s=student, p=data,
-                           share_url=share_url, levels=PROFICIENCIES,
+                           share_url=None, sharing_on=bool(token_hash),
+                           new_link=False, levels=PROFICIENCIES,
                            status_labels=PROFILE_STATUS)
+
+
+@bp.route("/student/portfolio/share", methods=["POST"])
+@student_required
+def share_portfolio(student):
+    """Turn sharing on, or replace the link with a new, unguessable one.
+
+    The raw link is shown only in this response. Later visits know that
+    sharing is on, but cannot rebuild the link because only its hash is
+    stored. Creating a new link replaces the old one immediately.
+    """
+    student_id = student["row"]["student_id"]
+    token = secrets.token_urlsafe(32)
+    share_url = url_for("module1.resume_public", token=token, _external=True)
+
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE student
+            SET resume_share_token=%s, portfolio_url=NULL
+            WHERE student_id=%s
+            """,
+            (hash_share_token(token), student_id),
+        )
+
+    data = portfolio_data(student_id)
+    return render_template("module1/portfolio.html", s=student, p=data,
+                           share_url=share_url, sharing_on=True,
+                           new_link=True, levels=PROFICIENCIES,
+                           status_labels=PROFILE_STATUS)
+
+
+@bp.route("/student/portfolio/share/revoke", methods=["POST"])
+@student_required
+def revoke_portfolio(student):
+    """Turn sharing off. The old link stops working immediately."""
+    student_id = student["row"]["student_id"]
+
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE student
+            SET resume_share_token=NULL, portfolio_url=NULL
+            WHERE student_id=%s
+            """,
+            (student_id,),
+        )
+
+    flash("Sharing is off. The old Digital Resume link no longer works.",
+          "success")
+    return redirect(url_for("module1.portfolio"))
 
 
 @bp.route("/cvs/<int:cv_id>")
@@ -2130,22 +2202,54 @@ def serve_student_cv(student, cv_id):
     return send_private(full, os.path.basename(row["file_path"]))
 
 
-@bp.route("/portfolio/<int:student_id>")
-def portfolio_public(student_id):
-    data = portfolio_data(student_id)
+@bp.route("/resume/<token>")
+def resume_public(token):
+    """Open a shared Digital Resume without a login.
 
+    The token is the only way in. It is random, long, and can be revoked, so a
+    student's resume is not public until they choose to share it. Only the
+    confirmed profile records are read; CV files, login details and
+    applications are never part of this page.
+    """
+    if not re.fullmatch(r"[A-Za-z0-9_-]{32,64}", token or ""):
+        abort(404)
+
+    row = query(
+        "SELECT student_id FROM student WHERE resume_share_token=%s",
+        (hash_share_token(token),),
+        one=True,
+    )
+    if not row:
+        abort(404)
+
+    data = portfolio_data(row["student_id"])
     if not data:
         abort(404)
 
-    # A signed-in student may only view their own public portfolio.
-    # Check the session user_id directly (no DB call) so the ownership check
-    # works even though this route is not decorated with student_required.
-    me_user_id = session.get("user_id")
-    if me_user_id is not None and me_user_id != data["person"]["user_id"]:
-        abort(403)
+    page = make_response(render_template(
+        "module1/portfolio_public.html",
+        p=data,
+        levels=PROFICIENCIES,
+        public=True,
+    ))
+    page.headers["Cache-Control"] = "private, no-store"
+    page.headers["X-Robots-Tag"] = "noindex, nofollow"
+    page.headers["Referrer-Policy"] = "no-referrer"
+    return page
 
-    return render_template("module1/portfolio_public.html", p=data,
-                           levels=PROFICIENCIES)
+
+@bp.route("/portfolio/<int:student_id>")
+def portfolio_public(student_id):
+    """Old portfolio URL. It no longer serves a resume without a share token."""
+    me_user_id = session.get("user_id")
+    if me_user_id is None:
+        abort(404)
+
+    data = portfolio_data(student_id)
+    if not data or me_user_id != data["person"]["user_id"]:
+        abort(404)
+
+    return redirect(url_for("module1.portfolio"))
 
 
 # ===================================================================

@@ -1,5 +1,6 @@
 {% extends "module3/layout.html" %}
 {% block title %}Review and confirm my profile{% endblock %}
+{% from "_tuah_stars.html" import tuah_stars %}
 
 {% block body %}
 {% set active = 'review' %}
@@ -63,13 +64,13 @@
     <tr><td>Matric number</td><td>{{ s.row.matric_no or 'Not set' }}</td><td>Profile</td></tr>
     <tr><td>Programme</td><td>{{ s.row.programme or 'Not set' }}</td><td>Profile</td></tr>
     <tr><td>CGPA</td><td>{{ '%.2f'|format(s.row.cgpa) if s.row.cgpa is not none else 'Not set' }}</td><td>Profile</td></tr>
-    <tr><td>TUAH Index (self-reported)</td><td>{{ '%.2f'|format(s.row.tuah_score) if s.row.tuah_score is not none else 'Not reported' }}{% if s.row.tuah_score is not none %} ({{ s.row.tuah_score|tuah_stars }} of 5 stars){% endif %}</td><td>Entered by student; not independently verified. Contributes to matching through the official star band.</td></tr>
+    <tr><td>TUAH Index (self-reported)</td><td>{% if s.row.tuah_score is not none %}{{ '%.2f'|format(s.row.tuah_score) }} {{ tuah_stars(s.row.tuah_score|tuah_stars, 'lg') }} <span class="muted">({{ s.row.tuah_score|tuah_stars }} of 5 stars)</span>{% else %}Not reported{% endif %}</td><td>Entered by student; not independently verified. Contributes to matching through the official star band.</td></tr>
     <tr><td>Phone number</td><td>{{ s.row.phone or 'Not set' }}</td><td>Profile</td></tr>
     <tr><td>Qualification level</td><td>{{ qual.label }}</td><td>From your education records</td></tr>
     {% if s.preference %}
     <tr><td>Preferred location</td><td>{{ s.preference.pref_location or 'Anywhere' }}</td><td>Entered by hand</td></tr>
     <tr><td>Preferred industry</td><td>{{ s.preference.pref_industry or 'Any industry' }}</td><td>Entered by hand</td></tr>
-    <tr><td>Preferred duration</td><td>{{ (s.preference.pref_duration_months ~ ' months') if s.preference.pref_duration_months else 'No preference' }}</td><td>Entered by hand</td></tr>
+    <tr><td>Preferred duration</td><td>{% if s.preference.pref_duration_weeks %}{{ s.preference.pref_duration_weeks }} weeks{% elif s.preference.pref_duration_months %}{{ (s.preference.pref_duration_months * 4.345)|round|int }} weeks{% else %}No preference{% endif %}</td><td>Entered by hand</td></tr>
     <tr><td>Minimum allowance</td><td>{{ ('RM %.0f'|format(s.preference.min_allowance)) if s.preference.min_allowance is not none else 'No minimum' }}</td><td>Entered by hand</td></tr>
     {% endif %}
   </table></div>

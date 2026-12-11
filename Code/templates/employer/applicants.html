@@ -1,6 +1,7 @@
 {% extends "employer/layout.html" %}
 {% block title %}Applicants{% endblock %}
 {% from "_pagination.html" import pager %}
+{% from "_tuah_stars.html" import tuah_stars %}
 
 {% block head_extra %}
 {{ super() }}
@@ -61,12 +62,25 @@
   {% endif %}
 </p>
 {% else %}
-<div class="wide"><table>
-  <tr><th>Rank</th><th>Student</th><th>Programme</th><th>Level</th><th>CGPA</th><th>Match</th><th>TUAH</th><th>Skills</th><th>Status</th><th>Action</th></tr>
+<div class="wide"><table class="applicants-table">
+  <colgroup>
+    <col style="width:4%">
+    <col style="width:10%">
+    <col style="width:12.5%">
+    <col style="width:7.5%">
+    <col style="width:4.5%">
+    <col style="width:7.5%">
+    <col style="width:9.5%">
+    <col style="width:21.5%">
+    <col style="width:9%">
+    <col style="width:15%">
+  </colgroup>
+  <thead><tr><th>Rank</th><th>Student</th><th>Programme</th><th>Level</th><th>CGPA</th><th>Match</th><th>TUAH</th><th>Skills</th><th>Status</th><th>Action</th></tr></thead>
+  <tbody>
   {% for a in applicants %}
   <tr>
     <td>{% if a.rank %}{{ a.rank }}{% else %}&ndash;{% endif %}</td>
-    <td>{{ a.full_name }}<br><span class="muted">{{ a.matric_no }}</span></td>
+    <td class="cell-name">{{ a.full_name }}<br><span class="muted">{{ a.matric_no }}</span></td>
     <td>{{ a.programme }}</td>
     <td><span class="tag applied">{{ a.qualification }}</span></td>
     <td>{{ a.cgpa }}</td>
@@ -74,21 +88,22 @@
       <b>{% if a.total_score is not none %}{{ '%.1f'|format(a.total_score) }}%{% else %}Pending{% endif %}</b>
       {% if a.category %}<br><span class="match-pill {{ a.category.css }}">{{ a.category.label }}</span>{% endif %}
     </td>
-    <td>
+    <td class="cell-tuah">
       {% if a.tuah_raw is not none %}
-      <b>{{ '%.0f'|format(a.tuah_raw) }}</b>
-      <br><span class="muted">{{ a.tuah_band }}&nbsp;star{{ '' if a.tuah_band == 1 else 's' }}<br>= {{ a.tuah_band * 20 }}/100</span>
+      <b>{{ '%.0f'|format(a.tuah_raw) }}</b><br>
+      {{ tuah_stars(a.tuah_band) }}
+      <br><span class="muted">= {{ a.tuah_band * 20 }}/100</span>
       {% else %}
       <span class="muted">Not reported</span>
       {% endif %}
     </td>
-    <td>
+    <td class="cell-skills">
       <span class="ok">Matched: {{ (a.matched_skills or [])|join(', ') or 'none' }}</span><br>
       <span class="miss">Missing: {{ (a.missing_skills or [])|join(', ') or 'none' }}</span><br>
       <span class="muted">{{ (a.matched_skills or [])|length }} matched &middot; {{ (a.missing_skills or [])|length }} not identified</span>
     </td>
     <td><span class="tag {{ a.status }}">{{ a.status }}</span></td>
-    <td><div class="actions">
+    <td class="cell-actions"><div class="actions">
       <a class="btn small gray" href="{{ url_for('employer.application_detail', application_id=a.application_id) }}">Details</a>
       {% if a.status == 'applied' %}
         <form method="post" action="{{ url_for('employer.set_status', application_id=a.application_id) }}">
@@ -112,6 +127,7 @@
     </div></td>
   </tr>
   {% endfor %}
+  </tbody>
 </table></div>
 {{ pager(pg, 'employer.applicants', {'vacancy_id': vacancy.vacancy_id, 'q': q, 'status': wanted, 'sort': sort}) }}
 {% endif %}

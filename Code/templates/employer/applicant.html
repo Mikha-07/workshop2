@@ -57,6 +57,7 @@
   </div>
 </section>
 
+{% from "_tuah_stars.html" import tuah_stars %}
 {% if why %}
 <div class="why-stats">
   <div class="why-stat">
@@ -83,6 +84,7 @@
     <span>TUAH Index</span>
     {% if tuah_raw is not none %}
     <b>{{ '%.0f'|format(tuah_raw) }}</b>
+    {{ tuah_stars(tuah_band, 'lg') }}
     <small>{{ tuah_band }} of 5 stars &middot; self-reported</small>
     {% else %}
     <b>&ndash;</b>

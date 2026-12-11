@@ -4,6 +4,7 @@
 {% block body %}
 {% set active = 'profile' %}
 {% from "module1/_entry_edit.html" import edit_form with context %}
+{% from "_tuah_stars.html" import tuah_stars %}
 {% include "module1/_tabs.html" %}
 {% include "module3/_flash.html" %}
 
@@ -22,7 +23,7 @@
           {{ s.row.programme or 'Programme not set' }}
           &middot; {{ s.row.matric_no or 'No matric number' }}
           {% if s.row.cgpa is not none %}&middot; CGPA {{ '%.2f'|format(s.row.cgpa) }}{% endif %}
-          &middot; TUAH {{ '%.2f'|format(s.row.tuah_score) if s.row.tuah_score is not none else 'Not reported' }}{% if s.row.tuah_score is not none %} ({{ s.row.tuah_score|tuah_stars }} of 5 stars){% endif %} (self-reported)
+          &middot; TUAH {{ '%.2f'|format(s.row.tuah_score) if s.row.tuah_score is not none else 'Not reported' }}{% if s.row.tuah_score is not none %} {{ tuah_stars(s.row.tuah_score|tuah_stars) }} ({{ s.row.tuah_score|tuah_stars }} of 5 stars){% endif %} (self-reported)
           &middot;
           <span class="tag {{ status_cls.get(s.row.profile_status, 'draft') }}">{{ status_labels.get(s.row.profile_status, s.row.profile_status) }}</span>
           {% if s.row.profile_confirmed_at %}
@@ -34,7 +35,7 @@
     <div class="actions">
       <a class="btn gray small" href="{{ url_for('profiles.profile') }}">Photo &amp; personal details</a>
       <a class="btn gray small" href="{{ url_for('module1.cv') }}">CV intelligence</a>
-      <a class="btn small gray" href="{{ url_for('module1.portfolio') }}">View digital resume</a>
+      <a class="btn small gray" href="{{ url_for('module1.portfolio') }}">View Digital Resume</a>
       <a class="btn small" href="{{ url_for('module1.profile_review') }}">Review &amp; confirm</a>
     </div>
   </div>
@@ -92,7 +93,8 @@
       {% if s.row.tuah_score is not none %}
       <span class="hint">
         Saved: {{ '%.2f'|format(s.row.tuah_score) }} points
-        &middot; {{ s.row.tuah_score|tuah_stars }} of 5 stars
+        &middot; {{ tuah_stars(s.row.tuah_score|tuah_stars, 'lg') }}
+        ({{ s.row.tuah_score|tuah_stars }} of 5 stars)
         &middot; matching contribution {{ (s.row.tuah_score|tuah_stars) * 20 }} out of 100.
       </span>
       {% endif %}

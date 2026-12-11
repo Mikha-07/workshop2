@@ -1,5 +1,6 @@
 {% extends "admin/layout.html" %}
 {% block title %}{{ s.full_name }}{% endblock %}
+{% from "_tuah_stars.html" import tuah_stars %}
 
 {% block body %}
 
@@ -19,7 +20,7 @@
         &middot; {{ s.programme or 'Programme not set' }}
         &middot; CGPA {{ '%.2f'|format(s.cgpa) if s.cgpa is not none else '-' }}
         &middot; TUAH {{ '%.2f'|format(s.tuah_score) if s.tuah_score is not none else 'not reported' }}
-        {% if s.tuah_score is not none %}({{ s.tuah_score|tuah_stars }} of 5 stars){% endif %}
+        {% if s.tuah_score is not none %}{{ tuah_stars(s.tuah_score|tuah_stars) }} ({{ s.tuah_score|tuah_stars }} of 5 stars){% endif %}
         {% if s.email %} &middot; {{ s.email }}{% endif %}
       </p>
       <p class="muted">
@@ -71,6 +72,7 @@
                value="{{ '%.2f'|format(s.tuah_score) if s.tuah_score is not none else '' }}">
         <span class="hint">
           {% if s.tuah_score is not none %}
+          {{ tuah_stars(s.tuah_score|tuah_stars, 'lg') }}
           {{ s.tuah_score|tuah_stars }} of 5 stars &middot; matching contribution
           {{ (s.tuah_score|tuah_stars) * 20 }} of 100. Leave empty if the student
           has not reported one.

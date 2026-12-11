@@ -1,6 +1,7 @@
 {% extends "employer/layout.html" %}
 {% block title %}Applicants{% endblock %}
 {% from "_pagination.html" import pager %}
+{% from "_tuah_stars.html" import tuah_stars %}
 
 {% block head_extra %}
 {{ super() }}
@@ -57,11 +58,24 @@
   {% endif %}
 </p>
 {% else %}
-<div class="wide"><table>
-  <tr><th>Student</th><th>Vacancy</th><th>Programme</th><th>Level</th><th>Match</th><th>TUAH</th><th>Status</th><th>Applied</th><th>Offer</th><th></th></tr>
+<div class="wide"><table class="applicants-table">
+  <colgroup>
+    <col style="width:12%">
+    <col style="width:22%">
+    <col style="width:14%">
+    <col style="width:8%">
+    <col style="width:8.5%">
+    <col style="width:10%">
+    <col style="width:8%">
+    <col style="width:8%">
+    <col style="width:8%">
+    <col style="width:8%">
+  </colgroup>
+  <thead><tr><th>Student</th><th>Vacancy</th><th>Programme</th><th>Level</th><th>Match</th><th>TUAH</th><th>Status</th><th>Applied</th><th>Offer</th><th></th></tr></thead>
+  <tbody>
   {% for a in applicants %}
   <tr>
-    <td>{{ a.full_name }}<br><span class="muted">{{ a.matric_no or '-' }}</span></td>
+    <td class="cell-name">{{ a.full_name }}<br><span class="muted">{{ a.matric_no or '-' }}</span></td>
     <td><a href="{{ url_for('employer.applicants', vacancy_id=a.vacancy_id) }}">{{ a.title }}</a></td>
     <td>{{ a.programme or '-' }}</td>
     <td><span class="tag applied">{{ a.qualification }}</span></td>
@@ -69,10 +83,11 @@
       {% if a.total_score is not none %}<b>{{ '%.1f'|format(a.total_score) }}%</b>{% else %}<span class="muted">Pending</span>{% endif %}
       {% if a.category %}<br><span class="match-pill {{ a.category.css }}">{{ a.category.label }}</span>{% endif %}
     </td>
-    <td>
+    <td class="cell-tuah">
       {% if a.tuah_score is not none %}
-      <b>{{ '%.0f'|format(a.tuah_score) }}</b>
-      <br><span class="muted">{{ a.tuah_band }}&nbsp;star{{ '' if a.tuah_band == 1 else 's' }}<br>= {{ a.tuah_band * 20 }}/100</span>
+      <b>{{ '%.0f'|format(a.tuah_score) }}</b><br>
+      {{ tuah_stars(a.tuah_band) }}
+      <br><span class="muted">= {{ a.tuah_band * 20 }}/100</span>
       {% else %}
       <span class="muted">Not reported</span>
       {% endif %}
@@ -87,6 +102,7 @@
     <td><a class="btn small gray" href="{{ url_for('employer.application_detail', application_id=a.application_id) }}">Details</a></td>
   </tr>
   {% endfor %}
+  </tbody>
 </table></div>
 {{ pager(pg, 'employer.all_applicants', {'q': q, 'status': wanted, 'sort': sort}) }}
 {% endif %}

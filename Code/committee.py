@@ -155,7 +155,8 @@ MY_STUDENTS_SQL = """
              WHERE a.student_id = s.student_id AND o.offer_status = 'accepted'
              ORDER BY o.responded_at DESC NULLS LAST LIMIT 1) AS placement_location,
            (SELECT pref_location FROM li_preference
-             WHERE student_id = s.student_id) AS pref_location
+             WHERE student_id = s.student_id) AS pref_location,
+           (s.resume_share_token IS NOT NULL) AS resume_shared
     FROM student s
     WHERE s.committee_id = %s
 """

@@ -606,7 +606,10 @@ def fduration(vacancy):
         return "%d week%s" % (weeks, "" if weeks == 1 else "s")
     months = vacancy.get("duration_months")
     if months:
-        return "%d month%s" % (months, "" if months == 1 else "s")
+        # The old column is in months. Show it in weeks, the unit every other
+        # page uses, instead of switching units for an old record.
+        converted = max(1, round(months * 4.345))
+        return "%d week%s" % (converted, "" if converted == 1 else "s")
     return "-"
 @bp.app_template_filter("fdate")
 def fdate(d):

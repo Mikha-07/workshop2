@@ -380,7 +380,8 @@ body.employer-ui {
 /* MAIN CONTENT */
 
 .employer-main {
-  width: min(100%, 1440px);
+  width: 100%;
+  max-width: none;
   min-width: 0;
   flex: 1;
   margin: 0 auto;
@@ -2799,6 +2800,12 @@ html.employer-dark img.brand-logo-dark { display: block; }
   .hero {
     border-radius: 14px;
     padding: 1.4rem;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .hero .actions {
+    width: 100%;
   }
 
   .stat {
@@ -2879,16 +2886,43 @@ html.employer-dark img.brand-logo-dark { display: block; }
 .repeat-remove:hover { color: var(--danger); }
 .share-box { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .share-box input { flex: 1; min-width: 240px; }
+.share-box form { margin: 0; }
+
+/* Full-width applicant tables. The wrapper scrolls on a narrow screen. */
+body.employer-ui .applicants-table { width: 100%; min-width: 1040px; table-layout: fixed; }
+.applicants-table th, .applicants-table td { padding: .65rem .7rem; vertical-align: top; }
+.applicants-table th { font-size: .7rem; }
+.applicants-table td { font-size: .86rem; overflow-wrap: break-word; }
+.applicants-table .cell-name { white-space: nowrap; }
+.applicants-table .cell-skills { white-space: normal; line-height: 1.45; }
+.applicants-table .cell-skills .ok, .applicants-table .cell-skills .miss { display: inline; }
+.applicants-table .cell-actions { white-space: normal; }
+.applicants-table .cell-actions .actions { display: flex; flex-direction: column; align-items: flex-start; gap: .35rem; margin: 0; }
+.applicants-table .cell-actions .btn, .applicants-table .cell-actions button { white-space: nowrap; }
+.applicants-table .cell-tuah { white-space: nowrap; }
+.applicants-table .cell-tuah .tuah-stars { font-size: .92rem; gap: .06rem; }
+.applicants-table .match-pill { white-space: normal; }
+.applicants-table .tag { font-size: .72rem; padding: .18rem .45rem; white-space: nowrap; }
+.applicants-table .match-pill { font-size: .72rem; padding: .18rem .5rem; }
+
+/* TUAH star band: five stars, filled up to the reported band. */
+.tuah-stars { display: inline-flex; align-items: center; gap: .1rem; color: #E2E8F0; font-size: 1.02rem; line-height: 1; vertical-align: middle; }
+.tuah-star { color: #E2E8F0; }
+.tuah-star.on { color: #F59E0B; }
+.tuah-stars.lg { font-size: 1.4rem; gap: .14rem; }
 
 @media (max-width: 800px) {
   .share-box input { min-width: 0; }
 }
 
 /* Section tabs: same card shape and blue accent as the workspace navigation */
-.m1-tabs { display: flex; flex-wrap: wrap; gap: .3rem; padding: .3rem; margin-bottom: 1.1rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-sm); }
-.m1-tab { padding: .5rem .95rem; border-radius: 9px; color: var(--muted); font-weight: 600; text-decoration: none; transition: background .15s ease, color .15s ease; }
-.m1-tab:hover { background: var(--primary-soft); color: var(--link); }
-.m1-tab.active { background: var(--primary); color: #fff; box-shadow: 0 1px 2px rgba(37,99,235,.24); }
+/* Profile navigation: plain text with a short underline on the active tab. */
+.m1-tabs { display: flex; flex-wrap: wrap; gap: 1.7rem; padding: 0; margin: 0 0 1.25rem; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+.m1-tab { position: relative; padding: .5rem 0 .72rem; border-radius: 0; color: var(--muted); font-size: .95rem; font-weight: 600; letter-spacing: .01em; text-decoration: none; transition: color .15s ease; }
+.m1-tab:hover { background: none; color: var(--ink); }
+.m1-tab::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px; background: transparent; transition: background .15s ease; }
+.m1-tab.active { background: none; color: var(--link); box-shadow: none; }
+.m1-tab.active::after { background: var(--primary); }
 
 /* Overview dashboard */
 .m1-progress { height: 8px; margin: .3rem 0 1rem; border-radius: 99px; overflow: hidden; background: #E2E8F0; }
@@ -2921,8 +2955,8 @@ html.employer-dark img.brand-logo-dark { display: block; }
 .m1-steps li::marker { color: var(--primary); font-weight: 700; }
 
 @media (max-width: 800px) {
-  .m1-tabs { gap: .2rem; }
-  .m1-tab { flex: 1 1 auto; padding: .45rem .6rem; font-size: .87rem; text-align: center; }
+  .m1-tabs { gap: .3rem 1.15rem; flex-wrap: wrap; overflow-x: visible; }
+  .m1-tab { flex: 0 0 auto; padding: .42rem 0 .55rem; font-size: .9rem; text-align: left; white-space: nowrap; }
   .m1-checklist, .m1-actions { grid-template-columns: 1fr; }
   .m1-drop { padding: 1.2rem .8rem; }
 }

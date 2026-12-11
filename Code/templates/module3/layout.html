@@ -117,12 +117,22 @@
 
       <a class="{% if request.endpoint in ('module1.cv', 'module1.cv_review') %}active{% endif %}"
          href="{{ url_for('module1.cv') }}"
-         title="CV intelligence">
+         title="CV Intelligence">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M6 3h8l4 4v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"></path>
           <path d="M13 3v5h5M8 13h7M8 17h5"></path>
         </svg>
-        <span>CV &amp; resume</span>
+        <span>CV Intelligence</span>
+      </a>
+
+      <a class="{% if request.endpoint == 'module1.portfolio' %}active{% endif %}"
+         href="{{ url_for('module1.portfolio') }}"
+         title="Digital Resume">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 4h16v16H4z"></path>
+          <path d="M8 8h8M8 12h8M8 16h5"></path>
+        </svg>
+        <span>Digital Resume</span>
       </a>
 
       <a href="{{ url_for('help_page') }}" title="Help and common questions">

@@ -3,7 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ p.person.full_name }} · LI-Match AI digital resume</title>
+  <title>{{ p.person.full_name }} · LI-Match AI Digital Resume</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
@@ -17,11 +19,13 @@
   </header>
 
   <main>
-    <p class="eyebrow">Digital resume</p>
+    <p class="eyebrow">Digital Resume</p>
+    {% set public = true %}
     {% include "module1/_portfolio_body.html" %}
     <p class="hint" style="margin-top:1.4rem">
-      This page shows only details the student confirmed. Report anything that
-      looks wrong to the LI committee member.
+      This Digital Resume is shared by the student and shows only details the
+      student confirmed. Report anything that looks wrong to the LI committee
+      member.
     </p>
   </main>
 </body>

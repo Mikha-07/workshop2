@@ -127,6 +127,13 @@ REQUIRED = [
             "index:ux_notification_dedupe",
         ),
     ),
+    (
+        "2026-12-11_resume_share_token.sql",
+        (
+            "column:student.resume_share_token",
+            "index:ux_student_resume_share_token",
+        ),
+    ),
 ]
 
 REMEDY = (

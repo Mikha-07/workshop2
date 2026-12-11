@@ -1,3 +1,4 @@
+{% set is_public = public|default(false) %}
 <div class="portfolio-head">
   <span class="avatar-lg initial">{{ (p.person.full_name or 'S')[:1]|upper }}</span>
   <div>
@@ -5,7 +6,7 @@
     <p class="muted">
       {{ p.person.programme or 'Programme not set' }}
       {% if p.person.cgpa is not none %}&middot; CGPA {{ '%.2f'|format(p.person.cgpa) }}{% endif %}
-      {% if p.person.matric_no %}&middot; {{ p.person.matric_no }}{% endif %}
+      {% if p.person.matric_no and not is_public %}&middot; {{ p.person.matric_no }}{% endif %}
     </p>
     {% if p.person.headline %}<p style="margin:.2rem 0 0">{{ p.person.headline }}</p>{% endif %}
   </div>
@@ -15,8 +16,8 @@
 
 <p class="muted">
   {% if p.person.location %}{{ p.person.location }}{% endif %}
-  {% if p.person.location and p.person.email %} &middot; {% endif %}
-  {% if p.person.email %}{{ p.person.email }}{% endif %}
+  {% if p.person.location and p.person.email and not is_public %} &middot; {% endif %}
+  {% if p.person.email and not is_public %}{{ p.person.email }}{% endif %}
 </p>
 
 <div class="panels">
@@ -37,7 +38,7 @@
     <ul class="list">
       {% if p.person.pref_location %}<li><span class="muted">Location</span><b>{{ p.person.pref_location }}</b></li>{% endif %}
       {% if p.person.pref_industry %}<li><span class="muted">Industry</span><b>{{ p.person.pref_industry }}</b></li>{% endif %}
-      {% if p.person.pref_duration_weeks %}<li><span class="muted">Duration</span><b>{{ p.person.pref_duration_weeks }} weeks</b></li>{% elif p.person.pref_duration_months %}<li><span class="muted">Duration</span><b>{{ p.person.pref_duration_months }} months</b></li>{% endif %}
+      {% if p.person.pref_duration_weeks %}<li><span class="muted">Duration</span><b>{{ p.person.pref_duration_weeks }} weeks</b></li>{% elif p.person.pref_duration_months %}<li><span class="muted">Duration</span><b>{{ (p.person.pref_duration_months * 4.345)|round|int }} weeks</b></li>{% endif %}
       {% if p.person.min_allowance %}<li><span class="muted">Minimum allowance</span><b>RM {{ '%.2f'|format(p.person.min_allowance) }}</b></li>{% endif %}
     </ul>
     {% endif %}
