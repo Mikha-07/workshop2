@@ -174,25 +174,66 @@
   {% if saved_skills %}
   <form method="post" action="{{ url_for('module1.profile_skills') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="wide"><table>
-      <tr><th>Skill</th><th>Level</th><th>Remove</th></tr>
-      {% for skill in saved_skills %}
-      <tr>
-        <td>{{ skill.skill_name }}</td>
-        <td>
-          <select name="skill_{{ skill.skill_id }}" aria-label="Level for {{ skill.skill_name }}">
-            {% for code, level in levels.items() %}
-            <option value="{{ code }}" {{ 'selected' if skill.proficiency == code }}>{{ level }}</option>
-            {% endfor %}
-          </select>
-        </td>
-        <td><input type="checkbox" name="remove_{{ skill.skill_id }}" value="1"
-                   aria-label="Remove {{ skill.skill_name }}"></td>
-      </tr>
+    <div class="skills-type-filter" data-skill-filter>
+      <span>Show:</span>
+      <button type="button" class="btn small" data-filter="all">All ({{ saved_skills|length }})</button>
+      {% for cat_code, cat_label in categories.items() %}
+      {% set rows = saved_skills|selectattr('category', 'equalto', cat_code)|list %}
+      {% if rows %}
+      <button type="button" class="btn small gray" data-filter="{{ cat_code }}">{{ cat_label }} ({{ rows|length }})</button>
+      {% endif %}
       {% endfor %}
-    </table></div>
+    </div>
+
+    <div class="skills-grid">
+      {% for cat_code, cat_label in categories.items() %}
+      {% set rows = saved_skills|selectattr('category', 'equalto', cat_code)|list %}
+      {% if rows %}
+      <div class="skill-type-block" data-type="{{ cat_code }}">
+        <div class="skill-type-head">
+          <span>{{ cat_label }}</span>
+          <span class="hint">{{ rows|length }}</span>
+        </div>
+        <div class="skill-tiles">
+          {% for skill in rows %}
+          <div class="skill-tile">
+            <input type="checkbox" name="remove_{{ skill.skill_id }}" value="1"
+                   aria-label="Remove {{ skill.skill_name }}">
+            <span class="skill-tile-name">{{ skill.skill_name }}</span>
+            <select name="skill_{{ skill.skill_id }}" aria-label="Level for {{ skill.skill_name }}">
+              {% for level_code, level in levels.items() %}
+              <option value="{{ level_code }}" {{ 'selected' if skill.proficiency == level_code }}>{{ level }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+      {% endfor %}
+    </div>
     <p class="actions"><button class="btn small" type="submit">Save skill levels</button></p>
   </form>
+  <script>
+  (() => {
+    const bar = document.querySelector('[data-skill-filter]');
+    if (!bar) return;
+    const blocks = Array.from(document.querySelectorAll('.skill-type-block'));
+    bar.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-filter]');
+      if (!button) return;
+      const wanted = button.dataset.filter;
+      bar.querySelectorAll('[data-filter]').forEach((other) => {
+        const on = other === button;
+        other.classList.toggle('gray', !on);
+        other.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      blocks.forEach((block) => {
+        block.hidden = wanted !== 'all' && block.dataset.type !== wanted;
+      });
+    });
+  })();
+  </script>
   {% else %}
   <p class="empty">No skills on your profile yet. Add them below, or upload a CV.</p>
   {% endif %}

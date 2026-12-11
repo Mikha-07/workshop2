@@ -119,7 +119,7 @@
       action="{{ url_for('employer.bulk_status') }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" name="next" value="{{ request.full_path }}">
-  <div class="bulk-bar">
+  <div class="bulk-bar" data-bulk-bar hidden>
     <span class="bulk-count" data-bulk-count>0 selected</span>
     <button class="btn small gray" type="button"
             data-compare-button data-compare-url="{{ url_for('employer.compare') }}"
@@ -148,7 +148,7 @@
   <thead><tr><th><span class="sr-only">Select</span></th><th>Rank</th><th>Student</th><th>Programme</th><th>Level</th><th>CGPA</th><th>Match</th><th>TUAH</th><th>Skills</th><th>Status</th><th>Action</th></tr></thead>
   <tbody>
   {% for a in applicants %}
-  <tr>
+  <tr data-applicant-row="{{ a.application_id }}">
     <td><input type="checkbox" form="applicant-actions" name="application_ids"
                value="{{ a.application_id }}" data-applicant-check
                aria-label="Select {{ a.full_name }}"></td>
@@ -181,7 +181,7 @@
 
 <div class="applicant-cards">
   {% for a in applicants %}
-  <article class="applicant-card">
+  <article class="applicant-card" data-applicant-row="{{ a.application_id }}">
     <div class="applicant-card-top">
       <label class="applicant-card-select">
         <input type="checkbox" form="applicant-actions" name="application_ids"
@@ -225,15 +225,29 @@
   const count = document.querySelector('[data-bulk-count]');
   const bulk = Array.from(document.querySelectorAll('[data-bulk-button]'));
   const compare = document.querySelector('[data-compare-button]');
+  const bar = document.querySelector('[data-bulk-bar]');
 
   const sync = () => {
     const selected = boxes.filter((box) => box.checked).length;
-    count.textContent = selected + ' selected';
+    if (count) count.textContent = selected + ' selected';
     bulk.forEach((button) => { button.disabled = selected === 0; });
     if (compare) compare.disabled = selected < 2 || selected > 3;
+    if (bar) bar.hidden = selected === 0;
   };
 
   boxes.forEach((box) => box.addEventListener('change', sync));
+
+  // A tap or click on the row or card selects it, unless the click was on a
+  // button, link or form control, which keeps its own behaviour.
+  document.querySelectorAll('[data-applicant-row]').forEach((row) => {
+    row.addEventListener('click', (event) => {
+      if (event.target.closest('a, button, input, select, textarea, label')) return;
+      const box = row.querySelector('[data-applicant-check]');
+      if (!box) return;
+      box.checked = !box.checked;
+      sync();
+    });
+  });
 
   if (compare) {
     compare.addEventListener('click', () => {

@@ -731,6 +731,7 @@ def next_profile_step(student, latest):
             "text": "A CV fills in your skills, education and experience automatically.",
             "label": "Upload a CV",
             "url": url_for("module1.cv"),
+            "guide": "Upload a PDF or DOCX of your CV. The system reads it and proposes your skills, education and experience.",
         }
     if latest and latest["review_status"] and latest["review_status"] != "confirmed":
         return {
@@ -738,6 +739,7 @@ def next_profile_step(student, latest):
             "text": "Check each value before it becomes part of your profile.",
             "label": "Review CV",
             "url": url_for("module1.cv_review", cv_id=latest["cv_id"]),
+            "guide": "Read each value and confirm the ones that look right. Fix the ones that do not before they go into your profile.",
         }
     if missing:
         return {
@@ -745,6 +747,7 @@ def next_profile_step(student, latest):
             "text": "Add: " + ", ".join(missing) + ".",
             "label": "Edit profile",
             "url": url_for("module1.profile"),
+            "guide": "Open your profile and fill in the missing details. Your match score goes up once these essentials are saved.",
         }
     if row.get("tuah_score") is None:
         return {
@@ -752,6 +755,7 @@ def next_profile_step(student, latest):
             "text": "Your TUAH band adds up to 20 points to each match.",
             "label": "Add TUAH",
             "url": url_for("module1.profile") + "#tuah",
+            "guide": "Add the TUAH score you calculated outside LI-Match. It is self-reported and helps raise your match score.",
         }
     if not student["skills"]:
         return {
@@ -759,12 +763,14 @@ def next_profile_step(student, latest):
             "text": "Skills are the largest part of the match score.",
             "label": "Add skills",
             "url": url_for("module1.profile") + "#skills",
+            "guide": "Pick the skills you have from the list, or type one by hand. Skills are the biggest part of each match score.",
         }
     return {
         "title": "Your profile is ready",
         "text": "Browse internships and apply to the ones that fit you.",
         "label": "Browse vacancies",
         "url": url_for("module3.vacancies"),
+        "guide": "Your profile is ready. Open vacancies, shortlist the ones that fit, and apply to the best match.",
     }
 
 
@@ -935,6 +941,7 @@ def profile_page(student, values, error=None, saved=False):
         saved=saved,
         taxonomy=skill_taxonomy(),
         saved_skills=student["skills"],
+        categories=options.SKILL_CATEGORIES,
         levels=PROFICIENCIES,
         programme_groups=options.programme_groups(),
         locations=options.LOCATIONS,

@@ -3047,6 +3047,7 @@ details.tuah-help .tuah-fineprint {
 .bulk-bar { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; padding: .55rem .7rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
 .bulk-count { font-weight: 650; margin-right: .3rem; }
 .bulk-bar .btn:disabled { opacity: .45; cursor: not-allowed; }
+.bulk-bar[hidden] { display: none; }
 
 .match-explain { margin: 0; }
 .match-explain summary { cursor: pointer; color: var(--link); font-weight: 650; }
@@ -3131,3 +3132,25 @@ details.tuah-help .tuah-fineprint {
 .vacancy-company { display: flex; align-items: center; gap: 8px; margin-top: 5px; }
 .vacancy-company-logo { width: 30px; height: 30px; flex: 0 0 30px; object-fit: contain; border: 1px solid var(--line); border-radius: 7px; background: #fff; padding: 2px; }
 .vacancy-company-logo-fallback { display: inline-flex; align-items: center; justify-content: center; color: var(--primary-dark); background: var(--primary-soft); font-size: 13px; font-weight: 700; }
+
+/* ===== Skills grid: compact tiles with type filter (CS / skills page) ===== */
+.skills-grid { display: grid; gap: 1rem; }
+.skill-type-block { display: contents; }
+.skill-type-head { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; margin: 1rem 0 .4rem; padding: 0 0 .4rem; border-bottom: 1px solid var(--line); }
+.skill-type-head span:first-child { font-size: .78rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--link); }
+.skill-type-head .hint { font-size: .78rem; color: var(--muted); }
+.skill-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.skill-tile { display: flex; align-items: center; gap: .6rem; padding: .6rem .6rem; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.skill-tile input[type="checkbox"] { margin: 0; }
+.skill-tile-name { flex: 1 1 8rem; font-size: .84rem; font-weight: 600; }
+.skill-tile select { flex: 0 0 7.4rem; margin: 0; }
+
+.skills-type-filter { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .5rem 0 .9rem; padding: .55rem .7rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.skills-type-filter span { font-size: .84rem; color: var(--muted); }
+.skills-type-filter .btn.small { background: var(--primary-soft); border-color: var(--line); color: var(--link); }
+
+/* Committee skills block: tiles instead of table */
+.committee-skills-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .7rem; }
+.committee-skill-tile { display: flex; align-items: center; gap: .7rem; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 11px; background: var(--card); }
+.committee-skill-tile .skill-name { flex: 1 1 auto; font-weight: 600; }
+.committee-skill-tile .proficiency { font-size: .82rem; color: var(--muted); }
