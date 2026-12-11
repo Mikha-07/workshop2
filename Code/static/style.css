@@ -3169,3 +3169,77 @@ details.tuah-help .tuah-fineprint {
 .committee-skill-tile { display: flex; align-items: center; gap: .7rem; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 11px; background: var(--card); }
 .committee-skill-tile .skill-name { flex: 1 1 auto; font-weight: 600; }
 .committee-skill-tile .proficiency { font-size: .82rem; color: var(--muted); }
+
+/* ==========================================
+   MOBILE VIEW - ADMIN AND COMMITTEE LISTS
+   ========================================== */
+
+@media (max-width: 700px) {
+
+  /* Heading and page buttons stack instead of squeezing. */
+  body.admin-ui .row,
+  body.employer-ui .row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  body.admin-ui .row .actions,
+  body.employer-ui .row .actions {
+    width: 100%;
+  }
+
+  /* Filters become one column with full-width inputs. */
+  .admin-filter {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: .55rem;
+  }
+
+  .admin-filter label { width: 100%; }
+
+  .admin-filter select,
+  .admin-filter input,
+  .admin-filter input[type="search"],
+  body.employer-ui .admin-filter select,
+  body.employer-ui .admin-filter input,
+  body.employer-ui .admin-inline select {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .admin-filter .btn { width: 100%; }
+
+  /* Tables scroll sideways and keep a readable column width. */
+  .wide {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+  }
+
+  .wide table { min-width: 640px; }
+  .wide th { white-space: nowrap; }
+  .wide th, .wide td { padding: .55rem .65rem; }
+  .wide td { font-size: .84rem; }
+
+  /* Bigger tick boxes are easier to tap. */
+  .wide input[type="checkbox"] { width: 20px; height: 20px; }
+
+  /* The programme bar sits below the table in one column. */
+  .bulk-bar {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: .5rem;
+  }
+
+  .bulk-bar label { margin: 0; }
+
+  .bulk-bar select,
+  .bulk-bar .btn { width: 100%; }
+
+  .pager-nav { gap: .4rem; }
+}
+
+@media (max-width: 420px) {
+  .wide table { min-width: 560px; }
+  .wide th, .wide td { padding: .5rem .55rem; font-size: .8rem; }
+}
