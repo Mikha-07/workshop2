@@ -1,4 +1,5 @@
 {% set is_public = public|default(false) %}
+{% set shown = sections|default({}) %}
 <div class="portfolio-head">
   <span class="avatar-lg initial">{{ (p.person.full_name or 'S')[:1]|upper }}</span>
   <div>
@@ -21,6 +22,7 @@
 </p>
 
 <div class="panels">
+  {% if shown.get('skills', true) %}
   <section class="panel">
     <h2>Skills</h2>
     {% if p.skills %}
@@ -43,7 +45,9 @@
     </ul>
     {% endif %}
   </section>
+  {% endif %}
 
+  {% if shown.get('education', true) %}
   <section class="panel">
     <h2>Education</h2>
     {% for item in p.education %}
@@ -61,8 +65,10 @@
     <p class="empty">No education confirmed yet.</p>
     {% endfor %}
   </section>
+  {% endif %}
 </div>
 
+{% if shown.get('experience', true) %}
 <section class="section">
   <h2>Work experience</h2>
   {% for item in p.experience %}
@@ -79,8 +85,10 @@
   <p class="empty">No work experience confirmed yet.</p>
   {% endfor %}
 </section>
+{% endif %}
 
 <div class="panels">
+  {% if shown.get('projects', true) %}
   <section class="panel">
     <h2>Projects</h2>
     {% for item in p.projects %}
@@ -97,7 +105,9 @@
     <p class="empty">No projects confirmed yet.</p>
     {% endfor %}
   </section>
+  {% endif %}
 
+  {% if shown.get('certifications', true) %}
   <section class="panel">
     <h2>Certifications</h2>
     {% for item in p.certifications %}
@@ -112,4 +122,5 @@
     <p class="empty">No certifications confirmed yet.</p>
     {% endfor %}
   </section>
+  {% endif %}
 </div>

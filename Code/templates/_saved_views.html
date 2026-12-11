@@ -1,0 +1,75 @@
+<div class="saved-views" data-saved-views="{{ saved_key }}">
+  <div class="saved-views-head">
+    <b>Saved views</b>
+    <div class="saved-view-form">
+      <label class="sr-only" for="saved-view-name-{{ saved_key }}">View name</label>
+      <input id="saved-view-name-{{ saved_key }}" type="text" maxlength="40"
+             placeholder="e.g. Python, 16+ weeks">
+      <button class="btn small gray" type="button" data-save-view>Save this view</button>
+    </div>
+  </div>
+  <div class="saved-view-list" data-saved-view-list></div>
+  <p class="hint" data-saved-view-empty>Save the current filters to use them again.</p>
+</div>
+
+<script>
+(() => {
+  const root = document.querySelector('[data-saved-views="{{ saved_key }}"]');
+  if (!root) return;
+
+  const key = 'limatch.views.{{ saved_key }}';
+  const list = root.querySelector('[data-saved-view-list]');
+  const empty = root.querySelector('[data-saved-view-empty]');
+  const name = root.querySelector('#saved-view-name-{{ saved_key }}');
+
+  const read = () => {
+    try { return JSON.parse(localStorage.getItem(key) || '[]'); }
+    catch (_) { return []; }
+  };
+  const write = (views) => {
+    try { localStorage.setItem(key, JSON.stringify(views)); } catch (_) {}
+  };
+
+  const render = () => {
+    const views = read();
+    list.textContent = '';
+    empty.hidden = views.length > 0;
+
+    views.forEach((view, index) => {
+      const chip = document.createElement('span');
+      chip.className = 'saved-view';
+
+      const link = document.createElement('a');
+      link.href = view.query || window.location.pathname;
+      link.textContent = view.name;
+      chip.appendChild(link);
+
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'saved-view-remove';
+      remove.setAttribute('aria-label', 'Delete saved view ' + view.name);
+      remove.textContent = '×';
+      remove.addEventListener('click', () => {
+        const next = read();
+        next.splice(index, 1);
+        write(next);
+        render();
+      });
+      chip.appendChild(remove);
+      list.appendChild(chip);
+    });
+  };
+
+  root.querySelector('[data-save-view]').addEventListener('click', () => {
+    const label = (name.value || '').trim();
+    if (!label) { name.focus(); return; }
+    const views = read();
+    views.unshift({ name: label, query: window.location.pathname + window.location.search });
+    write(views.slice(0, 8));
+    name.value = '';
+    render();
+  });
+
+  render();
+})();
+</script>

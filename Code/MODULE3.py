@@ -598,6 +598,15 @@ def vacancy_row(v, applications, current_match=None):
 
 # ---------- template helpers ----------
 
+def _weeks(vacancy):
+    """Duration in weeks, using the old month value when weeks is empty."""
+    weeks = vacancy.get("duration_weeks")
+    if weeks:
+        return weeks
+    months = vacancy.get("duration_months")
+    return max(1, round(months * 4.345)) if months else None
+
+
 @bp.app_template_filter("fduration")
 def fduration(vacancy):
     """A vacancy duration in weeks, falling back to the old month value."""
@@ -830,6 +839,8 @@ def vacancies():
     loc = request.args.get("location", "")
     city = request.args.get("city", "").strip().lower()
     postcode = request.args.get("postcode", "").strip()
+    max_weeks = request.args.get("max_weeks", "").strip()
+    min_allowance = request.args.get("min_allowance", "").strip()
     sort = request.args.get("sort", "match")
     applied = {a["vacancy_id"]: a for a in load_applications(g.student)}
     qual = qualification.of_student(g.student["student_id"], g.student["programme"])
@@ -856,6 +867,17 @@ def vacancies():
     if postcode:
         # A prefix finds every postcode in one district, a full one finds a town.
         rows = [r for r in rows if (r["v"].get("postcode") or "").startswith(postcode)]
+    if max_weeks.isdigit():
+        limit = int(max_weeks)
+        rows = [r for r in rows if _weeks(r["v"]) is not None
+                and _weeks(r["v"]) <= limit]
+    else:
+        max_weeks = ""
+    if min_allowance.isdigit():
+        minimum = int(min_allowance)
+        rows = [r for r in rows if (r["v"].get("allowance") or 0) >= minimum]
+    else:
+        min_allowance = ""
     keys = {"match": lambda r: -r["match"]["total_score"], "allowance": lambda r: -r["v"]["allowance"],
             "newest": lambda r: -(r["v"]["published_at"].timestamp() if r["v"]["published_at"] else 0)}
     rows = sorted(rows, key=keys.get(sort, keys["match"]))
@@ -869,6 +891,7 @@ def vacancies():
                            loc=loc, sort=sort, locations=locations, qual=qual,
                            city=request.args.get("city", ""),
                            postcode=request.args.get("postcode", ""),
+                           max_weeks=max_weeks, min_allowance=min_allowance,
                            cities=sorted({r["v"].get("city") for r in all_rows if r["v"].get("city")}),
                            placed=accepted_offer(g.student["student_id"]))
 

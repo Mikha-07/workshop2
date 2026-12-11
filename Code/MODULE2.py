@@ -1488,6 +1488,7 @@ def applicants(vacancy_id):
         row["total_score"] = match.get("total_score")
         row["matched_skills"] = match.get("matched_skills", [])
         row["missing_skills"] = match.get("missing_skills", [])
+        row["match"] = match
         row["category"] = explain.category(row["total_score"])
         row["tuah_raw"] = student.get("tuah_score") if student else None
         row["tuah_band"] = (
@@ -1570,7 +1571,72 @@ def applicants(vacancy_id):
     )
 
 
-# ---------- one applicant ----------
+# ---------- compare applicants ----------
+@bp.route("/compare")
+@employer_only
+def compare():
+    """Compare two or three applicants side by side.
+
+    The page uses the same live match calculation as the applicant list, so
+    the numbers and missing skills agree with the individual pages.
+    """
+    ids = []
+    for value in request.args.getlist("ids") + request.args.getlist("application_ids"):
+        for part in value.split(","):
+            part = part.strip()
+            if part.isdigit() and int(part) not in ids:
+                ids.append(int(part))
+
+    if not 2 <= len(ids) <= 3:
+        abort(400)
+
+    rows = query(
+        """
+        SELECT a.application_id, a.status, a.vacancy_id,
+               s.student_id, s.full_name, s.matric_no, s.programme, s.cgpa,
+               v.title
+        FROM application a
+        JOIN vacancy v ON v.vacancy_id = a.vacancy_id
+        JOIN student s ON s.student_id = a.student_id
+        WHERE a.application_id = ANY(%s)
+          AND v.company_id=%s
+          AND v.deleted_at IS NULL
+        """,
+        (ids, g.company["company_id"]),
+    )
+
+    if len(rows) != len(ids):
+        abort(404)
+    if len({row["vacancy_id"] for row in rows}) != 1:
+        abort(400)
+
+    vacancy_id = rows[0]["vacancy_id"]
+    found = matching.load_vacancies([vacancy_id], published_only=False)
+    vacancy = found[0] if found else None
+    students = {
+        s["student_id"]: s
+        for s in matching.load_students({row["student_id"] for row in rows})
+    }
+    levels = qualification.levels_for(row["student_id"] for row in rows)
+
+    for row in rows:
+        student = students.get(row["student_id"])
+        match = matching.score(student, vacancy) if student and vacancy else {}
+        row["match"] = match
+        row["total_score"] = match.get("total_score")
+        row["matched_skills"] = match.get("matched_skills", [])
+        row["missing_skills"] = match.get("missing_skills", [])
+        row["qualification"] = qualification.LEVELS[levels[row["student_id"]]]
+        row["tuah"] = student.get("tuah_score") if student else None
+        row["tuah_band"] = tuah.star_rating(row["tuah"]) if row["tuah"] is not None else None
+
+    rows.sort(key=lambda row: (row["total_score"] is None,
+                               -(row["total_score"] or 0)))
+
+    return page("compare.html", rows=rows, vacancy=vacancy, ids=ids)
+
+
+# ---------- one applicant ----------
 @bp.route("/applications/<int:application_id>")
 @employer_only
 def application_detail(application_id):
@@ -1768,7 +1834,47 @@ def set_status(application_id):
     )
 
 
-# ---------- interviews ----------
+@bp.route("/applications/bulk-status", methods=["POST"])
+@employer_only
+def bulk_status():
+    """Shortlist or reject several applicants in one step."""
+    new_status = request.form.get("status")
+    allowed = {
+        "shortlisted": ["applied"],
+        "rejected": ["applied", "shortlisted", "interview"],
+    }
+
+    ids = []
+    for value in request.form.getlist("application_ids"):
+        if value.isdigit() and int(value) not in ids:
+            ids.append(int(value))
+
+    if new_status not in allowed or not ids or len(ids) > 100:
+        abort(400)
+
+    applications = [get_application(application_id) for application_id in ids]
+    if any(a["status"] not in allowed[new_status] for a in applications):
+        abort(400)
+
+    def work(cur):
+        for a in applications:
+            message = (
+                f'Your application for "{a["title"]}" '
+                f'was {new_status}.'
+            )
+            change_status(cur, a, new_status, message)
+
+    transaction(work)
+    suffix = "" if len(applications) == 1 else "s"
+    flash(f"{len(applications)} application{suffix} {new_status}.", "success")
+
+    back = request.form.get("next") or ""
+    if not back.startswith("/") or back.startswith("//"):
+        back = url_for("employer.all_applicants")
+    return redirect(back)
+
+
+# ---------- interviews ----------
 # Interviews are arranged in Malaysia time: that is what the employer types into
 # the form and what every page shows. They are stored as UTC like every other
 # timestamp (MODULE3.fdt converts them back for display).

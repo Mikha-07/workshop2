@@ -50,6 +50,24 @@
       <span class="hint">Five digits. The first two find a whole district.</span>
     </label>
     <label>
+      Duration
+      <select name="max_weeks">
+        <option value="">Any length</option>
+        {% for weeks in [8, 12, 16, 20, 24, 36] %}
+        <option value="{{ weeks }}" {% if max_weeks == weeks|string %}selected{% endif %}>Up to {{ weeks }} weeks</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>
+      Minimum allowance
+      <select name="min_allowance">
+        <option value="">Any allowance</option>
+        {% for amount in [500, 800, 1000, 1500] %}
+        <option value="{{ amount }}" {% if min_allowance == amount|string %}selected{% endif %}>RM {{ amount }} or more</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>
       Sort by
       <select name="sort">
         <option value="match" {% if sort == 'match' %}selected{% endif %}>Best match</option>
@@ -97,6 +115,6 @@
   </tr>
   {% endfor %}
 </table></div>
-{{ pager(pg, 'module3.vacancies', {'q': q, 'location': loc, 'city': city, 'postcode': postcode, 'sort': sort}) }}
+{{ pager(pg, 'module3.vacancies', {'q': q, 'location': loc, 'city': city, 'postcode': postcode, 'max_weeks': max_weeks, 'min_allowance': min_allowance, 'sort': sort}) }}
 {% endif %}
 {% endblock %}

@@ -57,6 +57,24 @@
     </form>
     {% endif %}
   </div>
+  <form method="post" action="{{ url_for('module1.save_portfolio_sections') }}" class="resume-sections">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p><b>What the shared page shows</b></p>
+    <p class="hint" style="margin:0 0 .5rem">
+      Untick a section to hide it from the shared page. Your profile keeps the
+      records; only the Digital Resume hides them.
+    </p>
+    <div class="checks">
+      {% for key, label in section_options %}
+      <label class="check">
+        <input type="checkbox" name="{{ key }}" {% if sections.get(key) %}checked{% endif %}>
+        {{ label }}
+      </label>
+      {% endfor %}
+    </div>
+    <button class="btn small gray" type="submit" style="margin-top:.6rem">Save sections</button>
+  </form>
+
   <p class="hint" style="margin:.55rem 0 0">
     {% if share_url %}
     Copy this link now. It is shown only once; LI-Match stores only a one-way

@@ -134,6 +134,12 @@ REQUIRED = [
             "index:ux_student_resume_share_token",
         ),
     ),
+    (
+        "2026-12-11_resume_sections.sql",
+        (
+            "column:student.resume_share_sections",
+        ),
+    ),
 ]
 
 REMEDY = (

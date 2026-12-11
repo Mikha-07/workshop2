@@ -1,0 +1,95 @@
+{% extends "employer/layout.html" %}
+{% block title %}Compare applicants{% endblock %}
+{% from "_tuah_stars.html" import tuah_stars %}
+
+{% block head_extra %}
+{{ super() }}
+<link rel="stylesheet" href="{{ url_for('static', filename='explain.css') }}">
+{% endblock %}
+
+{% block body %}
+<p><a href="{{ url_for('employer.applicants', vacancy_id=vacancy.vacancy_id) }}">&larr; Back to applicants</a></p>
+
+<h1>Compare applicants</h1>
+<p class="muted">{{ vacancy.title if vacancy else 'Vacancy' }} &middot; {{ rows|length }} students</p>
+
+{% if not vacancy %}
+<p class="empty">This vacancy is no longer available.</p>
+{% else %}
+<div class="wide compare-wrap">
+  <table class="compare-table">
+    <thead>
+      <tr>
+        <th scope="col">Detail</th>
+        {% for a in rows %}
+        <th scope="col">
+          <a href="{{ url_for('employer.application_detail', application_id=a.application_id) }}">{{ a.full_name }}</a>
+          <span class="muted">{{ a.matric_no or '-' }}</span>
+        </th>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <th scope="row">Match</th>
+        {% for a in rows %}
+        <td><b>{{ '%.1f'|format(a.total_score) }}%</b></td>
+        {% endfor %}
+      </tr>
+      <tr>
+        <th scope="row">TUAH stars</th>
+        {% for a in rows %}
+        <td>
+          {% if a.tuah is not none %}
+          {{ tuah_stars(a.tuah_band) }} <span class="muted">{{ '%.0f'|format(a.tuah) }}</span>
+          {% else %}<span class="muted">Not reported</span>{% endif %}
+        </td>
+        {% endfor %}
+      </tr>
+      <tr>
+        <th scope="row">CGPA</th>
+        {% for a in rows %}<td>{{ '%.2f'|format(a.cgpa) if a.cgpa is not none else '-' }}</td>{% endfor %}
+      </tr>
+      <tr>
+        <th scope="row">Programme</th>
+        {% for a in rows %}<td>{{ a.programme or '-' }}</td>{% endfor %}
+      </tr>
+      <tr>
+        <th scope="row">Level</th>
+        {% for a in rows %}<td><span class="tag applied">{{ a.qualification }}</span></td>{% endfor %}
+      </tr>
+      <tr>
+        <th scope="row">Status</th>
+        {% for a in rows %}<td><span class="tag {{ a.status }}">{{ a.status }}</span></td>{% endfor %}
+      </tr>
+      <tr>
+        <th scope="row">Matched skills</th>
+        {% for a in rows %}
+        <td><span class="ok">{{ a.matched_skills|join(', ') or 'None' }}</span></td>
+        {% endfor %}
+      </tr>
+      <tr>
+        <th scope="row">Missing skills</th>
+        {% for a in rows %}
+        <td><span class="miss">{{ a.missing_skills|join(', ') or 'None' }}</span></td>
+        {% endfor %}
+      </tr>
+      <tr>
+        <th scope="row">Points by part</th>
+        {% for a in rows %}
+        <td>
+          {% set weights = a.match.weights_used if a.match else {} %}
+          <span class="muted">
+            Skills {{ '%.0f'|format((a.match.skill_score or 0) * weights.get('skills', 0)) if a.match and a.match.skill_score is not none else '-' }}
+            &middot; CGPA {{ '%.0f'|format((a.match.cgpa_score or 0) * weights.get('cgpa', 0)) if a.match and a.match.cgpa_score is not none else '-' }}
+            &middot; Programme {{ '%.0f'|format((a.match.programme_score or 0) * weights.get('programme', 0)) if a.match and a.match.programme_score is not none else '-' }}
+            &middot; TUAH {{ '%.0f'|format((a.match.tuah_score or 0) * weights.get('tuah', 0)) if a.match and a.match.tuah_score is not none else '-' }}
+          </span>
+        </td>
+        {% endfor %}
+      </tr>
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

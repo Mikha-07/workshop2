@@ -720,6 +720,54 @@ def latest_cv(student):
     return (active or cvs or [None])[0]
 
 
+def next_profile_step(student, latest):
+    """One clear action that will improve this student's profile the most."""
+    row = student["row"]
+    missing = matching_completeness(student)["missing"]
+
+    if not student["cvs"]:
+        return {
+            "title": "Upload your first CV",
+            "text": "A CV fills in your skills, education and experience automatically.",
+            "label": "Upload a CV",
+            "url": url_for("module1.cv"),
+        }
+    if latest and latest["review_status"] and latest["review_status"] != "confirmed":
+        return {
+            "title": "Confirm the details read from your CV",
+            "text": "Check each value before it becomes part of your profile.",
+            "label": "Review CV",
+            "url": url_for("module1.cv_review", cv_id=latest["cv_id"]),
+        }
+    if missing:
+        return {
+            "title": "Complete the details that lower your match",
+            "text": "Add: " + ", ".join(missing) + ".",
+            "label": "Edit profile",
+            "url": url_for("module1.profile"),
+        }
+    if row.get("tuah_score") is None:
+        return {
+            "title": "Report your TUAH Index",
+            "text": "Your TUAH band adds up to 20 points to each match.",
+            "label": "Add TUAH",
+            "url": url_for("module1.profile") + "#tuah",
+        }
+    if not student["skills"]:
+        return {
+            "title": "Add your skills",
+            "text": "Skills are the largest part of the match score.",
+            "label": "Add skills",
+            "url": url_for("module1.profile") + "#skills",
+        }
+    return {
+        "title": "Your profile is ready",
+        "text": "Browse internships and apply to the ones that fit you.",
+        "label": "Browse vacancies",
+        "url": url_for("module3.vacancies"),
+    }
+
+
 @bp.route("/student/")
 @student_required
 def dashboard(student):
@@ -744,6 +792,7 @@ def dashboard(student):
             1 for cv in cvs
             if cv["review_status"] and cv["review_status"] != "confirmed"
         ),
+        next_step=next_profile_step(student, latest),
         skill_count=len(skills),
         skill_categories=[
             (options.SKILL_CATEGORIES.get(code, code),
@@ -2112,6 +2161,29 @@ def share_token_hash(student_id):
     return row["resume_share_token"] if row else None
 
 
+RESUME_SECTIONS = (
+    ("skills", "Skills and preferences"),
+    ("education", "Education"),
+    ("experience", "Work experience"),
+    ("projects", "Projects"),
+    ("certifications", "Certifications"),
+)
+
+
+def resume_sections(student_id):
+    """Which parts of the Digital Resume the student shares. Default: all."""
+    row = query(
+        "SELECT resume_share_sections FROM student WHERE student_id=%s",
+        (student_id,),
+        one=True,
+    )
+    saved = (row["resume_share_sections"] if row else None) or ""
+    chosen = {part.strip() for part in saved.split(",") if part.strip()}
+    if not chosen:
+        return {key: True for key, _ in RESUME_SECTIONS}
+    return {key: key in chosen for key, _ in RESUME_SECTIONS}
+
+
 @bp.route("/student/portfolio")
 @student_required
 def portfolio(student):
@@ -2121,7 +2193,9 @@ def portfolio(student):
     return render_template("module1/portfolio.html", s=student, p=data,
                            share_url=None, sharing_on=bool(token_hash),
                            new_link=False, levels=PROFICIENCIES,
-                           status_labels=PROFILE_STATUS)
+                           status_labels=PROFILE_STATUS,
+                           sections=resume_sections(student_id),
+                           section_options=RESUME_SECTIONS)
 
 
 @bp.route("/student/portfolio/share", methods=["POST"])
@@ -2151,7 +2225,33 @@ def share_portfolio(student):
     return render_template("module1/portfolio.html", s=student, p=data,
                            share_url=share_url, sharing_on=True,
                            new_link=True, levels=PROFICIENCIES,
-                           status_labels=PROFILE_STATUS)
+                           status_labels=PROFILE_STATUS,
+                           sections=resume_sections(student_id),
+                           section_options=RESUME_SECTIONS)
+
+
+@bp.route("/student/portfolio/sections", methods=["POST"])
+@student_required
+def save_portfolio_sections(student):
+    """Choose which confirmed sections a shared Digital Resume shows."""
+    student_id = student["row"]["student_id"]
+    chosen = [
+        key for key, _ in RESUME_SECTIONS
+        if request.form.get(key) == "on"
+    ]
+
+    if not chosen:
+        flash("Keep at least one section in your Digital Resume.", "error")
+        return redirect(url_for("module1.portfolio"))
+
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "UPDATE student SET resume_share_sections=%s WHERE student_id=%s",
+            ("".join(key + "," for key in chosen), student_id),
+        )
+
+    flash("Digital Resume sections saved.", "success")
+    return redirect(url_for("module1.portfolio"))
 
 
 @bp.route("/student/portfolio/share/revoke", methods=["POST"])
@@ -2231,6 +2331,7 @@ def resume_public(token):
         p=data,
         levels=PROFICIENCIES,
         public=True,
+        sections=resume_sections(row["student_id"]),
     ))
     page.headers["Cache-Control"] = "private, no-store"
     page.headers["X-Robots-Tag"] = "noindex, nofollow"

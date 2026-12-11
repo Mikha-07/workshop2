@@ -10,14 +10,64 @@
 
 {% macro reject_form(a) %}
 <form method="post" action="{{ url_for('employer.set_status', application_id=a.application_id) }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <button class="btn small gray" name="status" value="rejected">Reject</button>
 </form>
+{% endmacro %}
+
+{% macro applicant_actions(a) %}
+  <a class="btn small gray" href="{{ url_for('employer.application_detail', application_id=a.application_id) }}">Details</a>
+  {% if a.status == 'applied' %}
+    <form method="post" action="{{ url_for('employer.set_status', application_id=a.application_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn small" name="status" value="shortlisted">Shortlist</button>
+    </form>
+    {{ reject_form(a) }}
+  {% elif a.status == 'shortlisted' %}
+    <a class="btn small" href="{{ url_for('employer.schedule_interview', application_id=a.application_id) }}">Schedule interview</a>
+    {{ reject_form(a) }}
+  {% elif a.status == 'interview' %}
+    <a class="btn small" href="{{ url_for('employer.make_offer', application_id=a.application_id) }}">Make offer</a>
+    <a class="btn small gray" href="{{ url_for('employer.schedule_interview', application_id=a.application_id) }}">Add interview</a>
+    {{ reject_form(a) }}
+  {% elif a.status == 'offered' and a.offer %}
+    <a class="btn small" href="{{ url_for('employer.application_detail', application_id=a.application_id) }}">Make another offer</a>
+    <span class="muted">Offer: <span class="tag {{ a.offer.offer_status }}">{{ a.offer.offer_status.replace('_', ' ') | title }}</span></span>
+  {% elif a.status == 'offered' %}
+    <span class="muted">Offer sent &middot; pending response</span>
+  {% endif %}
+{% endmacro %}
+
+{% macro match_details(a) %}
+  {% if a.match and a.total_score is not none %}
+  <details class="match-explain">
+    <summary><b>{{ '%.1f'|format(a.total_score) }}%</b></summary>
+    {% set weights = a.match.weights_used or {} %}
+    <ul class="match-parts">
+      {% for label, score, key in [
+        ('Skills', a.match.skill_score, 'skills'),
+        ('CGPA', a.match.cgpa_score, 'cgpa'),
+        ('Programme', a.match.programme_score, 'programme'),
+        ('TUAH', a.match.tuah_score, 'tuah')
+      ] %}
+      {% if score is not none %}
+      <li><span>{{ label }}</span><b>{{ '%.1f'|format(score * weights.get(key, 0)) }} pts</b></li>
+      {% endif %}
+      {% endfor %}
+    </ul>
+    <p class="hint">Points are score &times; the weight for this vacancy.</p>
+  </details>
+  {% else %}
+  <b>Pending</b>
+  {% endif %}
+  {% if a.category %}<br><span class="match-pill {{ a.category.css }}">{{ a.category.label }}</span>{% endif %}
 {% endmacro %}
 
 {% block body %}
 <p><a href="{{ url_for('employer.dashboard') }}">Back to dashboard</a></p>
 <h1>{{ vacancy.title }}</h1>
+
+{% include "employer/_flash.html" %}
 
 <form class="table-tools" method="get">
   <label>Search
@@ -43,6 +93,9 @@
   </div>
 </form>
 
+{% set saved_key = 'vacancy-' ~ vacancy.vacancy_id %}
+{% include "_saved_views.html" %}
+
 <p class="muted">
   {{ total_applicants }} applicant{{ '' if total_applicants == 1 else 's' }} in total.
   A match below 100% means part of the vacancy's requirements could not be
@@ -62,32 +115,49 @@
   {% endif %}
 </p>
 {% else %}
-<div class="wide"><table class="applicants-table">
+<form id="applicant-actions" class="applicant-actions" method="post"
+      action="{{ url_for('employer.bulk_status') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="next" value="{{ request.full_path }}">
+  <div class="bulk-bar">
+    <span class="bulk-count" data-bulk-count>0 selected</span>
+    <button class="btn small gray" type="button"
+            data-compare-button data-compare-url="{{ url_for('employer.compare') }}"
+            disabled>Compare (2 to 3)</button>
+    <button class="btn small" type="submit" name="status" value="shortlisted"
+            data-bulk-button disabled>Shortlist selected</button>
+    <button class="btn small gray" type="submit" name="status" value="rejected"
+            data-bulk-button disabled>Reject selected</button>
+  </div>
+</form>
+
+<div class="wide applicants-wide"><table class="applicants-table">
   <colgroup>
+    <col style="width:3%">
     <col style="width:4%">
     <col style="width:10%">
     <col style="width:12.5%">
-    <col style="width:7.5%">
+    <col style="width:7%">
     <col style="width:4.5%">
-    <col style="width:7.5%">
-    <col style="width:9.5%">
-    <col style="width:21.5%">
+    <col style="width:8%">
     <col style="width:9%">
-    <col style="width:15%">
+    <col style="width:20%">
+    <col style="width:9%">
+    <col style="width:13%">
   </colgroup>
-  <thead><tr><th>Rank</th><th>Student</th><th>Programme</th><th>Level</th><th>CGPA</th><th>Match</th><th>TUAH</th><th>Skills</th><th>Status</th><th>Action</th></tr></thead>
+  <thead><tr><th><span class="sr-only">Select</span></th><th>Rank</th><th>Student</th><th>Programme</th><th>Level</th><th>CGPA</th><th>Match</th><th>TUAH</th><th>Skills</th><th>Status</th><th>Action</th></tr></thead>
   <tbody>
   {% for a in applicants %}
   <tr>
+    <td><input type="checkbox" form="applicant-actions" name="application_ids"
+               value="{{ a.application_id }}" data-applicant-check
+               aria-label="Select {{ a.full_name }}"></td>
     <td>{% if a.rank %}{{ a.rank }}{% else %}&ndash;{% endif %}</td>
     <td class="cell-name">{{ a.full_name }}<br><span class="muted">{{ a.matric_no }}</span></td>
     <td>{{ a.programme }}</td>
     <td><span class="tag applied">{{ a.qualification }}</span></td>
     <td>{{ a.cgpa }}</td>
-    <td>
-      <b>{% if a.total_score is not none %}{{ '%.1f'|format(a.total_score) }}%{% else %}Pending{% endif %}</b>
-      {% if a.category %}<br><span class="match-pill {{ a.category.css }}">{{ a.category.label }}</span>{% endif %}
-    </td>
+    <td>{{ match_details(a) }}</td>
     <td class="cell-tuah">
       {% if a.tuah_raw is not none %}
       <b>{{ '%.0f'|format(a.tuah_raw) }}</b><br>
@@ -103,32 +173,77 @@
       <span class="muted">{{ (a.matched_skills or [])|length }} matched &middot; {{ (a.missing_skills or [])|length }} not identified</span>
     </td>
     <td><span class="tag {{ a.status }}">{{ a.status }}</span></td>
-    <td class="cell-actions"><div class="actions">
-      <a class="btn small gray" href="{{ url_for('employer.application_detail', application_id=a.application_id) }}">Details</a>
-      {% if a.status == 'applied' %}
-        <form method="post" action="{{ url_for('employer.set_status', application_id=a.application_id) }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button class="btn small" name="status" value="shortlisted">Shortlist</button>
-        </form>
-        {{ reject_form(a) }}
-      {% elif a.status == 'shortlisted' %}
-        <a class="btn small" href="{{ url_for('employer.schedule_interview', application_id=a.application_id) }}">Schedule interview</a>
-        {{ reject_form(a) }}
-      {% elif a.status == 'interview' %}
-        <a class="btn small" href="{{ url_for('employer.make_offer', application_id=a.application_id) }}">Make offer</a>
-        <a class="btn small gray" href="{{ url_for('employer.schedule_interview', application_id=a.application_id) }}">Add interview</a>
-        {{ reject_form(a) }}
-      {% elif a.status == 'offered' and a.offer %}
-        <a class="btn small" href="{{ url_for('employer.application_detail', application_id=a.application_id) }}">Make another offer</a>
-        <span class="muted">Offer: <span class="tag {{ a.offer.offer_status }}">{{ a.offer.offer_status.replace('_', ' ') | title }}</span></span>
-      {% elif a.status == 'offered' %}
-        <span class="muted">Offer sent &middot; pending response</span>
-      {% endif %}
-    </div></td>
+    <td class="cell-actions"><div class="actions">{{ applicant_actions(a) }}</div></td>
   </tr>
   {% endfor %}
   </tbody>
 </table></div>
+
+<div class="applicant-cards">
+  {% for a in applicants %}
+  <article class="applicant-card">
+    <div class="applicant-card-top">
+      <label class="applicant-card-select">
+        <input type="checkbox" form="applicant-actions" name="application_ids"
+               value="{{ a.application_id }}" data-applicant-check
+               aria-label="Select {{ a.full_name }}">
+        <span class="sr-only">Select</span>
+      </label>
+      <div>
+        <b>{{ a.full_name }}</b>
+        <div class="muted">{{ a.matric_no }} &middot; {{ a.programme }}</div>
+      </div>
+      <span class="tag {{ a.status }}">{{ a.status }}</span>
+    </div>
+    <div class="applicant-card-facts">
+      <span>Match <b>{{ '%.1f'|format(a.total_score) if a.total_score is not none else 'Pending' }}{% if a.total_score is not none %}%{% endif %}</b></span>
+      <span>CGPA <b>{{ a.cgpa }}</b></span>
+      <span>Level <b>{{ a.qualification }}</b></span>
+    </div>
+    <p class="muted" style="margin:.45rem 0">
+      {% if a.tuah_raw is not none %}TUAH {{ '%.0f'|format(a.tuah_raw) }} {{ tuah_stars(a.tuah_band) }}{% else %}TUAH not reported{% endif %}
+    </p>
+    <p class="cell-skills" style="margin:.45rem 0">
+      <span class="ok">Matched: {{ (a.matched_skills or [])|join(', ') or 'none' }}</span><br>
+      <span class="miss">Missing: {{ (a.missing_skills or [])|join(', ') or 'none' }}</span>
+    </p>
+    <div class="actions">{{ applicant_actions(a) }}</div>
+  </article>
+  {% endfor %}
+</div>
+
 {{ pager(pg, 'employer.applicants', {'vacancy_id': vacancy.vacancy_id, 'q': q, 'status': wanted, 'sort': sort}) }}
 {% endif %}
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+(() => {
+  const boxes = Array.from(document.querySelectorAll('[data-applicant-check]'));
+  if (!boxes.length) return;
+  const count = document.querySelector('[data-bulk-count]');
+  const bulk = Array.from(document.querySelectorAll('[data-bulk-button]'));
+  const compare = document.querySelector('[data-compare-button]');
+
+  const sync = () => {
+    const selected = boxes.filter((box) => box.checked).length;
+    count.textContent = selected + ' selected';
+    bulk.forEach((button) => { button.disabled = selected === 0; });
+    if (compare) compare.disabled = selected < 2 || selected > 3;
+  };
+
+  boxes.forEach((box) => box.addEventListener('change', sync));
+
+  if (compare) {
+    compare.addEventListener('click', () => {
+      const ids = boxes.filter((box) => box.checked).map((box) => box.value);
+      if (ids.length < 2 || ids.length > 3) return;
+      window.location = compare.dataset.compareUrl + '?ids=' + encodeURIComponent(ids.join(','));
+    });
+  }
+
+  sync();
+})();
+</script>
 {% endblock %}

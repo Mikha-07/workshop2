@@ -1,4 +1,5 @@
 {% extends "module3/layout.html" %}
+{% from "_progress_stepper.html" import progress_stepper %}
 {% block title %}{{ v.title }}{% endblock %}
 
 {% block body %}
@@ -28,6 +29,9 @@
 {% else %}
 <p class="muted">Status: <span class="tag {{ a.status }}">{{ a.status }}</span> &middot; No offer on this application.</p>
 {% endif %}
+
+{{ progress_stepper(a.status, 'Application progress') }}
+
 {% if a.offer %}
 <section class="section">
   <h2>Offer</h2>

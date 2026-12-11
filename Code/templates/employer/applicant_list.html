@@ -47,6 +47,9 @@
   contribution.
 </p>
 
+{% set saved_key = 'all-applicants' %}
+{% include "_saved_views.html" %}
+
 {% include "_tuah_explanation.html" %}
 
 {% if not applicants %}
@@ -58,7 +61,7 @@
   {% endif %}
 </p>
 {% else %}
-<div class="wide"><table class="applicants-table">
+<div class="wide applicants-wide"><table class="applicants-table">
   <colgroup>
     <col style="width:12%">
     <col style="width:22%">
@@ -104,6 +107,34 @@
   {% endfor %}
   </tbody>
 </table></div>
+
+<div class="applicant-cards">
+  {% for a in applicants %}
+  <article class="applicant-card">
+    <div class="applicant-card-top">
+      <div>
+        <b>{{ a.full_name }}</b>
+        <div class="muted">{{ a.matric_no or '-' }} &middot; {{ a.programme or '-' }}</div>
+        <div class="muted">{{ a.title }}</div>
+      </div>
+      <span class="tag {{ a.status }}">{{ a.status }}</span>
+    </div>
+    <div class="applicant-card-facts">
+      <span>Match <b>{{ '%.1f'|format(a.total_score) if a.total_score is not none else 'Pending' }}{% if a.total_score is not none %}%{% endif %}</b></span>
+      <span>Level <b>{{ a.qualification }}</b></span>
+      <span>Applied <b>{{ a.applied_at.strftime('%d %b %Y') if a.applied_at else '-' }}</b></span>
+    </div>
+    <p class="muted" style="margin:.45rem 0">
+      {% if a.tuah_score is not none %}TUAH {{ '%.0f'|format(a.tuah_score) }} {{ tuah_stars(a.tuah_band) }}{% else %}TUAH not reported{% endif %}
+      {% if a.offer %} &middot; Offer: {{ a.offer.offer_status.replace('_', ' ') | title }}{% endif %}
+    </p>
+    <div class="actions">
+      <a class="btn small gray" href="{{ url_for('employer.application_detail', application_id=a.application_id) }}">Details</a>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+
 {{ pager(pg, 'employer.all_applicants', {'q': q, 'status': wanted, 'sort': sort}) }}
 {% endif %}
 {% endblock %}

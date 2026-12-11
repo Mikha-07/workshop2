@@ -27,6 +27,24 @@
 <form method="post" data-loading="Saving the vacancy…">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"> 
 
+  <aside class="vacancy-preview" aria-label="How students will see this vacancy">
+    <p class="eyebrow">Student preview</p>
+    <h3 data-preview="title">Untitled internship</h3>
+    <p class="muted" style="margin:.2rem 0 .5rem">
+      {{ company.company_name }}
+    </p>
+    <p class="muted" data-preview="meta">Duration and allowance</p>
+    <p data-preview="description" class="vacancy-preview-text">
+      Your description will appear here.
+    </p>
+    <p class="muted" style="margin:0">
+      Open to: <b data-preview="qualification">Any qualification</b><br>
+      Programmes: <span data-preview="programmes">Any programme</span><br>
+      Skills: <span data-preview="skills">none picked</span>
+    </p>
+    <p class="hint">This preview updates as you type. Students see the saved version.</p>
+  </aside>
+
   <!-- 1. VACANCY DETAILS -->
   <section class="section">
     <h2>1. Vacancy details</h2>
@@ -383,6 +401,59 @@
 {% block scripts %}
 {{ super() }}
 <script>
+
+  // --------------------------------
+  // Live student preview of the vacancy
+  // --------------------------------
+  (() => {
+    const form = document.querySelector('form[data-loading]');
+    if (!form) return;
+
+    const text = (name) => {
+      const field = form.querySelector('[name="' + name + '"]');
+      return field ? field.value.trim() : '';
+    };
+    const set = (key, value) => {
+      const node = document.querySelector('[data-preview="' + key + '"]');
+      if (node) node.textContent = value;
+    };
+
+    const update = () => {
+      set('title', text('title') || 'Untitled internship');
+      set('description', text('description') || 'Your description will appear here.');
+
+      const weeks = text('duration_weeks');
+      const allowance = text('allowance');
+      const parts = [];
+      if (weeks) parts.push(weeks + (weeks === '1' ? ' week' : ' weeks'));
+      if (allowance) parts.push('RM ' + allowance + ' / month');
+      if (text('city')) parts.push(text('city'));
+      if (text('location')) parts.push(text('location'));
+      set('meta', parts.join(' · ') || 'Duration and allowance');
+
+      const qualification = form.querySelector('[name="eligible_qualification"]');
+      set('qualification', qualification && qualification.selectedOptions.length
+        ? qualification.selectedOptions[0].textContent : 'Any qualification');
+
+      const programmes = Array.from(form.querySelectorAll('[name="programmes"]:checked'))
+        .map((box) => box.parentElement.textContent.trim());
+      set('programmes', programmes.join(', ') || 'Any programme');
+    };
+
+    const skillCount = () => {
+      const chosen = document.querySelectorAll('#skill-chosen .skill-chip').length;
+      set('skills', chosen ? chosen + ' picked' : 'none picked');
+    };
+
+    form.addEventListener('input', update);
+    form.addEventListener('change', update);
+    const chosen = document.getElementById('skill-chosen');
+    if (chosen) {
+      new MutationObserver(skillCount).observe(chosen, { childList: true });
+      skillCount();
+    }
+    update();
+  })();
 
   // --------------------------------
   // Pick factors and drag them to rank

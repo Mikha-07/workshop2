@@ -3039,3 +3039,90 @@ details.tuah-help .tuah-fineprint {
   .table-tools label, .table-tools input, .table-tools select { width: 100%; }
   .pager { flex-direction: column; align-items: flex-start; }
 }
+
+/* ===== Applicant tools: compare, bulk actions, saved views ===== */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+.applicant-actions { margin: 0 0 .6rem; }
+.bulk-bar { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; padding: .55rem .7rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.bulk-count { font-weight: 650; margin-right: .3rem; }
+.bulk-bar .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+.match-explain { margin: 0; }
+.match-explain summary { cursor: pointer; color: var(--link); font-weight: 650; }
+.match-explain summary::marker { color: var(--muted); }
+.match-parts { list-style: none; margin: .45rem 0 0; padding: 0; font-size: .78rem; min-width: 150px; }
+.match-parts li { display: flex; justify-content: space-between; gap: .8rem; padding: .12rem 0; border-bottom: 1px dashed var(--line); }
+.match-parts li:last-child { border-bottom: 0; }
+.match-parts span { color: var(--muted); }
+
+.saved-views { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .3rem 0 .8rem; }
+.saved-views-head { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.saved-view-form { display: flex; align-items: center; gap: .35rem; }
+.saved-view-form input { min-width: 190px; }
+.saved-view-list { display: flex; flex-wrap: wrap; gap: .35rem; }
+.saved-view { display: inline-flex; align-items: center; gap: .2rem; background: var(--primary-soft); border: 1px solid var(--line); border-radius: 999px; padding: .15rem .3rem .15rem .65rem; font-size: .8rem; }
+.saved-view a { color: var(--link); text-decoration: none; font-weight: 600; }
+.saved-view-remove { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 1rem; line-height: 1; padding: 0 .2rem; }
+.saved-view-remove:hover { color: var(--danger); }
+
+/* Phones: the applicant table becomes cards, no sideways scroll. */
+.applicant-cards { display: none; }
+@media (max-width: 700px) {
+  .applicants-wide { display: none; }
+  .applicant-cards { display: grid; gap: .65rem; }
+  .applicant-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: .8rem; box-shadow: var(--shadow-sm); }
+  .applicant-card-top { display: flex; align-items: flex-start; gap: .6rem; }
+  .applicant-card-top > div { flex: 1; min-width: 0; }
+  .applicant-card-select { display: flex; align-items: center; padding-top: .2rem; }
+  .applicant-card-facts { display: flex; flex-wrap: wrap; gap: .35rem .9rem; margin-top: .55rem; font-size: .82rem; color: var(--muted); }
+  .applicant-card-facts b { color: var(--ink); }
+  .applicant-card .actions { flex-wrap: wrap; }
+  .applicant-card .actions form { margin: 0; }
+}
+
+/* ===== Compare ===== */
+.compare-wrap { overflow-x: auto; }
+.compare-table { min-width: 720px; width: 100%; table-layout: fixed; }
+.compare-table th, .compare-table td { vertical-align: top; padding: .6rem .65rem; }
+.compare-table thead th { text-align: left; font-size: .82rem; }
+.compare-table tbody th { text-align: left; font-size: .78rem; color: var(--muted); font-weight: 650; width: 140px; white-space: nowrap; }
+.compare-table td { font-size: .84rem; }
+.compare-table thead th .muted { display: block; font-weight: 400; font-size: .72rem; }
+
+/* ===== One next step on the student dashboard ===== */
+.next-step { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin: .2rem 0 1rem; padding: 1rem 1.15rem; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--primary); border-radius: 12px; box-shadow: var(--shadow-sm); }
+.next-step h2 { margin: 0 0 .2rem; font-size: 1.05rem; }
+.next-step .btn { flex: 0 0 auto; }
+
+/* ===== Live vacancy preview ===== */
+.vacancy-preview { position: sticky; top: 1rem; z-index: 2; margin: 0 0 1rem; padding: .9rem 1rem; background: var(--primary-soft); border: 1px solid var(--line); border-radius: 12px; }
+.vacancy-preview h3 { margin: 0; font-size: 1.05rem; }
+.vacancy-preview-text { margin: .35rem 0 .6rem; font-size: .84rem; white-space: pre-line; max-height: 7.5rem; overflow: auto; }
+
+/* ===== Application progress ===== */
+.stepper { display: flex; align-items: flex-start; gap: 0; list-style: none; margin: .4rem 0 1.1rem; padding: 0; }
+.stepper-step { position: relative; flex: 1; text-align: center; font-size: .75rem; color: var(--muted); }
+.stepper-step::before { content: ""; position: absolute; top: 13px; left: 0; right: 0; height: 2px; background: var(--line); z-index: 0; }
+.stepper-step:first-child::before { left: 50%; }
+.stepper-step:last-child::before { right: 50%; }
+.stepper-dot { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--card); border: 2px solid var(--line); font-weight: 700; color: var(--muted); }
+.stepper-text { display: block; margin-top: .3rem; }
+.stepper-step.done .stepper-dot { background: var(--primary); border-color: var(--primary); color: #fff; }
+.stepper-step.done::before { background: var(--primary); }
+.stepper-step.current .stepper-dot { border-color: var(--primary); color: var(--primary); box-shadow: 0 0 0 4px var(--primary-soft); }
+.stepper-step.current .stepper-text { color: var(--ink); font-weight: 700; }
+.stepper-step.stopped .stepper-dot { border-color: var(--line); }
+.stepper-stopped { margin: -.5rem 0 1rem; font-size: .8rem; color: var(--danger); }
+
+/* ===== Digital Resume section choice ===== */
+.resume-sections { margin-top: 1rem; padding: .9rem 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.resume-sections .checks { margin-top: .2rem; }
+
+@media (max-width: 700px) {
+  .next-step { flex-direction: column; align-items: flex-start; }
+  .stepper-text { font-size: .66rem; }
+  .stepper-dot { width: 24px; height: 24px; }
+  .stepper-step::before { top: 11px; }
+  .vacancy-preview { position: static; }
+}

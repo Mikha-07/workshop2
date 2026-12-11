@@ -1,0 +1,28 @@
+{% macro progress_stepper(status, label='Progress') %}
+{% set stages = [
+  ('applied', 'Applied'),
+  ('shortlisted', 'Shortlisted'),
+  ('interview', 'Interview'),
+  ('offered', 'Offer'),
+  ('accepted', 'Placed')
+] %}
+{% set order = {'applied': 0, 'shortlisted': 1, 'interview': 2,
+                'offered': 3, 'accepted': 4} %}
+{% set stopped = status in ('rejected', 'withdrawn', 'closed') %}
+{% set current = order.get(status, 0) %}
+<ol class="stepper" aria-label="{{ label }}">
+  {% for key, text in stages %}
+  <li class="stepper-step {{ 'done' if not stopped and loop.index0 < current }}
+             {{ 'current' if not stopped and loop.index0 == current }}
+             {{ 'stopped' if stopped }}">
+    <span class="stepper-dot" aria-hidden="true">
+      {% if not stopped and loop.index0 < current %}✓{% else %}{{ loop.index }}{% endif %}
+    </span>
+    <span class="stepper-text">{{ text }}</span>
+  </li>
+  {% endfor %}
+</ol>
+{% if stopped %}
+<p class="stepper-stopped">This application is {{ status }}.</p>
+{% endif %}
+{% endmacro %}

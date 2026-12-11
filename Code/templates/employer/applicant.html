@@ -1,4 +1,5 @@
 {% extends "employer/layout.html" %}
+{% from "_progress_stepper.html" import progress_stepper %}
 {% block title %}{{ a.full_name }}{% endblock %}
 
 {% block head_extra %}
@@ -56,6 +57,8 @@
     {% endif %}
   </div>
 </section>
+
+{{ progress_stepper(a.status, 'Application progress') }}
 
 {% from "_tuah_stars.html" import tuah_stars %}
 {% if why %}

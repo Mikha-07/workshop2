@@ -25,6 +25,15 @@
   </div>
 </section>
 
+<section class="next-step" aria-labelledby="next-step-title">
+  <div>
+    <p class="eyebrow">Next step</p>
+    <h2 id="next-step-title">{{ next_step.title }}</h2>
+    <p class="muted" style="margin:0">{{ next_step.text }}</p>
+  </div>
+  <a class="btn" href="{{ next_step.url }}">{{ next_step.label }}</a>
+</section>
+
 <div class="stats">
   <a class="stat" href="{{ url_for('module1.profile') }}#skills">
     <span>Skills</span><b>{{ skill_count }}</b>
