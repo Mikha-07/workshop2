@@ -1,0 +1,89 @@
+{% extends "employer/layout.html" %}
+{% block title %}Vacancies{% endblock %}
+{% from "_pagination.html" import pager %}
+{% block body %}
+<p><a href="{{ url_for('employer.dashboard') }}">Back to dashboard</a></p>
+
+<div class="row">
+  <h1>Your vacancies</h1>
+  <a class="btn" href="{{ url_for('employer.new_vacancy') }}">Post a vacancy</a>
+</div>
+
+{% include "employer/_flash.html" %}
+
+{% if deleted %}
+<p class="notice">The vacancy was deleted and its applicants were notified. It stays listed under <b>Deleted</b> for {{ history_days }} days, then its history is removed for good.</p>
+{% endif %}
+
+<form method="get" class="section" style="margin-bottom:1rem">
+  <div class="grid">
+    <label>Search <input type="search" name="q" value="{{ q }}" placeholder="Title"></label>
+    <label>Status <select name="status">
+      <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All</option>
+      <option value="draft" {% if status_filter == 'draft' %}selected{% endif %}>Draft</option>
+      <option value="published" {% if status_filter == 'published' %}selected{% endif %}>Published</option>
+      <option value="closed" {% if status_filter == 'closed' %}selected{% endif %}>Closed</option>
+      <option value="deleted" {% if status_filter == 'deleted' %}selected{% endif %}>Deleted</option>
+    </select></label>
+    <label>Sort by <select name="sort">
+      <option value="newest"{% if sort == 'newest' %} selected{% endif %}>Newest first</option>
+      <option value="title"{% if sort == 'title' %} selected{% endif %}>Title (A-Z)</option>
+      <option value="applicants"{% if sort == 'applicants' %} selected{% endif %}>Most applicants</option>
+    </select></label>
+    <div class="actions" style="align-items:end"><button class="btn small">Filter</button>
+      <a class="link" href="{{ url_for('employer.vacancies') }}">Clear</a></div>
+  </div>
+</form>
+
+{% if not vacancies %}
+<div class="panel empty">
+  <img src="{{ url_for('static', filename='img/empty.svg') }}" alt="">
+  <p>No vacancies yet. Post your first one to start receiving applicants.</p>
+  <a class="btn" href="{{ url_for('employer.new_vacancy') }}">Post a vacancy</a>
+</div>
+{% else %}
+<div class="wide"><table>
+  <tr><th>Title</th><th>Programme</th><th>Location</th><th>Status</th><th>Applicants</th><th></th></tr>
+  {% for v in vacancies %}
+  <tr>
+    <td><a href="{{ url_for('employer.applicants', vacancy_id=v.vacancy_id) }}">{{ v.title }}</a></td>
+    <td>{{ v.programme or 'Any' }}</td>
+    <td>{{ v.location or '-' }}</td>
+    <td>
+      {% if v.deleted_at %}
+      <span class="tag rejected">deleted</span>
+      {% else %}
+      <span class="tag {{ v.status }}">{{ v.status }}</span>
+      {% endif %}
+    </td>
+    <td>{{ v.applicants }}</td>
+    <td>
+      {% if v.deleted_at %}
+      <span class="muted">History only &middot; removed {{ v.deleted_at.strftime('%d %b %Y') }}</span>
+      {% else %}
+      <div class="actions">
+        <a class="btn small gray" href="{{ url_for('employer.edit_vacancy', vacancy_id=v.vacancy_id) }}">Edit</a>
+        <form method="post" action="{{ url_for('employer.vacancy_status', vacancy_id=v.vacancy_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {% if v.status == 'published' %}
+            <button class="btn small gray" name="status" value="closed">Close</button>
+          {% else %}
+            <button class="btn small" name="status" value="published">{{ 'Reopen' if v.status == 'closed' else 'Publish' }}</button>
+          {% endif %}
+        </form>
+        {% if v.status == 'closed' %}
+        <form method="post" action="{{ url_for('employer.delete_vacancy', vacancy_id=v.vacancy_id) }}"
+              onsubmit="return confirm('Delete this vacancy? Every applicant is notified. It and its applications are kept for {{ history_days }} days, then deleted for good.');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn small gray">Delete</button>
+        </form>
+        {% endif %}
+      </div>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table></div>
+{{ pager(pg, 'employer.vacancies', {'q': q, 'status': status_filter, 'sort': sort}) }}
+{% endif %}
+{% endblock %}

@@ -105,6 +105,20 @@
       </a>
 
 
+      <!-- Vacancies -->
+      <a class="{% if request.endpoint in ('employer.vacancies', 'employer.edit_vacancy') %}active{% endif %}"
+         href="{{ url_for('employer.vacancies') }}"
+         title="Your vacancies">
+
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 4h11l5 5v11H4z"></path>
+          <path d="M15 4v5h5M8 13h8M8 17h5"></path>
+        </svg>
+
+        <span>Vacancies</span>
+      </a>
+
+
       <!-- All applicants -->
       <a class="{% if request.endpoint in ('employer.all_applicants', 'employer.applicants') %}active{% endif %}"
          href="{{ url_for('employer.all_applicants') }}"

@@ -201,6 +201,67 @@ def dashboard():
         one=True
     )
 
+    interviews = query(
+        """
+        SELECT
+            i.scheduled_at,
+            i.mode,
+            s.full_name,
+            v.title,
+            v.vacancy_id
+        FROM interview i
+        JOIN application a
+            ON a.application_id = i.application_id
+        JOIN vacancy v
+            ON v.vacancy_id = a.vacancy_id
+        JOIN student s
+            ON s.student_id = a.student_id
+        WHERE v.company_id=%s
+          AND i.interview_status='scheduled'
+          AND i.scheduled_at >= now()
+        ORDER BY i.scheduled_at
+        LIMIT 5
+        """,
+        (cid,)
+    )
+
+    recent = query(
+        """
+        SELECT
+            s.full_name,
+            v.title,
+            v.vacancy_id,
+            a.status,
+            m.total_score
+        FROM application a
+        JOIN vacancy v
+            ON v.vacancy_id = a.vacancy_id
+        JOIN student s
+            ON s.student_id = a.student_id
+        LEFT JOIN match_result m
+            ON m.application_id = a.application_id
+        WHERE v.company_id=%s
+        ORDER BY a.applied_at DESC
+        LIMIT 5
+        """,
+        (cid,)
+    )
+
+    return page(
+        "dashboard.html",
+        stats=stats,
+        interviews=interviews,
+        recent=recent,
+        history_days=HISTORY_DAYS,
+    )
+
+
+# ---------- vacancies ----------
+@bp.route("/vacancies")
+@employer_only
+def vacancies():
+    cid = g.company["company_id"]
+
     # Deleted vacancies stay listed (and filterable) for HISTORY_DAYS, so the
     # employer can still see the history before it is purged.
     vacancies = query(
@@ -254,69 +315,18 @@ def dashboard():
         vacancies,
         request.args.get("page"),
         paging.per_page(request.args.get("per_page")),
-    )
-
-    interviews = query(
-        """
-        SELECT
-            i.scheduled_at,
-            i.mode,
-            s.full_name,
-            v.title,
-            v.vacancy_id
-        FROM interview i
-        JOIN application a
-            ON a.application_id = i.application_id
-        JOIN vacancy v
-            ON v.vacancy_id = a.vacancy_id
-        JOIN student s
-            ON s.student_id = a.student_id
-        WHERE v.company_id=%s
-          AND i.interview_status='scheduled'
-          AND i.scheduled_at >= now()
-        ORDER BY i.scheduled_at
-        LIMIT 5
-        """,
-        (cid,)
-    )
-
-    recent = query(
-        """
-        SELECT
-            s.full_name,
-            v.title,
-            v.vacancy_id,
-            a.status,
-            m.total_score
-        FROM application a
-        JOIN vacancy v
-            ON v.vacancy_id = a.vacancy_id
-        JOIN student s
-            ON s.student_id = a.student_id
-        LEFT JOIN match_result m
-            ON m.application_id = a.application_id
-        WHERE v.company_id=%s
-        ORDER BY a.applied_at DESC
-        LIMIT 5
-        """,
-        (cid,)
-    )
-
-    return page(
-        "dashboard.html",
-        stats=stats,
-        vacancies=pg["items"],
-        pg=pg,
-        sort=sort,
-        interviews=interviews,
-        recent=recent,
-        q=request.args.get("q", ""),
-        status_filter=status_filter,
-        deleted=request.args.get("deleted"),
-        history_days=HISTORY_DAYS,
-    )
-
-
+    )
+
+    return page(
+        "vacancies.html",
+        vacancies=pg["items"],
+        pg=pg,
+        sort=sort,
+        q=request.args.get("q", ""),
+        status_filter=status_filter,
+        deleted=request.args.get("deleted"),
+        history_days=HISTORY_DAYS,
+    )
 # ---------- employer settings ----------
 @bp.route("/settings", defaults={"section": "appearance"})
 @bp.route("/settings/<section>")
