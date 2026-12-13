@@ -1359,6 +1359,7 @@ APPLICANT_FILTERS = (
     ("shortlisted", "Shortlisted"),
     ("interview", "Interview"),
     ("offered", "Offers sent"),
+    ("withdrawn", "Withdrawn"),
 )
 
 @bp.route("/applicants")
@@ -2082,6 +2083,7 @@ APPLICATION_STATUS_LABELS = {
     "accepted": "Accepted",
     "rejected": "Rejected",
     "closed": "Vacancy Closed",
+    "withdrawn": "Withdrawn by student",
 }
 
 

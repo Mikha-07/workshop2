@@ -241,6 +241,25 @@ the backend, not only by hiding the button. Pending offers do not close the
 list: a student may hold several offers, accept only one, and keep applying
 until one is accepted. Accepting a second offer is still refused.
 
+### Withdrawing an application
+
+A student may withdraw their own application while its status is `applied`,
+`shortlisted` or `interview` (the `WITHDRAWABLE` set in `MODULE3.py`).
+`POST /module3/applications/<id>/withdraw` sets the status to `withdrawn`, adds
+the change to `application_status_log`, cancels any scheduled interview, and
+notifies both the student and the employer. The action is final: applying to
+the same vacancy again is refused because the original application still
+exists.
+
+A pending or answered offer, an accepted placement, a rejection and a closure
+are not withdrawn by the student. An offer is declined instead, and the other
+states are already finished. The employer cannot shortlist or reject a
+withdrawn application either, so the same transition rules hold on both sides.
+The employer sees the status as **Withdrawn by student** and can filter for it.
+
+The state is added by migration `2026-12-14_application_withdrawn.sql`, which
+only adds one `application_status_t` value.
+
 ## Table search, sorting and pagination
 
 Long tables share one implementation: `paging.py` reads `page`/`per_page`
@@ -362,6 +381,10 @@ drops a table, a column or a row. Apply them **in this order** from `Code/`:
 | 8 | `2026-12-08_tuah_score.sql` | `student.tuah_score` and its range check |
 | 9 | `2026-12-08_committee_assignment_source.sql` | `student.committee_assignment_source` and its check |
 | 10 | `2026-12-08_match_cache.sql` | `match_cache` and its two ranking indexes |
+| 11 | `2026-12-09_improvements.sql` | offer limit, vacancy city/postcode/weeks, `vacancy_programme`, notification dedupe |
+| 12 | `2026-12-11_resume_share_token.sql` | `student.resume_share_token` and its unique index |
+| 13 | `2026-12-11_resume_sections.sql` | `student.resume_share_sections` |
+| 14 | `2026-12-14_application_withdrawn.sql` | `application_status_t` gains `withdrawn` |
 
 A database missing any of these does not fail at startup: it fails the moment a
 request touches the missing object, as `psycopg2.errors.UndefinedColumn` (for

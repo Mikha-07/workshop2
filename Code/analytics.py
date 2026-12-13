@@ -35,6 +35,7 @@ APPLICATION_STATUS = {
     "accepted": "Accepted",
     "rejected": "Not selected",
     "closed": "Vacancy closed",
+    "withdrawn": "Withdrawn by student",
 }
 
 PLACEMENT_STATUS = {

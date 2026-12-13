@@ -137,6 +137,8 @@ label { display: block; margin-bottom: .9rem; font-weight: 500; }
 .tag.interview   { background: #FFFBEB; color: #B45309; }
 .tag.offered     { background: #EFF6FF; color: #1D4ED8; }
 .tag.rejected    { background: #FEF2F2; color: #B91C1C; }
+/* the student ended the application: neutral, not a failure by the employer */
+.tag.withdrawn   { background: #F8FAFC; color: #475569; border: 1px solid #E2E8F0; }
 
 /* login page */
 .login { display: grid; place-items: center; min-height: 100vh;

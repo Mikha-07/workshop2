@@ -29,7 +29,7 @@
         {% if email %}<span>{{ email }}</span>{% endif %}
       </p>
       <p class="why-meta" style="margin-top:.35rem">
-        <span class="tag {{ a.status }}">{{ a.status }}</span>
+        <span class="tag {{ a.status }}">{{ a.status|application_status }}</span>
         <span>Applied {{ a.applied_at|fdt if a.applied_at else '-' }}</span>
       </p>
     </div>

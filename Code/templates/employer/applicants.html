@@ -183,7 +183,7 @@
       <span class="miss">Missing: {{ (a.missing_skills or [])|join(', ') or 'none' }}</span><br>
       <span class="muted">{{ (a.matched_skills or [])|length }} matched &middot; {{ (a.missing_skills or [])|length }} not identified</span>
     </td>
-    <td><span class="tag {{ a.status }}">{{ a.status }}</span></td>
+    <td><span class="tag {{ a.status }}">{{ a.status|application_status }}</span></td>
     <td class="cell-actions"><div class="actions">{{ applicant_actions(a) }}</div></td>
   </tr>
   {% endfor %}
@@ -204,7 +204,7 @@
         <b>{{ a.full_name }}</b>
         <div class="muted">{{ a.matric_no }} &middot; {{ a.programme }}</div>
       </div>
-      <span class="tag {{ a.status }}">{{ a.status }}</span>
+      <span class="tag {{ a.status }}">{{ a.status|application_status }}</span>
     </div>
     <div class="applicant-card-facts">
       <span>Match <b>{{ '%.1f'|format(a.total_score) if a.total_score is not none else 'Pending' }}{% if a.total_score is not none %}%{% endif %}</b></span>

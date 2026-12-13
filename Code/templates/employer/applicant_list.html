@@ -95,7 +95,7 @@
       <span class="muted">Not reported</span>
       {% endif %}
     </td>
-    <td><span class="tag {{ a.status }}">{{ a.status }}</span></td>
+    <td><span class="tag {{ a.status }}">{{ a.status|application_status }}</span></td>
     <td class="muted">{{ a.applied_at.strftime('%d %b %Y') if a.applied_at else '-' }}</td>
     <td>
       {% if a.offer %}
@@ -117,7 +117,7 @@
         <div class="muted">{{ a.matric_no or '-' }} &middot; {{ a.programme or '-' }}</div>
         <div class="muted">{{ a.title }}</div>
       </div>
-      <span class="tag {{ a.status }}">{{ a.status }}</span>
+      <span class="tag {{ a.status }}">{{ a.status|application_status }}</span>
     </div>
     <div class="applicant-card-facts">
       <span>Match <b>{{ '%.1f'|format(a.total_score) if a.total_score is not none else 'Pending' }}{% if a.total_score is not none %}%{% endif %}</b></span>

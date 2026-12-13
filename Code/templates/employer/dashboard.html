@@ -46,7 +46,7 @@
       {% for r in recent %}
       <li>
         <span><a href="{{ url_for('employer.applicants', vacancy_id=r.vacancy_id) }}"><b>{{ r.full_name }}</b></a><br><span class="muted">{{ r.title }}</span></span>
-        <span>{% if r.total_score is not none %}<b>{{ '%.0f'|format(r.total_score) }}%</b> {% endif %}<span class="tag {{ r.status }}">{{ r.status }}</span></span>
+        <span>{% if r.total_score is not none %}<b>{{ '%.0f'|format(r.total_score) }}%</b> {% endif %}<span class="tag {{ r.status }}">{{ r.status|application_status }}</span></span>
       </li>
       {% endfor %}
     </ul>

@@ -23,11 +23,11 @@
 </section>
 
 {% if a.offer and a.offer.offer_status == 'pending' and a.status == 'offered' %}
-<p class="muted">Status: <span class="tag {{ a.status }}">{{ a.status }}</span> &middot; Offer: <span class="tag {{ a.offer.offer_status }}">{{ a.offer.offer_status.replace('_', ' ') | title }}</span></p>
+<p class="muted">Status: <span class="tag {{ a.status }}">{{ a.status|application_status }}</span> &middot; Offer: <span class="tag {{ a.offer.offer_status }}">{{ a.offer.offer_status.replace('_', ' ') | title }}</span></p>
 {% elif a.offer %}
-<p class="muted">Status: <span class="tag {{ a.status }}">{{ a.status }}</span> &middot; Offer: <span class="tag {{ a.offer.offer_status }}">{{ a.offer.offer_status.replace('_', ' ') | title }}</span></p>
+<p class="muted">Status: <span class="tag {{ a.status }}">{{ a.status|application_status }}</span> &middot; Offer: <span class="tag {{ a.offer.offer_status }}">{{ a.offer.offer_status.replace('_', ' ') | title }}</span></p>
 {% else %}
-<p class="muted">Status: <span class="tag {{ a.status }}">{{ a.status }}</span> &middot; No offer on this application.</p>
+<p class="muted">Status: <span class="tag {{ a.status }}">{{ a.status|application_status }}</span> &middot; No offer on this application.</p>
 {% endif %}
 
 {{ progress_stepper(a.status, 'Application progress') }}
@@ -57,6 +57,21 @@
 </section>
 {% else %}
 <p class="muted">No offer on this application.</p>
+{% endif %}
+
+{% if a.status in ('applied', 'shortlisted', 'interview') and not (a.offer and a.offer.offer_status == 'pending') %}
+<section class="section">
+  <h2>Withdraw this application</h2>
+  <p class="muted">
+    You may withdraw while the employer has not decided. This ends the
+    application for good and the employer is told that you withdrew. If the
+    employer has already sent you an offer, decline that offer instead.
+  </p>
+  <form method="post" action="{{ url_for('module3.withdraw_application', application_id=a.application_id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn small gray">Withdraw application</button>
+  </form>
+</section>
 {% endif %}
 
 <div class="panels">

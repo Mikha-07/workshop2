@@ -52,6 +52,29 @@ def static_url(filename):
     return url
 
 
+# The words a person reads for an application status. "withdrawn" is the
+# student's own action, so the employer sees who ended the application instead
+# of a bare word that looks like a system state.
+APPLICATION_STATUS_TEXT = {
+    "applied": "Applied",
+    "shortlisted": "Shortlisted",
+    "interview": "Interview",
+    "offered": "Offer sent",
+    "accepted": "Offer accepted",
+    "rejected": "Not selected",
+    "closed": "Vacancy closed",
+    "withdrawn": "Withdrawn by student",
+}
+
+
+@app.template_filter("application_status")
+def application_status_text(value):
+    """A readable label for one application status."""
+    return APPLICATION_STATUS_TEXT.get(
+        value, (value or "").replace("_", " ").title()
+    )
+
+
 @app.template_filter("tuah_stars")
 def tuah_stars(value):
     """The official 0-5 star band for a student-reported TUAH total.

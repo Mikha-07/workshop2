@@ -81,7 +81,7 @@ PROF_LABEL = {"basic": "Basic", "inter": "Intermediate", "adv": "Advanced"}
 EVENT_TITLE = {"applied": "Application submitted", "shortlisted": "Shortlisted by the employer",
                "interview": "Moved to the interview stage", "offered": "Offer issued",
                "accepted": "You accepted the offer", "rejected": "Application was not successful",
-               "closed": "Vacancy closed"}
+               "closed": "Vacancy closed", "withdrawn": "You withdrew this application"}
 
 
 # ---------- small helpers ----------
@@ -536,6 +536,8 @@ def view_app(a, v, m, interviews, offer, student, current_match=None):
     label = cls = a["status"]
     if a["status"] == "closed":
         label, cls = "vacancy closed", "closed"
+    elif a["status"] == "withdrawn":
+        label, cls = "Withdrawn by student", "withdrawn"
     elif a["status"] == "offered" and offer:
         if offer["offer_status"] == "declined":
             label, cls = "offer declined", "rejected"
@@ -575,7 +577,7 @@ def load_applications(student, application_id=None):
 
 
 def group_of(view):
-    if view["cls"] in ("rejected", "closed"):
+    if view["cls"] in ("rejected", "closed", "withdrawn"):
         return "closed"
     if view["status"] in ("offered", "accepted"):
         return "offers"
@@ -1119,6 +1121,96 @@ def application(application_id):
     cv = next((c for c in g.student["cvs"] if c["cv_id"] == a["cv_id"]), None)
     return render_template("module3/application.html", a=a, v=a["vacancy"], cv=cv,
                            events=sorted(timeline(a), key=lambda e: e["when"]), interviews=a["interviews"])
+
+
+# The statuses a student may withdraw from. An offer, an accepted
+# placement, a rejection and a closure are not withdrawn by the student:
+# an offer is answered (decline), and the rest are already finished.
+WITHDRAWABLE = {"applied", "shortlisted", "interview"}
+
+
+@bp.route("/applications/<int:application_id>/withdraw", methods=["POST"])
+@student_only
+def withdraw_application(application_id):
+    """Withdraw one of this student's own applications.
+
+    The rules match the rest of the system: only an application the
+    employer has not decided on can be withdrawn, the change is written
+    to the same status log as every other change, a scheduled interview
+    is cancelled, and the employer is told who ended it.
+    """
+    a = own_application(application_id)
+    back = redirect(url_for("module3.application", application_id=application_id))
+
+    if a["status"] not in WITHDRAWABLE:
+        if a["status"] == "offered":
+            message = ("You have an offer for this vacancy. Decline the "
+                       "offer instead of withdrawing.")
+        elif a["status"] == "withdrawn":
+            message = "You have already withdrawn this application."
+        elif a["status"] == "accepted":
+            message = ("You accepted this offer, so this application can no "
+                       "longer be withdrawn.")
+        else:
+            message = ("This application is finished and can no longer be "
+                       "withdrawn.")
+        flash(message, "error")
+        return back
+
+    title = a["vacancy"]["title"]
+    who = g.student["full_name"]
+    company_user = a["vacancy"].get("company_user")
+    me = session["user_id"]
+
+    def save(cur):
+        # Lock the row: two withdrawals at once, or a withdrawal that
+        # races an employer decision, must not both win.
+        cur.execute(
+            "SELECT status FROM application WHERE application_id=%s FOR UPDATE",
+            (application_id,))
+        current = cur.fetchone()
+
+        if not current or current["status"] not in WITHDRAWABLE:
+            return current["status"] if current else None
+
+        cur.execute(
+            """UPDATE application
+               SET status='withdrawn', updated_at=now()
+               WHERE application_id=%s""", (application_id,))
+
+        cur.execute(
+            """INSERT INTO application_status_log
+                   (application_id, old_status, new_status, changed_by)
+               VALUES (%s,%s,'withdrawn',%s)""",
+            (application_id, current["status"], me))
+
+        # An interview already booked cannot happen any more.
+        cur.execute(
+            """UPDATE interview SET interview_status='cancelled'
+               WHERE application_id=%s AND interview_status='scheduled'""",
+            (application_id,))
+
+        notify(cur, me, application_id,
+               'You withdrew your application for "%s".' % title,
+               "withdrawn-student:%d" % application_id)
+
+        if company_user:
+            notify(cur, company_user, application_id,
+                   '%s withdrew their application for "%s".'
+                   % (who, title),
+                   "withdrawn-employer:%d" % application_id)
+
+        return "withdrawn"
+
+    outcome = transaction(save)
+
+    if outcome != "withdrawn":
+        flash("This application changed while you were on the page. "
+              "Check its status and try again.", "error")
+        return back
+
+    flash('Your application for "%s" was withdrawn.' % title, "success")
+    return redirect(url_for("module3.applications"))
 
 
 @bp.route("/applications/<int:application_id>/offer", methods=["POST"])

@@ -140,17 +140,20 @@ REQUIRED = [
             "column:student.resume_share_sections",
         ),
     ),
+    (
+        "2026-12-14_application_withdrawn.sql",
+        ("enum:application_status_t.withdrawn",),
+    ),
 ]
 
 REMEDY = (
-    "Apply the pending migrations from the Code directory, in this order:\n"
-    "  psql \"$env:DATABASE_URL\" -v ON_ERROR_STOP=1 "
-    "-f migrations/2026-12-08_tuah_score.sql\n"
-    "  psql \"$env:DATABASE_URL\" -v ON_ERROR_STOP=1 "
-    "-f migrations/2026-12-08_committee_assignment_source.sql\n"
-    "  psql \"$env:DATABASE_URL\" -v ON_ERROR_STOP=1 "
-    "-f migrations/2026-12-08_match_cache.sql\n"
-    "All three are additive; none drops a table, column or row."
+    "Apply the pending migration files listed above from the Code directory, "
+    "earliest first:\n"
+    "  psql \"$env:DATABASE_URL\" -v ON_ERROR_STOP=1 -f migrations/<file>.sql\n"
+    "Every migration is additive: none drops a table, column or row. A file "
+    "that runs ALTER TYPE ... ADD VALUE must run on its own, outside a "
+    "transaction, because PostgreSQL cannot use the new value in the same "
+    "transaction that adds it."
 )
 
 CATALOGUE_SQL = """
