@@ -1291,11 +1291,18 @@ def delete_entry(student, kind, entry_id):
     if not spec:
         abort(404)
 
-    query(
-        "DELETE FROM %s WHERE %s=%%s AND student_id=%%s"
+    removed = query(
+        "DELETE FROM %s WHERE %s=%%s AND student_id=%%s RETURNING 1"
         % (spec["table"], spec["key"]),
         (entry_id, student["row"]["student_id"]),
+        one=True,
     )
+    if not removed:
+        # A stale tab or an address typed by hand asked for a record that is
+        # not this student's (or is already gone). Saying "removed" would be
+        # a lie, so the page says what happened.
+        flash("That %s record is no longer there." % spec["label"].lower(), "error")
+        return redirect(url_for("module1.profile") + "#" + kind)
     query(PROFILE_REVIEW_SQL, (student["row"]["student_id"],))
     flash("%s removed." % spec["label"], "success")
     return redirect(url_for("module1.profile") + "#" + kind)
@@ -1335,11 +1342,17 @@ def edit_entry(student, kind, entry_id):
               for field in spec["fields"]]
     params.extend([entry_id, student["row"]["student_id"]])
 
-    query(
-        "UPDATE %s SET %s WHERE %s=%%s AND student_id=%%s"
+    changed = query(
+        "UPDATE %s SET %s WHERE %s=%%s AND student_id=%%s RETURNING 1"
         % (spec["table"], assignments, spec["key"]),
         params,
+        one=True,
     )
+    if not changed:
+        # The record belongs to another student or was removed in another tab.
+        # Nothing was written, so the page must not claim it was.
+        flash("That %s record is no longer there." % spec["label"].lower(), "error")
+        return redirect(url_for("module1.profile") + "#" + kind)
     query(PROFILE_REVIEW_SQL, (student["row"]["student_id"],))
     flash("%s updated." % spec["label"], "success")
     return redirect(url_for("module1.profile") + "#" + kind)

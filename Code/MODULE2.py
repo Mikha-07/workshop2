@@ -10,6 +10,7 @@ from flask import (
 )
 
 import matching
+import MODULE3
 import explain
 import options
 import paging
@@ -40,6 +41,13 @@ def employer_only(f):
 
         if not g.company:
             abort(403)
+
+        # An offer past its expiry date must not keep showing as pending on
+        # the employer's side: the student pages used to be the only trigger.
+        try:
+            MODULE3.expire_offers_soon()
+        except Exception:  # noqa: BLE001 - housekeeping must never break a page
+            current_app.logger.exception("offer expiry could not start")
 
         return f(*args, **kwargs)
 
@@ -1600,7 +1608,11 @@ def compare():
                 ids.append(int(part))
 
     if not 2 <= len(ids) <= 3:
-        abort(400)
+        # Reached by typing the address or by an old bookmark, with no
+        # selection to compare. A sentence and the applicant list help more
+        # than the bare 400 page.
+        flash("Choose two or three applicants to compare.", "notice")
+        return redirect(url_for("employer.all_applicants"))
 
     rows = query(
         """

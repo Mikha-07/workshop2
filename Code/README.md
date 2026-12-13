@@ -334,6 +334,11 @@ the live catalogue, and `_ui_link_check.py` compares every template link, form
 and `static_url()` with the URL map, so a mistyped endpoint or a missing CSS
 file is reported here instead of on the page someone opens.
 
+The `pages` suite (`_page_crawl.py`) opens every GET page as one real account
+of each role, with real record ids, and fails on anything that is not 200, 302
+or 404. It only reads: it moves the offer-expiry and vacancy-housekeeping clocks
+forward so no housekeeping runs during the crawl.
+
 Static files are linked through `static_url()` in the templates, not
 `url_for('static')`. It adds a version taken from the file's modification time,
 so a changed stylesheet is never served from a browser or phone cache after a

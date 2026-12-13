@@ -715,6 +715,19 @@ def expire_offers():
                  % row["title"],
                  "offer-expired-employer:%d" % row["offer_id"]))
 
+def expire_offers_soon():
+    """Start the offer expiry in a background thread when its turn has come.
+
+    Both sides of an offer call this. An overdue offer that still shows as
+    pending keeps a position looking taken, and the student pages used to be
+    the only trigger, so a quiet day left the employer looking at stale data.
+    """
+    if time.time() - _OFFER_EXPIRY_AT["at"] < OFFER_EXPIRY_EVERY:
+        return
+    threading.Thread(target=expire_offers, name="offer-expiry",
+                     daemon=True).start()
+
+
 def student_only(f):
     """Signed in (through login.py) and has a student profile."""
     @wraps(f)
@@ -727,9 +740,7 @@ def student_only(f):
         # Expiring overdue offers writes rows. The timestamp inside keeps
         # it to one run every five minutes; the thread keeps that one run out
         # of the page load that triggered it.
-        if time.time() - _OFFER_EXPIRY_AT["at"] >= OFFER_EXPIRY_EVERY:
-            threading.Thread(target=expire_offers, name="offer-expiry",
-                             daemon=True).start()
+        expire_offers_soon()
         g.unread = query("SELECT COUNT(*) AS n FROM notification WHERE user_id=%s AND NOT is_read",
                          (session["user_id"],), one=True)["n"]
         return f(*args, **kwargs)

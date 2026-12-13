@@ -40,6 +40,7 @@ SUITES = [
     ("group2", [PYTHON, "-u", "_group2_test.py"]),
     ("employer-access", [PYTHON, "-u", "_employer_access_test.py"]),
     ("interview-offer", [PYTHON, "-u", "_interview_offer_test.py"]),
+    ("pages", [PYTHON, "-u", "_page_crawl.py"]),
     ("training", [PYTHON, "-u", "-m", "unittest", "discover",
                   "-p", "test_*.py", "-s", "../training", "-t", "../training"]),
 ]
