@@ -71,7 +71,7 @@
           {% endfor %}
         </optgroup>
         {% endfor %}
-        {% if v.programme and not options_known_programme %}
+        {% if v.programme and v.programme not in programme_codes() %}
         <option value="{{ v.programme }}" selected>{{ v.programme }} (not on the list)</option>
         {% endif %}
       </select>

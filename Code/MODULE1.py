@@ -1421,14 +1421,21 @@ def json_safe(value):
 
 
 def store_extraction(cv_id, data):
-    """Save one extraction, so the review page can be reopened later."""
+    """Save one extraction, so the review page can be reopened later.
+
+    Returns the row that was written, so the caller can render it straight
+    away. Re-reading it in the same GET would hit the per-request statement
+    memo, which still holds the "no extraction yet" answer from before this
+    write - that is what made a first review page look empty.
+    """
     query("DELETE FROM cv_extraction WHERE cv_id=%s", (cv_id,))
-    query(
+    return query(
         """
         INSERT INTO cv_extraction
             (cv_id, extracted_name, extracted_cgpa, extracted_skills,
              extracted_experience, review_status)
         VALUES (%s, %s, %s, %s, %s, 'pending_review')
+        RETURNING *
         """,
         (
             cv_id,
@@ -1447,6 +1454,7 @@ def store_extraction(cv_id, data):
                 "certifications": data.get("certifications") or [],
             })),
         ),
+        one=True,
     )
 
 
@@ -1747,12 +1755,10 @@ def cv_review(student, cv_id):
 
     else:
         if not extraction and cv["parsed_text"]:
-            store_extraction(cv_id, extract_cv(cv["parsed_text"]))
-            extraction = query(
-                "SELECT * FROM cv_extraction WHERE cv_id=%s "
-                "ORDER BY extraction_id DESC LIMIT 1",
-                (cv_id,), one=True,
-            )
+            # The row that was just written is used directly: a re-read in the
+            # same GET can be answered from the statement memo with the older
+            # "nothing yet" result.
+            extraction = store_extraction(cv_id, extract_cv(cv["parsed_text"]))
 
         data = (extraction_data(extraction, student, g.me) if extraction
                 else empty_review_data(student, g.me))

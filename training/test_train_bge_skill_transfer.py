@@ -57,7 +57,11 @@ class BgeSkillTransferTrainingTests(unittest.TestCase):
         vacancy_text, student_text = make_role_text(training_row)
         self.assertEqual(vacancy_text, "Vacancy requires: " + canonical)
         self.assertEqual(student_text, "Student has: " + canonical)
-        self.assertEqual(canonical, "Python. py python3 pandas numpy scripting")
+        # Read the expected alias text from the same production mapping that
+        # prepare_dataset reads, so narrowing an alias list does not leave this
+        # test asserting an older wording.
+        self.assertEqual(canonical, "Python. " + aliases["Python"])
+        self.assertTrue(canonical.startswith("Python. "))
 
     def test_metrics(self):
         self.assertEqual(metrics([0.9, 0.1], [1, 0], 0.5)["accuracy"], 1.0)

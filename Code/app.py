@@ -29,6 +29,29 @@ def generate_csrf_token():
 app.jinja_env.globals["csrf_token"] = generate_csrf_token
 
 
+# A stylesheet URL carries a version taken from the file's own modification
+# time. Browsers and phone caches keep a CSS file for a long time, so a deploy
+# could change the layout while a visitor still saw the old rules - that is how
+# a phone fix once looked like it had not been deployed. Editing the file changes
+# the version by itself, so nobody has to remember to bump a number.
+_ASSET_URLS = {}
+
+
+@app.template_global("static_url")
+def static_url(filename):
+    """``url_for('static')`` with a version query taken from the file's mtime."""
+    try:
+        stamp = int(os.path.getmtime(os.path.join(app.static_folder, filename)))
+    except OSError:
+        stamp = 0
+    cached = _ASSET_URLS.get(filename)
+    if cached and cached[0] == stamp:
+        return cached[1]
+    url = "%s?v=%s" % (url_for("static", filename=filename), stamp)
+    _ASSET_URLS[filename] = (stamp, url)
+    return url
+
+
 @app.template_filter("tuah_stars")
 def tuah_stars(value):
     """The official 0-5 star band for a student-reported TUAH total.
@@ -85,8 +108,19 @@ app.config["MAX_CONTENT_LENGTH"] = 3 * 1024 * 1024  # uploads up to 3 MB
 import psycopg2
 
 import login, MODULE1, MODULE2, MODULE3, admin, committee, profiles, analytics
+import options
 import schema_check
 import tuah
+
+# The codes a programme <select> actually offers. A profile saved before the
+# faculty change holds a programme that is no longer offered ("Software
+# Engineering"); without this set the select showed no choice at all for that
+# student, as if their programme had been erased.
+@app.template_global("programme_codes")
+def programme_codes():
+    return {code for _label, group in options.programme_groups()
+            for code, _name in group}
+
 
 # The TUAH explanation every page shows is built from tuah.py itself, so the
 # table a reader sees cannot disagree with the band the engine applies.
@@ -133,6 +167,11 @@ ERRORS = {
         "The page could not be completed. The problem was logged, so please "
         "try again in a moment.",
     ),
+    405: (
+        "This page cannot do that",
+        "The page only answers a different kind of request. Go back and use "
+        "the buttons and links on it.",
+    ),
     503: (
         "The system is busy",
         "The database is handling more requests than it can take right now. "
@@ -166,6 +205,16 @@ def not_found(e):
 @app.errorhandler(413)
 def too_large(e):
     return error_page(413)
+
+
+@app.errorhandler(405)
+def method_not_allowed(e):
+    """A POST-only link was opened as a page, or a form posted to a GET page.
+
+    Without this handler Flask answers with its own white page, which looks
+    like a crash to the person who clicked.
+    """
+    return error_page(405)
 
 
 @app.errorhandler(500)
@@ -218,18 +267,15 @@ def missing_schema_object(e):
 
 # ---- Role enforcement -------------------------------------------------
 
-# Pages that must work before anybody has signed in.
+# Pages that must work before anybody has signed in. Every name here must be a
+# real endpoint: a stale one silently does nothing and hides a missing page.
 OPEN_ENDPOINTS = {
     "home",
     "login.login",
-    "login.register",
     "login.register_employer",
-    "login.reset_password",
-    "login.confirm",
     "help_page",
     "module1.resume_public",
     "static",
-    "favicon.ico",
 }
 
 # The blueprint a URL belongs to decides which role may open it. This is the

@@ -329,6 +329,16 @@ programme scoring, BGE/TF-IDF skill matching, the match cache, CV
 intelligence, the student and employer journeys, offers, password policy
 and the training data pipeline.
 
+The first suites need no database. `schema_check.py` compares migrations with
+the live catalogue, and `_ui_link_check.py` compares every template link, form
+and `static_url()` with the URL map, so a mistyped endpoint or a missing CSS
+file is reported here instead of on the page someone opens.
+
+Static files are linked through `static_url()` in the templates, not
+`url_for('static')`. It adds a version taken from the file's modification time,
+so a changed stylesheet is never served from a browser or phone cache after a
+deploy, and nobody has to bump a version number by hand.
+
 
 ## Database migrations
 

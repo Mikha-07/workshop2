@@ -539,8 +539,14 @@ def _memo_key(sql, params):
         return None
 
 
-def query(sql, params=(), one=False):
+def query(sql, params=(), one=False, fresh=False):
     """Run one SQL statement. Returns rows (or one row when ``one=True``).
+
+    ``fresh=True`` skips the per-request memo. Use it after a write inside the
+    same GET, because the memo would otherwise answer with the row the
+    statement returned *before* that write: the CV review page stored a new
+    extraction and then re-read the identical statement, which the memo had
+    already answered with None, so a first visit showed an empty review.
 
     Autocommit, so a single statement is one round trip: on a remote database
     the BEGIN/COMMIT pair a transactional connection adds is the difference
@@ -558,7 +564,7 @@ def query(sql, params=(), one=False):
         ``one=True`` when nothing matched. ``None`` never means "the database
         failed" - a failure raises.
     """
-    memo = _request_memo()
+    memo = None if fresh else _request_memo()
     key = _memo_key(sql, params) if memo is not None else None
 
     if key is not None and key in memo:

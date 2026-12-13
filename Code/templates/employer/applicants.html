@@ -5,7 +5,7 @@
 
 {% block head_extra %}
 {{ super() }}
-<link rel="stylesheet" href="{{ url_for('static', filename='explain.css') }}">
+<link rel="stylesheet" href="{{ static_url('explain.css') }}">
 {% endblock %}
 
 {% macro reject_form(a) %}
