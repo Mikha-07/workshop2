@@ -36,7 +36,7 @@ OK = {200, 302, 303, 404}
 SAMPLES = {
     "student_id": "SELECT student_id AS id FROM student ORDER BY student_id LIMIT 1",
     "vacancy_id": "SELECT vacancy_id AS id FROM vacancy ORDER BY vacancy_id LIMIT 1",
-    "application_id": "SELECT application_id AS id FROM application ORDER BY application_id LIMIT 1",
+    "application_id": "SELECT application_id AS id FROM application WHERE status='shortlisted' ORDER BY application_id LIMIT 1",
     "company_id": "SELECT company_id AS id FROM company ORDER BY company_id LIMIT 1",
     "cv_id": "SELECT cv_id AS id FROM student_cv ORDER BY cv_id LIMIT 1",
     "education_id": "SELECT education_id AS id FROM student_education LIMIT 1",
