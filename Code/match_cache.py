@@ -39,6 +39,7 @@ CATALOGUE_TTL = float(os.environ.get("MATCH_CACHE_CATALOGUE_TTL", "15"))
 
 def clear_memory():
     """Forget this process's validated results (tests and taxonomy changes)."""
+    _VERSION_MEMO.clear()
     with _MEMORY_LOCK:
         _MEMORY.clear()
         _MEMORY_STATE["version"] = None

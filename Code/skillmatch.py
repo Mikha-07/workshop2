@@ -30,18 +30,36 @@ matcher does not invent CV evidence, proficiency, or student-held skills.
 """
 
 import argparse
+import logging
 import math
 import os
 import re
 from collections import Counter
 from functools import lru_cache
 
+from dotenv import load_dotenv
+
+# Load the application's .env before any skillmatch setting is read, so the
+# model choice is available no matter which directory the app is started from.
+load_dotenv(
+    dotenv_path=os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+)
+
 from db import query
 
 # -------------------------------------------------------------------
 #  THE TWO ENGINES
 # -------------------------------------------------------------------
-MODEL_NAME = "BAAI/bge-small-en-v1.5"
+# Which sentence model to load. Unset (or empty) keeps the base BGE model with
+# its 0.72 threshold. Any other value (for example models/bge_limatch) selects
+# the fine-tuned model with its 0.711 threshold. A relative path is resolved
+# against the Code folder, so the app works from any start directory.
+MODEL_ENV = "SKILLMATCH_MODEL"
+DEFAULT_MODEL = "BAAI/bge-small-en-v1.5"
+FINETUNED_EMBEDDING_THRESHOLD = 0.711
+DEFAULT_EMBEDDING_THRESHOLD = 0.72
+
+MODEL_NAME = (os.environ.get(MODEL_ENV) or "").strip() or DEFAULT_MODEL
 
 # Set SKILLMATCH_BACKEND=tfidf to force the simple engine, e.g. on a laptop
 # without PyTorch. "auto" (the default) uses the model when it is available.
@@ -51,10 +69,13 @@ BACKEND_ENV = "SKILLMATCH_BACKEND"
 # skill whose similarity reaches this. Below it the skill is reported missing,
 # so a weak resemblance never turns into points nobody can defend.
 #
-# Each engine has its own bar. The embedding value is a transitional setting
-# from the old unwrapped representation, not yet calibrated for context_wrapper.
-# Recalibrate on the reviewed validation split before deploying the wrapper.
-MIN_SIMILARITY = {"tfidf": 0.35, "embedding": 0.72}
+# The embedding bar depends on the chosen model: the base model keeps 0.72,
+# the fine-tuned model uses 0.711. SKILLMATCH_MIN still overrides both.
+if MODEL_NAME == DEFAULT_MODEL:
+    _EMBEDDING_THRESHOLD = DEFAULT_EMBEDDING_THRESHOLD
+else:
+    _EMBEDDING_THRESHOLD = FINETUNED_EMBEDDING_THRESHOLD
+MIN_SIMILARITY = {"tfidf": 0.35, "embedding": _EMBEDDING_THRESHOLD}
 
 # Optional per-run override. Do not use the held-out test split to tune it.
 MIN_ENV = "SKILLMATCH_MIN"
@@ -169,6 +190,23 @@ _MODEL = None
 _MODEL_NOTE = None
 
 
+def _resolve_model_name(name):
+    """Turn a relative model path into an absolute one rooted at Code/.
+
+    Hub model ids such as BAAI/bge-small-en-v1.5 are returned unchanged.
+    """
+    if os.path.isabs(name):
+        return name
+    candidate = os.path.normpath(
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), name)
+    )
+    if os.path.exists(candidate):
+        return candidate
+    if os.path.exists(name):
+        return os.path.abspath(name)
+    return name
+
+
 def model():
     """The loaded sentence-transformer, or None when it cannot be used here.
 
@@ -179,10 +217,15 @@ def model():
     if _MODEL is None:
         try:
             from sentence_transformers import SentenceTransformer
-            _MODEL = SentenceTransformer(MODEL_NAME, device="cpu")
+            _MODEL = SentenceTransformer(
+                _resolve_model_name(MODEL_NAME), device="cpu"
+            )
         except Exception as exc:  # missing package, missing model, no torch
             _MODEL = False
             _MODEL_NOTE = "%s: %s" % (type(exc).__name__, exc)
+            logging.getLogger("limatch.skillmatch").warning(
+                "Could not load skill model %r: %s", MODEL_NAME, exc
+            )
     return _MODEL if _MODEL else None
 
 
@@ -342,10 +385,12 @@ def catalogue():
 
 
 def clear_cache():
-    """Forget catalogue and text embeddings after taxonomy/backend changes."""
-    global _CATALOGUE, _BACKEND
+    """Forget catalogue, engine and text embeddings after taxonomy/backend changes."""
+    global _CATALOGUE, _BACKEND, _MODEL, _MODEL_NOTE
     _CATALOGUE = None
     _BACKEND = None
+    _MODEL = None
+    _MODEL_NOTE = None
     _encoded_context.cache_clear()
 
 

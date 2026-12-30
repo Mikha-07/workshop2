@@ -26,10 +26,14 @@ RUN python -m spacy download en_core_web_sm
 COPY Code/ /app/Code/
 WORKDIR /app/Code/
 
-# Bake the BGE model into the image so the first live request does not need
-# to download it from Hugging Face. It is still loaded lazily by skillmatch.py.
-RUN mkdir -p /opt/huggingface && \
-    python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-small-en-v1.5', device='cpu')"
+# Select the fine-tuned BGE model by default in the container. Unset it (or set
+# SKILLMATCH_MODEL=BAAI/bge-small-en-v1.5) to fall back to the base model.
+ENV SKILLMATCH_MODEL=models/bge_limatch
+
+# Bake the base and the fine-tuned BGE models into the image so the first live
+# request does not need to download anything from Hugging Face. They are still
+# loaded lazily by skillmatch.py. Paths are relative to /app/Code.
+RUN cd /app/Code && python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-small-en-v1.5', device='cpu'); SentenceTransformer('models/bge_limatch', device='cpu')"
 
 # Cloud Run supplies PORT. One worker avoids loading a separate BGE model
 # copy per worker; threads allow the Flask app to serve requests efficiently.

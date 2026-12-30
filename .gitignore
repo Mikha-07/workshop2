@@ -14,3 +14,6 @@ training/.dataset_split_secret
 
 # Local BGE model copy used by the offline benchmark (never committed)
 local-bge-backup/
+
+# Fine-tuned BGE model (large, over GitHub's 100 MB limit)
+Code/models/
