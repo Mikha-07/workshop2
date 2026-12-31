@@ -31,23 +31,23 @@ class SkillMatchModelSelectionTests(unittest.TestCase):
         sm = self._reload({"SKILLMATCH_MODEL": ""})
         self.assertEqual(sm.MIN_SIMILARITY["embedding"], 0.72)
 
-    def test_finetuned_model_selected_uses_0_711(self):
-        sm = self._reload({"SKILLMATCH_MODEL": "models/bge_limatch"})
-        self.assertEqual(sm.MODEL_NAME, "models/bge_limatch")
-        self.assertEqual(sm.MIN_SIMILARITY["embedding"], 0.711)
+    def test_finetuned_model_selected_uses_0_742(self):
+        sm = self._reload({"SKILLMATCH_MODEL": "models/bge_limatch_small_new"})
+        self.assertEqual(sm.MODEL_NAME, "models/bge_limatch_small_new")
+        self.assertEqual(sm.MIN_SIMILARITY["embedding"], 0.742)
 
     def test_skillmatch_min_overrides_base(self):
         sm = self._reload({"SKILLMATCH_MIN": "0.5"})
         self.assertEqual(sm.min_similarity(), 0.5)
 
     def test_skillmatch_min_overrides_finetuned(self):
-        sm = self._reload({"SKILLMATCH_MODEL": "models/bge_limatch", "SKILLMATCH_MIN": "0.6"})
+        sm = self._reload({"SKILLMATCH_MODEL": "models/bge_limatch_small_new", "SKILLMATCH_MIN": "0.6"})
         self.assertEqual(sm.min_similarity(), 0.6)
 
     def test_relative_path_resolves_from_code_folder(self):
-        resolved = skillmatch._resolve_model_name("models/bge_limatch")
+        resolved = skillmatch._resolve_model_name("models/bge_limatch_small_new")
         expected = os.path.join(os.path.dirname(os.path.abspath(skillmatch.__file__)),
-                                "models", "bge_limatch")
+                                "models", "bge_limatch_small_new")
         self.assertEqual(resolved, expected)
 
     def test_hub_model_name_is_not_rewritten(self):
@@ -66,7 +66,7 @@ class SkillMatchModelSelectionTests(unittest.TestCase):
         skillmatch.clear_cache()
         os.environ.pop("SKILLMATCH_MIN", None)
         os.environ.pop("SKILLMATCH_BACKEND", None)
-        os.environ["SKILLMATCH_MODEL"] = "models/bge_limatch"
+        os.environ["SKILLMATCH_MODEL"] = "models/bge_limatch_small_new"
         importlib.reload(skillmatch)
 
     def test_backend_falls_back_to_tfidf_on_failure(self):
